@@ -1114,6 +1114,67 @@ async function main() {
       await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
     });
 
+    await runTest('21e. Head Mouse + Voice Fusion ("Point & Speak": point at button + say "Mila, click on that")', async () => {
+      await sidepanelPage.evaluate(() => {
+        window.QolqanatHead.setDwellEnabled(false);
+        window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.QolqanatHead.setAlpha(0.6);
+      });
+
+      // 1. Point Head Mouse at Magnet Action button and say "Mila, click on that"
+      const magnetInfo = await demoPage.evaluate(() => {
+        const rect = document.getElementById('magnet-target-btn').getBoundingClientRect();
+        return {
+          normX: (rect.left + rect.width / 2) / window.innerWidth,
+          normY: (rect.top + rect.height / 2) / window.innerHeight,
+          beforeClicks: window.__TEST_EVENTS__.magnetClicks,
+        };
+      });
+
+      await sidepanelPage.evaluate(async ({ normX, normY }) => {
+        for (let i = 0; i < 4; i += 1) {
+          await window.QolqanatHead.processSimulatedNose(normX, normY, 5000 + i * 50);
+        }
+        await window.QolqanatVoice.simulateTranscript('Mila, click on that', { isFinal: true });
+      }, magnetInfo);
+
+      const afterMilaClick = await demoPage.evaluate(() => window.__TEST_EVENTS__.magnetClicks);
+      assert.equal(
+        afterMilaClick,
+        magnetInfo.beforeClicks + 1,
+        'Pointing at Magnet Action + saying "Mila, click on that" should click it'
+      );
+
+      // 2. Point Head Mouse at Customize Purple div, put voice in standby, and say "click that" directly
+      const purpleInfo = await demoPage.evaluate(() => {
+        const rect = document.getElementById('pointer-div-btn').getBoundingClientRect();
+        return {
+          normX: (rect.left + rect.width / 2) / window.innerWidth,
+          normY: (rect.top + rect.height / 2) / window.innerHeight,
+          beforeClicks: window.__TEST_EVENTS__.pointerDivClicks,
+        };
+      });
+
+      await sidepanelPage.evaluate(async ({ normX, normY }) => {
+        await window.QolqanatVoice.simulateTranscript('Sleep', { isFinal: true });
+        for (let i = 0; i < 4; i += 1) {
+          await window.QolqanatHead.processSimulatedNose(normX, normY, 6000 + i * 50);
+        }
+        await window.QolqanatVoice.simulateTranscript('click that', { isFinal: true });
+      }, purpleInfo);
+
+      const afterStandbyClick = await demoPage.evaluate(() => window.__TEST_EVENTS__.pointerDivClicks);
+      assert.equal(
+        afterStandbyClick,
+        purpleInfo.beforeClicks + 1,
+        'Pointing at Customize Purple + saying "click that" should click immediately'
+      );
+
+      // Clean up cursor & dwell
+      await sidepanelPage.evaluate(() => window.QolqanatHead.setDwellEnabled(true));
+      await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
+    });
+
     await runTest('22. Graceful safety guard on restricted chrome:// page', async () => {
       await clickInPanel(sidepanelPage, '#tab-voice');
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });

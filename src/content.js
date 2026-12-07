@@ -1048,6 +1048,10 @@ import overlayStyles from './content.css';
   // =========================================================================
 
   function resolveTargetInput() {
+    if (magnetTarget && magnetTarget.isConnected && isEditableElement(magnetTarget)) {
+      activeInput = magnetTarget;
+      return activeInput;
+    }
     if (activeInput && activeInput.isConnected && isEditableElement(activeInput)) {
       return activeInput;
     }
@@ -1330,12 +1334,25 @@ import overlayStyles from './content.css';
   function handleTriggerMagnetClick() {
     ensureOverlay();
 
-    if (!magnetTarget || !magnetTarget.isConnected) {
+    let target = magnetTarget && magnetTarget.isConnected ? magnetTarget : null;
+
+    // Multimodal fallback: if Head Mouse cursor is visible over a custom element/canvas outside the magnet list,
+    // click whatever interactive element is directly underneath lastCursorPos!
+    if (!target && cursorEl && cursorEl.classList.contains('is-visible')) {
+      const hit = deepElementFromPoint(lastCursorPos.x, lastCursorPos.y);
+      if (hit && hit.id !== HOST_ID && !hit.closest?.(`#${HOST_ID}`)) {
+        target =
+          hit.closest?.(
+            'a[href], button, input, textarea, select, summary, label[for], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [onclick]'
+          ) || hit;
+      }
+    }
+
+    if (!target || !target.isConnected) {
       updateDwellRing(0);
       return { status: 'NO_TARGET', clicked: false };
     }
 
-    const target = magnetTarget;
     const editable = isEditableElement(target);
     const label = getAccessibleLabel(target);
 

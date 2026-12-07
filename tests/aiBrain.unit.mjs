@@ -38,11 +38,13 @@ await test('buildUserPrompt includes page title, numbered elements, text excerpt
       url: 'https://example.com',
       numbersVisible: false,
       items: [{ n: 1, tag: 'button', label: 'Play Video', isInput: false }],
+      headCursor: { active: true, x: 250, y: 180, snapped: true, targetLabel: 'Play Video' },
       text: 'Welcome to the accessibility demo.',
     },
     history: [{ role: 'user', text: 'Hi' }, { role: 'assistant', text: 'Hello!' }],
   });
   assert.ok(prompt.includes('Demo Page'));
+  assert.ok(prompt.includes('HEAD MOUSE CURSOR: pointing at @(250,180), locked on "Play Video"'));
   assert.ok(prompt.includes('[1] button "Play Video"'));
   assert.ok(prompt.includes('Welcome to the accessibility demo.'));
   assert.ok(prompt.includes('Mila: Hello!'));
@@ -100,6 +102,12 @@ await test('sanitizeAiCommand validates element bounds and downgrades invalid el
     { transcript: 'click', items }
   );
   assert.equal(badPoint.type, 'AI_ANSWER');
+
+  const cursorCmd = sanitizeAiCommand(
+    { action: 'CLICK_CURSOR', reply: 'Clicking what you are pointing at.' },
+    { transcript: 'click that', items }
+  );
+  assert.equal(cursorCmd.type, 'TRIGGER_MAGNET_CLICK');
 });
 
 await test('GeminiBrain.interpret calls Gemini generateContent with x-goog-api-key and tracks history', async () => {

@@ -74,6 +74,7 @@ export class JarvisVoiceAssistant {
     onPermissionNeeded = () => {},
     onAudioActivity = () => {},
     isNumbersVisible = () => false,
+    isHeadCursorActive = () => false,
     interpretWithAI = null,
     isAiFirst = () => false,
     onThinking = () => {},
@@ -89,6 +90,7 @@ export class JarvisVoiceAssistant {
     this.onPermissionNeeded = onPermissionNeeded;
     this.onAudioActivity = onAudioActivity;
     this.isNumbersVisible = isNumbersVisible;
+    this.isHeadCursorActive = isHeadCursorActive;
     this.interpretWithAI = interpretWithAI;
     this.isAiFirst = isAiFirst;
     this.onThinking = onThinking;
@@ -620,19 +622,22 @@ export class JarvisVoiceAssistant {
 
     const inActiveMode = this.directMode || this.mode === 'listening' || Date.now() < this.activeExpiresAt;
     const numbersVisible = Boolean(this.isNumbersVisible());
+    const headCursorActive = Boolean(this.isHeadCursorActive());
 
-    // Standby mode: normally require wake-word, EXCEPT when numbered badges are visibly shown on screen —
-    // let the user immediately say "click 5", "open 3", "5", or "hide numbers" without repeating "Mila"!
+    // Standby mode: normally require wake-word, EXCEPT:
+    // - When numbered badges are visible: allow immediate "click 5" / "5" / "hide numbers"
+    // - When Head Mouse is actively pointing at a target: allow immediate "click" / "click that" / "нажми" / "осыны бас"
     if (!inActiveMode) {
       if (!wake.matched) {
-        if (numbersVisible) {
-          const directNumberCmd = this.findLocalCommand(candidates, { numbersVisible: true });
+        if (numbersVisible || headCursorActive) {
+          const directCmd = this.findLocalCommand(candidates, { numbersVisible });
           if (
-            directNumberCmd &&
-            (directNumberCmd.type === 'CLICK_NUMBER' || directNumberCmd.type === 'HIDE_NUMBERS')
+            directCmd &&
+            ((numbersVisible && (directCmd.type === 'CLICK_NUMBER' || directCmd.type === 'HIDE_NUMBERS')) ||
+              (headCursorActive && directCmd.type === 'TRIGGER_MAGNET_CLICK'))
           ) {
             this.enterActiveWindow(ACTIVE_WINDOW_MS);
-            return this.executeParsedCommand(directNumberCmd);
+            return this.executeParsedCommand(directCmd);
           }
         }
         this.onTranscript({ text, isFinal: true, mode: this.mode, matchedAction: null });
@@ -711,13 +716,14 @@ export class JarvisVoiceAssistant {
    */
   async resolveCommand(text, candidates = [text]) {
     const local = this.findLocalCommand(candidates);
-    // Explicit number clicks, badge toggles, and sleep execute instantly (<10ms) even when AI is enabled
+    // Explicit number clicks, badge toggles, sleep, and point-and-speak Head Mouse clicks execute instantly (<10ms)
     if (
       local &&
       (local.type === 'SLEEP' ||
         local.type === 'CLICK_NUMBER' ||
         local.type === 'SHOW_NUMBERS' ||
-        local.type === 'HIDE_NUMBERS')
+        local.type === 'HIDE_NUMBERS' ||
+        (local.type === 'TRIGGER_MAGNET_CLICK' && this.isHeadCursorActive()))
     ) {
       return local;
     }
@@ -764,7 +770,9 @@ export class JarvisVoiceAssistant {
           ? `Click "${cmd.label}"`
           : cmd.type === 'CLICK_POINT'
             ? `Click screen (${cmd.x}, ${cmd.y})`
-            : cmd.type === 'TYPE_TEXT'
+            : cmd.type === 'TRIGGER_MAGNET_CLICK'
+              ? 'Click pointed target'
+              : cmd.type === 'TYPE_TEXT'
             ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
             : cmd.type === 'SCROLL'
               ? `Scroll ${cmd.direction}`
@@ -808,6 +816,7 @@ export class JarvisVoiceAssistant {
         if (!reply && cmd.type === 'SHOW_NUMBERS') reply = prompts.numbersShown;
         else if (!reply && cmd.type === 'HIDE_NUMBERS') reply = prompts.numbersHidden;
         else if (!reply && cmd.type === 'CLICK_NUMBER') reply = prompts.clicked(cmd.number);
+        else if (!reply && cmd.type === 'TRIGGER_MAGNET_CLICK') reply = prompts.typed ? 'Clicked' : '';
         else if (!reply && cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
         else if (!reply && cmd.type === 'NAV_BACK') reply = prompts.back;
         else if (!reply && cmd.type === 'TYPE_TEXT') reply = prompts.typed;

@@ -422,8 +422,18 @@ export function parseVoiceCommand(rawText, { numbersVisible = false } = {}) {
     }
   }
 
-  // 9. Magnet click voice trigger
-  if (/^(click|click here|press here|tap here|нажми|клик|бас)$/.test(text)) {
+  // 9. Point-and-Speak Head Mouse click trigger (EN / RU / KZ)
+  // Remember stripFillers already removes "on", "the", "button", "item", "link", "please", "на", "кнопку", "пожалуйста", etc.
+  if (
+    /^(click|clicked|clique|clock|quick|press|tap|select|choose|hit|push|open)(\s+(it|this|that|here|there|one))?$/.test(
+      text
+    ) ||
+    /^(нажми|нажать|жми|клик|кликни|тыкни|открой|открыть|выбери|выбрать)(\s+(это|то|сюда|туда|тут|здесь))?$/.test(
+      text
+    ) ||
+    /^(бас|басып|аш|таңда)$/.test(text) ||
+    /^(осыны|соны|мынаны|мұнда|осында)\s+(бас|басып|аш|таңда)$/.test(text)
+  ) {
     return { type: 'TRIGGER_MAGNET_CLICK', raw: originalTrimmed };
   }
 

@@ -156,5 +156,31 @@ test('Natural speech alignment: polite fillers, "click number N" & ASR mishearin
   assert.equal(extractWakeWord('Милла, покажи номера').matched, true);
 });
 
+test('Point-and-Speak Head Mouse + Voice click phrases (EN / RU / KK)', () => {
+  for (const phrase of [
+    'click on that',
+    'click this',
+    'press that button',
+    'open this',
+    'tap it',
+    'click here',
+    'нажми на это',
+    'нажми сюда',
+    'открой это',
+    'осыны бас',
+    'соны бас',
+    'мынаны аш',
+  ]) {
+    assert.equal(
+      parseVoiceCommand(phrase)?.type,
+      'TRIGGER_MAGNET_CLICK',
+      `Expected TRIGGER_MAGNET_CLICK for "${phrase}"`
+    );
+  }
+  const chained = extractWakeWord('Mila, click on that');
+  assert.equal(chained.matched, true);
+  assert.equal(parseVoiceCommand(chained.remainder)?.type, 'TRIGGER_MAGNET_CLICK');
+});
+
 console.log(`\n=== Unit Summary: ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exit(1);

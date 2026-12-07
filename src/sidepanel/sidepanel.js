@@ -122,6 +122,7 @@ const commandLog = document.getElementById('command-log');
 
 let resetStateTimer = null;
 let numbersShown = false;
+let latestHeadCursor = { active: false, normX: 0.5, normY: 0.5, snapped: false, label: null };
 
 const STATE_PILL_TEXT = {
   idle: 'READY',
@@ -495,7 +496,18 @@ function updateAiStatusUI() {
 async function getPageContextForAI() {
   try {
     const { response } = await sendToActiveTab({ type: 'GET_PAGE_CONTEXT' });
-    if (response?.status === 'OK') return response;
+    if (response?.status === 'OK') {
+      if (latestHeadCursor.active || headTracker.running) {
+        response.headCursor = {
+          active: true,
+          x: Math.round((latestHeadCursor.normX ?? 0.5) * 1000),
+          y: Math.round((latestHeadCursor.normY ?? 0.5) * 1000),
+          snapped: Boolean(latestHeadCursor.snapped),
+          targetLabel: latestHeadCursor.label || null,
+        };
+      }
+      return response;
+    }
   } catch {
     // Restricted chrome:// page or no normal tab — Gemini can still answer or open URLs
   }
@@ -563,6 +575,7 @@ async function restoreAiSettings() {
 const voiceAssistant = new JarvisVoiceAssistant({
   lang: 'en-US',
   isNumbersVisible: () => numbersShown,
+  isHeadCursorActive: () => Boolean(headTracker.running || latestHeadCursor.active || latestHeadCursor.snapped),
   interpretWithAI: async (text) => {
     if (!aiBrain.isReady()) return null;
     const [page, screenshot] = await Promise.all([
@@ -990,6 +1003,14 @@ function drawSparkline() {
 }
 
 function updateCursorTelemetry({ normX, normY, snapped, label, dwellProgress, edgeScrolling, tabError }) {
+  latestHeadCursor = {
+    active: Boolean(headTracker.running || snapped),
+    normX: typeof normX === 'number' ? normX : latestHeadCursor.normX,
+    normY: typeof normY === 'number' ? normY : latestHeadCursor.normY,
+    snapped: Boolean(snapped),
+    label: label || null,
+  };
+
   if (screenMapDot && typeof normX === 'number' && typeof normY === 'number') {
     screenMapDot.style.left = `${Math.round(normX * 100)}%`;
     screenMapDot.style.top = `${Math.round(normY * 100)}%`;
@@ -1088,6 +1109,7 @@ const headTracker = new HeadTrackingController({
     else headChip.textContent = 'Camera Off';
 
     if (!running) {
+      latestHeadCursor = { active: false, normX: 0.5, normY: 0.5, snapped: false, label: null };
       updateCursorTelemetry({ normX: 0.5, normY: 0.5, snapped: false, label: null, dwellProgress: 0, tabError: null });
       if (headTargetLabel) headTargetLabel.textContent = 'Turn on camera on any regular website';
     }

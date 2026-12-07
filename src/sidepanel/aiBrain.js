@@ -18,6 +18,7 @@ export const GEMINI_KEY_URL = 'https://aistudio.google.com/apikey';
 export const AI_ACTIONS = Object.freeze([
   'CLICK_ELEMENT',
   'CLICK_POINT',
+  'CLICK_CURSOR',
   'TYPE_TEXT',
   'SCROLL',
   'NAV_BACK',
@@ -65,6 +66,7 @@ export function buildSystemInstruction(lang = 'en-US') {
     'Actions:',
     '- CLICK_ELEMENT: press a visible control from the element list. Set "element" to its [n]. Match by meaning, visual appearance, synonyms, and any language (e.g. "play", "войти" = login, "іздеу" = search).',
     '- CLICK_POINT: click ANY visible spot on the screenshot when the requested button, icon, image, thumbnail, or canvas control is not clearly listed in VISIBLE ELEMENTS. Set "x" (0=left..1000=right) and "y" (0=top..1000=bottom) to the exact center of the target you see in the screenshot.',
+    '- CLICK_CURSOR: click whatever button or spot the user\'s Head Mouse cursor is currently pointing at (use when the user says "click that", "click this", "press what I am pointing at", "нажми на это", "осыны бас").',
     '- TYPE_TEXT: type "text" into the focused/search field. Set submit=true for searches.',
     '- SCROLL: direction up/down/top/bottom.',
     '- NAV_BACK, NAV_REFRESH, NAV_NEW_TAB, NAV_CLOSE_TAB: browser navigation.',
@@ -83,6 +85,11 @@ export function buildUserPrompt({ transcript, page = null, history = [] }) {
     lines.push(`PAGE TITLE: ${String(page.title || '').slice(0, 160)}`);
     lines.push(`PAGE URL: ${String(page.url || '').slice(0, 300)}`);
     lines.push(`NUMBER LABELS VISIBLE ON SCREEN: ${page.numbersVisible ? 'yes' : 'no'}`);
+    if (page.headCursor?.active) {
+      const hc = page.headCursor;
+      const targetNote = hc.snapped && hc.targetLabel ? `, locked on "${hc.targetLabel}"` : '';
+      lines.push(`HEAD MOUSE CURSOR: pointing at @(${hc.x},${hc.y})${targetNote}`);
+    }
     const items = Array.isArray(page.items) ? page.items : [];
     lines.push('VISIBLE ELEMENTS:');
     if (items.length === 0) lines.push('(none)');
@@ -168,6 +175,8 @@ export function sanitizeAiCommand(obj, { transcript = '', items = [] } = {}) {
       if (!url) return reply ? { ...base, type: 'AI_ANSWER' } : null;
       return { ...base, type: 'OPEN_URL', url };
     }
+    case 'CLICK_CURSOR':
+      return { ...base, type: 'TRIGGER_MAGNET_CLICK' };
     case 'ANSWER':
       return reply ? { ...base, type: 'AI_ANSWER' } : null;
     default:
