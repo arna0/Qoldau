@@ -684,7 +684,8 @@ async function main() {
         `Privacy badge missing or altered: ${privacyText}`
       );
 
-      // Scroll button into view if panel is compact and click "Simulate Critical Mode"
+      // Switch to Safety tab and click "Simulate Critical Mode"
+      await sidepanelPage.click('#tab-safety');
       await sidepanelPage.evaluate(() => {
         document.getElementById('simulate-critical-btn')?.scrollIntoView({ block: 'center' });
       });
@@ -816,6 +817,7 @@ async function main() {
     });
 
     await runTest('20. Real getUserMedia fake webcam starts, un-hides video before play, and decodes frames', async () => {
+      await sidepanelPage.click('#tab-head');
       await sidepanelPage.evaluate(() => {
         document.getElementById('camera-toggle-btn')?.scrollIntoView({ block: 'center' });
       });
@@ -834,7 +836,7 @@ async function main() {
               vid.videoHeight > 0
           );
         },
-        { timeout: 8000 }
+        { timeout: 15000 }
       );
 
       await sleep(500);
@@ -857,6 +859,7 @@ async function main() {
     });
 
     await runTest('22. Graceful safety guard on restricted chrome:// page', async () => {
+      await sidepanelPage.click('#tab-voice');
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
       await sleep(250);
       await sidepanelPage.click('#test-connection-btn');

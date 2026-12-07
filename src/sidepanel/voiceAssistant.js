@@ -87,6 +87,8 @@ export class JarvisVoiceAssistant {
 
     this.enabled = false;
     this.micEnabled = false;
+    this.directMode = false; // When true, commands execute immediately without requiring a wake-word
+    this.voiceRepliesEnabled = true; // Can be toggled off for instant chime-only feedback without TTS mute delay
     this.mode = 'off'; // 'off' | 'standby' | 'listening' | 'speaking' | 'error'
     this.isSpeaking = false;
     this.ignoreUntilTs = 0;
@@ -123,6 +125,43 @@ export class JarvisVoiceAssistant {
       isSpeaking: this.isSpeaking,
       detail,
     });
+  }
+
+  setDirectMode(enabled) {
+    this.directMode = Boolean(enabled);
+    if (this.enabled && !this.isSpeaking) {
+      this.setMode(
+        this.directMode ? 'listening' : 'standby',
+        this.directMode
+          ? 'Direct commands active — speak any command'
+          : `Standby — say "Jarvis", "Джарвис", or "Көмек"`
+      );
+    }
+  }
+
+  setVoiceReplies(enabled) {
+    this.voiceRepliesEnabled = Boolean(enabled);
+  }
+
+  playEarcon(freq = 660, durationSec = 0.09) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationSec);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + durationSec);
+      window.setTimeout(() => ctx.close().catch(() => {}), 250);
+    } catch {
+      // Optional earcon
+    }
   }
 
   async setLanguage(nextLang) {
@@ -180,8 +219,13 @@ export class JarvisVoiceAssistant {
 
     this.enabled = true;
     this.micEnabled = true;
-    this.setMode('standby', `Listening for wake-word (${this.getLanguageConfig().short})`);
-    this.onLog('SYS', `Jarvis Voice enabled (${this.lang}). Say "Jarvis", "Assistant", "Джарвис", or "Көмек".`);
+    this.setMode(
+      this.directMode ? 'listening' : 'standby',
+      this.directMode
+        ? `Direct mode (${this.getLanguageConfig().short}) — speak any command`
+        : `Standby (${this.getLanguageConfig().short}) — say "Jarvis", "Джарвис", or "Көмек"`
+    );
+    this.onLog('SYS', `Voice enabled (${this.lang}, mode: ${this.directMode ? 'Direct' : 'Wake-Word'}).`);
     this.startRecognitionInternal();
     return true;
   }
@@ -532,11 +576,12 @@ export class JarvisVoiceAssistant {
     }
 
     const wake = extractWakeWord(text);
-    const inActiveMode = this.mode === 'listening' || Date.now() < this.activeExpiresAt;
+    const inActiveMode = this.directMode || this.mode === 'listening' || Date.now() < this.activeExpiresAt;
 
     // Standby mode: require wake-word
     if (!inActiveMode) {
       if (!wake.matched) {
+        this.onTranscript({ text, isFinal: true, mode: this.mode, matchedAction: null });
         return { ignored: true, reason: 'standby_no_wakeword' };
       }
 
@@ -551,23 +596,30 @@ export class JarvisVoiceAssistant {
         }
       }
 
-      // Pure wake-word: reply via TTS ("Listening" / "Слушаю" / "Тыңдап тұрмын")
-      await this.speak(this.getLanguageConfig().prompts.wake, { returnToMode: 'listening' });
+      if (this.voiceRepliesEnabled) {
+        await this.speak(this.getLanguageConfig().prompts.wake, { returnToMode: 'listening' });
+      } else {
+        this.playEarcon(740, 0.09);
+      }
       return { woke: true, command: null };
     }
 
-    // Already in active command mode (strip optional repeated wake-word)
+    // Active or Direct mode (strip optional wake-word prefix)
     const commandText = wake.matched && wake.remainder ? wake.remainder : text;
 
-    // If user simply repeated the wake word while active, refresh 8s timer & confirm
     if (wake.matched && !wake.remainder) {
-      this.enterActiveWindow(ACTIVE_WINDOW_MS);
-      await this.speak(this.getLanguageConfig().prompts.wake, { returnToMode: 'listening' });
+      if (!this.directMode) this.enterActiveWindow(ACTIVE_WINDOW_MS);
+      if (this.voiceRepliesEnabled) {
+        await this.speak(this.getLanguageConfig().prompts.wake, { returnToMode: 'listening' });
+      } else {
+        this.playEarcon(740, 0.09);
+      }
       return { woke: true, refreshed: true };
     }
 
     const cmd = parseVoiceCommand(commandText);
     if (!cmd) {
+      this.onTranscript({ text: commandText, isFinal: true, mode: this.mode, matchedAction: 'No match' });
       this.onLog('VOICE', `Heard "${commandText}" (no matching command)`);
       return { matched: false, transcript: commandText };
     }
@@ -577,31 +629,50 @@ export class JarvisVoiceAssistant {
 
   async executeParsedCommand(cmd) {
     const prompts = this.getLanguageConfig().prompts;
+    const actionLabel =
+      cmd.type === 'CLICK_NUMBER'
+        ? `Click #${cmd.number}`
+        : cmd.type === 'TYPE_TEXT'
+          ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
+          : cmd.type === 'SCROLL'
+            ? `Scroll ${cmd.direction}`
+            : cmd.type;
+    this.onTranscript({ text: cmd.raw || cmd.type, isFinal: true, mode: this.mode, matchedAction: actionLabel });
 
     if (cmd.type === 'SLEEP') {
       this.clearActiveWindow();
+      this.directMode = false;
       this.onLog('VOICE', `Command: SLEEP ("${cmd.raw}")`);
-      await this.speak(prompts.sleep, { returnToMode: 'standby' });
+      if (this.voiceRepliesEnabled) {
+        await this.speak(prompts.sleep, { returnToMode: 'standby' });
+      } else {
+        this.setMode('standby', 'Standing by for wake-word');
+      }
       return { executed: true, command: cmd };
     }
 
-    // Keep active mode alive for another 8s so user can chain follow-up commands
-    this.enterActiveWindow(ACTIVE_WINDOW_MS);
+    if (!this.directMode) {
+      this.enterActiveWindow(ACTIVE_WINDOW_MS);
+    }
     this.onLog('VOICE', `Command: ${cmd.type} ("${cmd.raw}")`);
 
     const outcome = await this.onCommand(cmd);
 
     if (outcome?.ok) {
-      let reply = '';
-      if (cmd.type === 'SHOW_NUMBERS') reply = prompts.numbersShown;
-      else if (cmd.type === 'HIDE_NUMBERS') reply = prompts.numbersHidden;
-      else if (cmd.type === 'CLICK_NUMBER') reply = prompts.clicked(cmd.number);
-      else if (cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
-      else if (cmd.type === 'NAV_BACK') reply = prompts.back;
-      else if (cmd.type === 'TYPE_TEXT') reply = prompts.typed;
+      if (!this.voiceRepliesEnabled) {
+        this.playEarcon(880, 0.08);
+      } else {
+        let reply = '';
+        if (cmd.type === 'SHOW_NUMBERS') reply = prompts.numbersShown;
+        else if (cmd.type === 'HIDE_NUMBERS') reply = prompts.numbersHidden;
+        else if (cmd.type === 'CLICK_NUMBER') reply = prompts.clicked(cmd.number);
+        else if (cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
+        else if (cmd.type === 'NAV_BACK') reply = prompts.back;
+        else if (cmd.type === 'TYPE_TEXT') reply = prompts.typed;
 
-      if (reply) {
-        await this.speak(reply, { returnToMode: 'listening' });
+        if (reply) {
+          await this.speak(reply, { returnToMode: 'listening' });
+        }
       }
     }
 

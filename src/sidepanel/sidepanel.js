@@ -8,16 +8,27 @@ import { DEFAULT_EMA_ALPHA } from './headFilter.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 
+const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
+const tabPanels = {
+  voice: document.getElementById('panel-voice'),
+  head: document.getElementById('panel-head'),
+  safety: document.getElementById('panel-safety'),
+};
+
 const statusOrb = document.getElementById('status-orb');
 const statusPill = document.getElementById('status-pill');
 const orbLabel = document.getElementById('orb-label');
 const activeTimerFill = document.getElementById('active-timer-fill');
 const transcriptBox = document.getElementById('transcript-box');
 const transcriptText = document.getElementById('transcript-text');
+const matchedActionText = document.getElementById('matched-action-text');
 const voiceChip = document.getElementById('voice-chip');
 const headChip = document.getElementById('head-chip');
 const voiceToggleBtn = document.getElementById('voice-toggle-btn');
 const voiceToggleLabel = document.getElementById('voice-toggle-label');
+const modeWakeBtn = document.getElementById('mode-wake-btn');
+const modeDirectBtn = document.getElementById('mode-direct-btn');
+const voiceRepliesCheck = document.getElementById('voice-replies-check');
 const langButtons = Array.from(document.querySelectorAll('.lang-btn'));
 
 const openSetupBtn = document.getElementById('open-setup-btn');
@@ -26,11 +37,17 @@ const permissionBannerBtn = document.getElementById('permission-banner-btn');
 
 const cameraToggleBtn = document.getElementById('camera-toggle-btn');
 const cameraToggleLabel = document.getElementById('camera-toggle-label');
+const recenterBtn = document.getElementById('recenter-btn');
 const calibrateBtn = document.getElementById('calibrate-btn');
 const cameraPreviewWrap = document.getElementById('camera-preview-wrap');
 const headVideo = document.getElementById('head-video');
 const headCanvas = document.getElementById('head-canvas');
 const faceLockBadge = document.getElementById('face-lock-badge');
+const headTargetLabel = document.getElementById('head-target-label');
+const screenMapDot = document.getElementById('screen-map-dot');
+const dwellPctLabel = document.getElementById('dwell-pct-label');
+const dwellBarFill = document.getElementById('dwell-bar-fill');
+const headTabWarning = document.getElementById('head-tab-warning');
 const tremorSparkline = document.getElementById('tremor-sparkline');
 const calibrationBanner = document.getElementById('calibration-banner');
 const calibrationArrow = document.getElementById('calibration-arrow');
@@ -366,22 +383,27 @@ const voiceAssistant = new JarvisVoiceAssistant({
   lang: 'en-US',
   onStateChange: ({ mode, enabled, lang, detail }) => {
     voiceToggleBtn.dataset.active = String(enabled);
-    voiceToggleLabel.textContent = enabled ? 'Stop Jarvis Voice' : 'Start Jarvis Voice';
+    voiceToggleLabel.textContent = enabled ? 'Stop Voice' : 'Start Voice';
 
     const langShort = SUPPORTED_LANGUAGES[lang]?.short || 'EN';
     voiceChip.dataset.state = mode;
-    if (mode === 'off') voiceChip.textContent = `Voice: Off (${langShort})`;
-    else if (mode === 'standby') voiceChip.textContent = `Voice: Standby (${langShort})`;
-    else if (mode === 'listening') voiceChip.textContent = `Voice: Listening (${langShort})`;
-    else if (mode === 'speaking') voiceChip.textContent = `Voice: Speaking (Muted)`;
-    else voiceChip.textContent = `Voice: Error`;
+    if (mode === 'off') voiceChip.textContent = `Voice Off (${langShort})`;
+    else if (mode === 'standby') voiceChip.textContent = `Standby (${langShort})`;
+    else if (mode === 'listening') voiceChip.textContent = `Listening (${langShort})`;
+    else if (mode === 'speaking') voiceChip.textContent = `Speaking`;
+    else voiceChip.textContent = `Mic Error`;
 
     const orbState = mode === 'off' ? 'idle' : mode;
     setUIState(orbState, detail || orbLabel.textContent, 0);
   },
-  onTranscript: ({ text, isFinal }) => {
+  onTranscript: ({ text, isFinal, matchedAction }) => {
     transcriptBox.classList.toggle('is-interim', !isFinal);
     transcriptText.textContent = `"${text}"`;
+    if (matchedActionText) {
+      if (!isFinal) matchedActionText.textContent = 'Listening...';
+      else if (matchedAction) matchedActionText.textContent = matchedAction;
+      else matchedActionText.textContent = voiceAssistant.directMode ? 'Unrecognized' : 'Waiting for wake-word';
+    }
   },
   onCommand: handleVoiceCommand,
   onLog: (kind, msg) => appendLog(kind, msg),
@@ -699,8 +721,8 @@ function drawSparkline() {
   if (sparkHistory.length < 2) return;
   const stepX = w / (SPARK_MAX - 1);
 
-  // Raw noisy signal (coral)
-  sparkCtx.strokeStyle = 'rgba(251, 113, 133, 0.78)';
+  // Raw noisy signal (editorial crimson)
+  sparkCtx.strokeStyle = 'rgba(220, 38, 38, 0.72)';
   sparkCtx.lineWidth = 1.4;
   sparkCtx.beginPath();
   sparkHistory.forEach((pt, idx) => {
@@ -711,8 +733,8 @@ function drawSparkline() {
   });
   sparkCtx.stroke();
 
-  // Filtered smooth signal (emerald)
-  sparkCtx.strokeStyle = '#34d399';
+  // Filtered smooth signal (calm deep teal)
+  sparkCtx.strokeStyle = '#0f766e';
   sparkCtx.lineWidth = 2.2;
   sparkCtx.beginPath();
   sparkHistory.forEach((pt, idx) => {
@@ -722,6 +744,35 @@ function drawSparkline() {
     else sparkCtx.lineTo(x, y);
   });
   sparkCtx.stroke();
+}
+
+function updateCursorTelemetry({ normX, normY, snapped, label, dwellProgress, edgeScrolling, tabError }) {
+  if (screenMapDot && typeof normX === 'number' && typeof normY === 'number') {
+    screenMapDot.style.left = `${Math.round(normX * 100)}%`;
+    screenMapDot.style.top = `${Math.round(normY * 100)}%`;
+    screenMapDot.classList.toggle('is-snapped', Boolean(snapped));
+  }
+
+  const pct = Math.round(Math.max(0, Math.min(1, Number(dwellProgress) || 0)) * 100);
+  if (dwellPctLabel) dwellPctLabel.textContent = `${pct}%`;
+  if (dwellBarFill) dwellBarFill.style.width = `${pct}%`;
+
+  if (headTabWarning) {
+    if (tabError) {
+      headTabWarning.hidden = false;
+      headTabWarning.textContent = 'Open a normal website (e.g., Wikipedia or YouTube) — Chrome restricts internal pages.';
+    } else {
+      headTabWarning.hidden = true;
+      headTabWarning.textContent = '';
+    }
+  }
+
+  if (headTargetLabel) {
+    if (tabError) headTargetLabel.textContent = 'Restricted page';
+    else if (edgeScrolling) headTargetLabel.textContent = edgeScrolling === 'up' ? 'Edge scrolling up' : 'Edge scrolling down';
+    else if (snapped && label) headTargetLabel.textContent = `Target: ${label}`;
+    else headTargetLabel.textContent = 'Move head toward any button or link';
+  }
 }
 
 const headTracker = new HeadTrackingController({
@@ -736,6 +787,7 @@ const headTracker = new HeadTrackingController({
     permissionBanner.hidden = false;
   },
   onFilterSample: pushSparklineSample,
+  onCursorTelemetry: updateCursorTelemetry,
   onSpeakCue: (text) => {
     if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
       try {
@@ -750,16 +802,22 @@ const headTracker = new HeadTrackingController({
   },
   onStateChange: ({ running, status, detail, calibration }) => {
     cameraToggleBtn.dataset.active = String(Boolean(running));
-    cameraToggleLabel.textContent = running ? 'Camera On' : 'Camera Off';
+    cameraToggleLabel.textContent = running ? 'Stop Camera' : 'Start Camera';
+    if (recenterBtn) recenterBtn.disabled = !running;
     calibrateBtn.disabled = !running;
     cameraPreviewWrap.hidden = !running;
 
     headChip.dataset.state = status || (running ? 'tracking' : 'off');
-    if (status === 'loading') headChip.textContent = 'Head-Track: Loading';
-    else if (status === 'calibrating') headChip.textContent = 'Head-Track: Calibrating';
-    else if (status === 'tracking') headChip.textContent = 'Head-Track: Active';
-    else if (status === 'error') headChip.textContent = 'Head-Track: Error';
-    else headChip.textContent = 'Head-Track: Off';
+    if (status === 'loading') headChip.textContent = 'Camera Loading';
+    else if (status === 'calibrating') headChip.textContent = 'Calibrating';
+    else if (status === 'tracking') headChip.textContent = 'Camera Active';
+    else if (status === 'error') headChip.textContent = 'Camera Error';
+    else headChip.textContent = 'Camera Off';
+
+    if (!running) {
+      updateCursorTelemetry({ normX: 0.5, normY: 0.5, snapped: false, label: null, dwellProgress: 0, tabError: null });
+      if (headTargetLabel) headTargetLabel.textContent = 'Turn on camera on any regular website';
+    }
 
     if (detail) {
       orbLabel.textContent = detail;
@@ -818,7 +876,37 @@ async function restoreHeadSettings() {
   }
 }
 
+function switchTab(tabName) {
+  tabButtons.forEach((btn) => {
+    btn.setAttribute('aria-selected', String(btn.dataset.tab === tabName));
+  });
+  Object.entries(tabPanels).forEach(([key, panel]) => {
+    if (panel) panel.hidden = key !== tabName;
+  });
+}
+
+tabButtons.forEach((btn) => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+modeWakeBtn?.addEventListener('click', () => {
+  modeWakeBtn.setAttribute('aria-pressed', 'true');
+  modeDirectBtn.setAttribute('aria-pressed', 'false');
+  voiceAssistant.setDirectMode(false);
+});
+
+modeDirectBtn?.addEventListener('click', () => {
+  modeWakeBtn.setAttribute('aria-pressed', 'false');
+  modeDirectBtn.setAttribute('aria-pressed', 'true');
+  voiceAssistant.setDirectMode(true);
+});
+
+voiceRepliesCheck?.addEventListener('change', () => {
+  voiceAssistant.setVoiceReplies(voiceRepliesCheck.checked);
+});
+
 cameraToggleBtn.addEventListener('click', toggleCameraTracking);
+recenterBtn?.addEventListener('click', () => headTracker.recenterOnCurrentNose());
 calibrateBtn.addEventListener('click', () => headTracker.startCalibration());
 smoothingSlider.addEventListener('input', () => {
   const alpha = Number(smoothingSlider.value);
@@ -835,6 +923,7 @@ safetySettingsToggle.addEventListener('click', () => {
   const nextOpen = safetyFormPanel.hidden;
   safetyFormPanel.hidden = !nextOpen;
   safetySettingsToggle.setAttribute('aria-expanded', String(nextOpen));
+  safetySettingsToggle.textContent = nextOpen ? 'Hide' : 'Show';
 });
 
 // Critical Mode buttons, Settings inputs & Discreet Pitch Hotkey (Ctrl+Shift+S)

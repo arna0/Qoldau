@@ -30,6 +30,7 @@ export class HeadTrackingController {
     onPermissionNeeded = () => {},
     onFilterSample = () => {},
     onSpeakCue = () => {},
+    onCursorTelemetry = () => {},
   }) {
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
@@ -44,6 +45,7 @@ export class HeadTrackingController {
     this.onPermissionNeeded = onPermissionNeeded;
     this.onFilterSample = onFilterSample;
     this.onSpeakCue = onSpeakCue;
+    this.onCursorTelemetry = onCursorTelemetry;
 
     this.filter = new HeadCursorFilter({
       alpha: DEFAULT_EMA_ALPHA,
@@ -69,6 +71,10 @@ export class HeadTrackingController {
     this.lastSnappedLabel = null;
     this.loggedInferenceError = false;
     this.edgeScrollEnabled = true;
+    this.hasAutoCentered = false;
+    this.hasCustomCalibration = false;
+    this.lastNose = null;
+    this.lastTabErrorMsg = '';
   }
 
   getAssetUrls() {
@@ -131,8 +137,34 @@ export class HeadTrackingController {
     });
   }
 
-  setCalibration(cal) {
+  setCalibration(cal, { isCustom = true } = {}) {
     this.filter.setCalibration(cal);
+    if (isCustom) {
+      this.hasCustomCalibration = true;
+      this.hasAutoCentered = true;
+    }
+  }
+
+  recenterOnCurrentNose() {
+    if (!this.lastNose) {
+      this.onLog('ERR', 'Look at the camera first so Qolqanat can lock your face before re-centering.');
+      return false;
+    }
+    const cx = this.lastNose.x;
+    const cy = this.lastNose.y;
+    const halfSpanX = 0.085;
+    const halfSpanY = 0.07;
+    const range = {
+      minX: Math.max(0, cx - halfSpanX),
+      maxX: Math.min(1, cx + halfSpanX),
+      minY: Math.max(0, cy - halfSpanY),
+      maxY: Math.min(1, cy + halfSpanY),
+    };
+    this.filter.setCalibration(range);
+    this.filter.reset();
+    this.hasAutoCentered = true;
+    this.onLog('SYS', `Cursor centered on your head position (X:${cx.toFixed(2)}, Y:${cy.toFixed(2)}).`);
+    return true;
   }
 
   getCalibration() {
@@ -178,6 +210,8 @@ export class HeadTrackingController {
       this.running = true;
       this.lastVideoTime = -1;
       this.loggedInferenceError = false;
+      this.hasAutoCentered = this.hasCustomCalibration;
+      this.lastTabErrorMsg = '';
       this.filter.reset();
       this.dwell.reset();
       this.lastDwellProgress = 0;
@@ -350,9 +384,12 @@ export class HeadTrackingController {
         edgeScroll: this.edgeScrollEnabled,
       });
 
-      if (!response || response.status !== 'OK') {
+      if (response && response.status === 'OK') {
+        this.lastTabErrorMsg = '';
+      } else {
         this.dwell.reset();
         this.lastDwellProgress = 0;
+        this.onCursorTelemetry({ normX, normY, snapped: false, label: null, dwellProgress: 0, tabError: null });
         return response;
       }
 
@@ -361,6 +398,16 @@ export class HeadTrackingController {
       this.lastDwellProgress = dwellState.progress;
       this.lastTargetId = targetId;
       this.lastSnappedLabel = response.label || null;
+
+      this.onCursorTelemetry({
+        normX,
+        normY,
+        snapped: Boolean(response.snapped),
+        label: response.label || null,
+        dwellProgress: dwellState.progress,
+        edgeScrolling: response.edgeScrolling || null,
+        tabError: null,
+      });
 
       if (dwellState.shouldClick) {
         this.lastDwellProgress = 0;
@@ -373,9 +420,22 @@ export class HeadTrackingController {
       }
 
       return { highlight: response, dwell: dwellState, click: null };
-    } catch {
+    } catch (err) {
       this.dwell.reset();
       this.lastDwellProgress = 0;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg !== this.lastTabErrorMsg) {
+        this.lastTabErrorMsg = msg;
+        this.onLog('ERR', `Head cursor paused on this tab: ${msg}`);
+      }
+      this.onCursorTelemetry({
+        normX,
+        normY,
+        snapped: false,
+        label: null,
+        dwellProgress: 0,
+        tabError: msg,
+      });
       return null;
     } finally {
       this.ipcInFlight = false;
@@ -434,6 +494,10 @@ export class HeadTrackingController {
       this.drawPreviewOverlay(nose);
 
       if (nose && !suppressCursor) {
+        this.lastNose = nose;
+        if (!this.hasAutoCentered) {
+          this.recenterOnCurrentNose();
+        }
         const filtered = this.filter.update(nose.x, nose.y);
         this.onFilterSample({
           rawX: filtered.mappedX,

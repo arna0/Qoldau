@@ -1,22 +1,30 @@
 // Deterministic Multilingual Voice Command & Wake-Word Parser (EN / RU / KK)
-// Zero LLM dependency, sub-millisecond execution, handles digits & spoken numbers,
-// wake-word detection, and chained commands like "Jarvis, click three".
+// Designed for real-world Chrome Web Speech API transcripts:
+// - Tolerates polite filler words ("please", "the", "on", "button", "пожалуйста", "на")
+// - Tolerates common ASR mishearings ("jarvus", "garvis", "tree"/"free" -> 3, "to"/"too" -> 2, "for" -> 4)
+// - Supports wake-word chaining ("Jarvis, click three") and direct command mode
 
 export const WAKE_WORDS = [
   'hey jarvis',
   'ok jarvis',
   'jarvis',
+  'jarvus',
+  'javis',
+  'garvis',
   'assistant',
+  'hey assistant',
   'джарвис',
+  'джарвиз',
   'эй джарвис',
   'ассистент',
+  'помощник',
   'көмекші',
   'көмек',
   'комек',
 ];
 
 const SINGLE_NUMBER_WORDS = {
-  // English (plus common ASR homophones for short numbers)
+  // English
   one: 1,
   first: 1,
   won: 1,
@@ -87,7 +95,7 @@ const SINGLE_NUMBER_WORDS = {
   восемнадцать: 18,
   девятнадцать: 19,
 
-  // Kazakh (base, ordinal, and common accusative forms)
+  // Kazakh (base, ordinal, accusative)
   бір: 1,
   бірді: 1,
   бірінші: 1,
@@ -147,31 +155,40 @@ const TENS_WORDS = {
   тоқсан: 90,
 };
 
-// Contextual homophones allowed ONLY right after click/open/number verbs
+// Contextual ASR homophones accepted after click/open/number verbs
 const CONTEXTUAL_HOMOPHONES = {
   to: 2,
   too: 2,
+  tu: 2,
   tree: 3,
+  free: 3,
   for: 4,
+  fore: 4,
+  sex: 6,
   ate: 8,
+  nein: 9,
+  tin: 10,
 };
+
+const FILLER_REGEX =
+  /(?:^|\s)(?:please|can you|could you|the|a|an|on|button|item|element|link|пожалуйста|мне|на|кнопку|элемент|өтінемін)(?=\s|$)/gi;
 
 export function normalizeSpeechText(raw = '') {
   return String(raw)
     .toLowerCase()
-    .replace(/[.,!?;:«»"'()[\]{}]/g, ' ')
+    .replace(/[.,!?;:«»"'()[\]{}\-–—]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function stripFillers(normalized) {
+  return normalized.replace(FILLER_REGEX, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Checks whether a transcript contains a wake-word and extracts any chained command
- * spoken right after it (e.g., "Jarvis, click three" -> remainder: "click three").
- */
 export function extractWakeWord(rawTranscript) {
   const normalized = normalizeSpeechText(rawTranscript);
   if (!normalized) {
@@ -179,7 +196,6 @@ export function extractWakeWord(rawTranscript) {
   }
 
   for (const wake of WAKE_WORDS) {
-    // Word-boundary safe match for Latin + Cyrillic/Kazakh characters
     const pattern = new RegExp(`(?:^|\\s)(${escapeRegExp(wake)})(?=\\s|$)`, 'i');
     const match = pattern.exec(normalized);
     if (match) {
@@ -196,14 +212,10 @@ export function extractWakeWord(rawTranscript) {
   return { matched: false, wakeWord: null, remainder: normalized };
 }
 
-/**
- * Parses a positive integer (1..99) from digits or EN/RU/KK spoken words.
- */
 export function parseSpokenNumber(rawFragment, { allowHomophones = false } = {}) {
   const clean = normalizeSpeechText(rawFragment).replace(/#/g, '');
   if (!clean) return null;
 
-  // 1. Direct digits (e.g., "3", "12", "number 5")
   const digitMatch = clean.match(/\b(\d{1,3})\b/);
   if (digitMatch) {
     const val = Number(digitMatch[1]);
@@ -212,7 +224,6 @@ export function parseSpokenNumber(rawFragment, { allowHomophones = false } = {})
 
   const tokens = clean.split(' ').filter(Boolean);
 
-  // 2. Kazakh compound teens: "он бір" -> 11, "он екі" -> 12
   for (let i = 0; i < tokens.length; i += 1) {
     const t = tokens[i];
     const next = tokens[i + 1];
@@ -242,9 +253,6 @@ export function parseSpokenNumber(rawFragment, { allowHomophones = false } = {})
   return null;
 }
 
-/**
- * Checks if transcript is a calm cancel / "I'm okay" phrase during Critical Mode Phase 1.
- */
 export function isCriticalCancelPhrase(rawText) {
   const text = normalizeSpeechText(rawText);
   if (!text) return false;
@@ -254,90 +262,18 @@ export function isCriticalCancelPhrase(rawText) {
 }
 
 /**
- * Deterministically maps a spoken command string (EN / RU / KK) into an action payload.
- * Returns null if no known command matched.
+ * Deterministically maps natural spoken phrases (EN / RU / KK) into structured actions.
+ * Handles polite fillers and real Chrome ASR variations gracefully.
  */
 export function parseVoiceCommand(rawText) {
   const originalTrimmed = String(rawText || '').trim();
-  const text = normalizeSpeechText(rawText);
+  const normalized = normalizeSpeechText(rawText);
+  const text = stripFillers(normalized);
   if (!text) return null;
 
-  // 1. Sleep / Stop (highest priority for instant safety/quiet)
-  if (
-    /^(sleep|go to sleep|stop|stop listening|cancel|standby|спи|стоп|хватит|отмена|выключись|ұйықта|тоқта|болды)$/.test(
-      text
-    )
-  ) {
-    return { type: 'SLEEP', raw: originalTrimmed };
-  }
-
-  // 2. Hide numbers (check before show numbers because both contain "numbers")
-  if (
-    /^(hide numbers?|clear numbers?|remove numbers?|numbers? off|скрой номера|убери номера|спрячь номера|выключи номера|нөмірлерді жасыр|сандарды жасыр|жасыр)$/.test(
-      text
-    )
-  ) {
-    return { type: 'HIDE_NUMBERS', raw: originalTrimmed };
-  }
-
-  // 3. Show numbers
-  if (
-    /^(show numbers?|numbers?|show labels?|покажи номера|номера|цифры|покажи цифры|нөмірлер|нөмірлерді көрсет|сандар|сандарды көрсет)$/.test(
-      text
-    )
-  ) {
-    return { type: 'SHOW_NUMBERS', raw: originalTrimmed };
-  }
-
-  // 4. Scroll commands
-  if (
-    /^(scroll down|go down|page down|down|листай вниз|прокрути вниз|вниз|төмен|төмен түс|төмен сырғыт)$/.test(
-      text
-    )
-  ) {
-    return { type: 'SCROLL', direction: 'down', raw: originalTrimmed };
-  }
-
-  if (
-    /^(scroll up|go up|page up|up|листай вверх|прокрути вверх|вверх|жоғары|жоғары көтеріл|жоғары сырғыт)$/.test(
-      text
-    )
-  ) {
-    return { type: 'SCROLL', direction: 'up', raw: originalTrimmed };
-  }
-
-  if (/^(scroll to top|scroll top|go to top|в самый верх|наверх|ең жоғары)$/.test(text)) {
-    return { type: 'SCROLL', direction: 'top', raw: originalTrimmed };
-  }
-
-  if (/^(scroll to bottom|scroll bottom|go to bottom|в самый низ|ең төмен)$/.test(text)) {
-    return { type: 'SCROLL', direction: 'bottom', raw: originalTrimmed };
-  }
-
-  // 5. Browser Navigation & Tab commands
-  if (/^(back|go back|previous page|назад|вернись|артқа|артқа қайт)$/.test(text)) {
-    return { type: 'NAV_BACK', raw: originalTrimmed };
-  }
-
-  if (/^(new tab|open new tab|новая вкладка|открой вкладку|жаңа бет)$/.test(text)) {
-    return { type: 'NAV_NEW_TAB', raw: originalTrimmed };
-  }
-
-  if (/^(close tab|закрой вкладку|бетті жап)$/.test(text)) {
-    return { type: 'NAV_CLOSE_TAB', raw: originalTrimmed };
-  }
-
-  if (/^(refresh|reload|reload page|обнови|обновить|перезагрузи|жаңарт)$/.test(text)) {
-    return { type: 'NAV_REFRESH', raw: originalTrimmed };
-  }
-
-  if (/^(calibrate|start calibration|калибровка|калибруй|калибрлеу)$/.test(text)) {
-    return { type: 'START_CALIBRATION', raw: originalTrimmed };
-  }
-
-  // 6. Dictate / Type / Search (preserve original casing/punctuation of dictated payload!)
+  // 1. Dictate / Search first so payloads like "type scroll down" aren't misrouted
   const searchMatch = originalTrimmed.match(
-    /^(?:search(?:\s+for)?|find|найди|поиск|ізде)\s+(.+)$/i
+    /^(?:please\s+)?(?:search(?:\s+for)?|find|google|найди|поиск|поищи|ізде)\s+(.+)$/i
   );
   if (searchMatch && searchMatch[1].trim()) {
     return {
@@ -349,7 +285,7 @@ export function parseVoiceCommand(rawText) {
   }
 
   const typeMatch = originalTrimmed.match(
-    /^(?:type|dictate|write|enter|напечатай|напиши|введи|жаз|тер)\s+(.+)$/i
+    /^(?:please\s+)?(?:type|dictate|write|enter|input|напечатай|напиши|введи|жаз|тер)\s+(.+)$/i
   );
   if (typeMatch && typeMatch[1].trim()) {
     return {
@@ -360,9 +296,76 @@ export function parseVoiceCommand(rawText) {
     };
   }
 
-  // 7. Click / Open [number] (prefix or Kazakh suffix verb like "үшті бас")
+  // 2. Sleep / Stop
+  if (
+    /(?:^|\s)(sleep|go to sleep|stop listening|stop|cancel|standby|спи|стоп|хватит|отмена|выключись|ұйықта|тоқта|болды)(?=\s|$)/.test(
+      text
+    ) &&
+    text.split(' ').length <= 3
+  ) {
+    return { type: 'SLEEP', raw: originalTrimmed };
+  }
+
+  // 3. Hide numbers (must check before Show numbers)
+  if (
+    /(?:^|\s)(hide numbers?|clear numbers?|remove numbers?|numbers? off|close numbers?|скрой номера|убери номера|спрячь номера|выключи номера|убери цифры|нөмірлерді жасыр|сандарды жасыр|жасыр)(?=\s|$)/.test(
+      text
+    )
+  ) {
+    return { type: 'HIDE_NUMBERS', raw: originalTrimmed };
+  }
+
+  // 4. Show numbers (tolerant of ASR variations like "show number", "shoo numbers")
+  if (
+    /(?:^|\s)(show numbers?|shoo numbers?|numbers?|show labels?|покажи номера|показать номера|номера|цифры|покажи цифры|нөмірлер|нөмірлерді көрсет|сандар|сандарды көрсет)(?=\s|$)/.test(
+      text
+    )
+  ) {
+    return { type: 'SHOW_NUMBERS', raw: originalTrimmed };
+  }
+
+  // 5. Scroll commands (flexible natural phrasing)
+  if (/(?:^|\s)(scroll to top|scroll top|go to top|в самый верх|наверх|ең жоғары)(?=\s|$)/.test(text)) {
+    return { type: 'SCROLL', direction: 'top', raw: originalTrimmed };
+  }
+  if (/(?:^|\s)(scroll to bottom|scroll bottom|go to bottom|в самый низ|ең төмен)(?=\s|$)/.test(text)) {
+    return { type: 'SCROLL', direction: 'bottom', raw: originalTrimmed };
+  }
+  if (
+    /(?:^|\s)(scroll down|go down|move down|page down|down|листай вниз|прокрути вниз|вниз|төмен|төмен түс|төмен сырғыт)(?=\s|$)/.test(
+      text
+    )
+  ) {
+    return { type: 'SCROLL', direction: 'down', raw: originalTrimmed };
+  }
+  if (
+    /(?:^|\s)(scroll up|go up|move up|page up|up|листай вверх|прокрути вверх|вверх|жоғары|жоғары көтеріл|жоғары сырғыт)(?=\s|$)/.test(
+      text
+    )
+  ) {
+    return { type: 'SCROLL', direction: 'up', raw: originalTrimmed };
+  }
+
+  // 6. Browser Navigation & Calibration
+  if (/(?:^|\s)(go back|back|previous page|назад|вернись|артқа|артқа қайт)(?=\s|$)/.test(text)) {
+    return { type: 'NAV_BACK', raw: originalTrimmed };
+  }
+  if (/(?:^|\s)(new tab|open new tab|новая вкладка|открой вкладку|жаңа бет)(?=\s|$)/.test(text)) {
+    return { type: 'NAV_NEW_TAB', raw: originalTrimmed };
+  }
+  if (/(?:^|\s)(close tab|закрой вкладку|бетті жап)(?=\s|$)/.test(text)) {
+    return { type: 'NAV_CLOSE_TAB', raw: originalTrimmed };
+  }
+  if (/(?:^|\s)(refresh|reload|reload page|обнови|обновить|перезагрузи|жаңарт)(?=\s|$)/.test(text)) {
+    return { type: 'NAV_REFRESH', raw: originalTrimmed };
+  }
+  if (/(?:^|\s)(calibrate|start calibration|калибровка|калибруй|калибрлеу)(?=\s|$)/.test(text)) {
+    return { type: 'START_CALIBRATION', raw: originalTrimmed };
+  }
+
+  // 7. Click / Open [number] (flexible verbs + optional "number" word)
   const clickPrefixMatch = text.match(
-    /^(?:click|open|press|select|choose|tap|number|нажми|открой|кликни|выбери|номер|бас|аш|таңда)\s+(?:number\s+|номер\s+)?(.+)$/i
+    /(?:^|\s)(?:click|clicked|open|press|select|choose|tap|pick|number|нажми|нажать|открой|открыть|кликни|выбери|номер|бас|аш|таңда)\s+(?:number\s+|номер\s+)?(.+)$/i
   );
   if (clickPrefixMatch) {
     const num = parseSpokenNumber(clickPrefixMatch[1], { allowHomophones: true });
@@ -379,7 +382,7 @@ export function parseVoiceCommand(rawText) {
     }
   }
 
-  // 8. Bare number (e.g., "three", "3", "два", "екі")
+  // 8. Bare number (e.g. "three", "3", "два", "екі")
   const tokens = text.split(' ').filter(Boolean);
   if (tokens.length <= 2) {
     const bareNum = parseSpokenNumber(text, { allowHomophones: false });
@@ -388,8 +391,8 @@ export function parseVoiceCommand(rawText) {
     }
   }
 
-  // 9. Magnet click voice trigger (ties into Step 2 magnetic cursor)
-  if (/^(click|click here|press here|нажми|клик|бас)$/.test(text)) {
+  // 9. Magnet click voice trigger
+  if (/^(click|click here|press here|tap here|нажми|клик|бас)$/.test(text)) {
     return { type: 'TRIGGER_MAGNET_CLICK', raw: originalTrimmed };
   }
 

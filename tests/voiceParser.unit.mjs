@@ -132,5 +132,15 @@ test('Extended navigation & calibration voice commands (EN / RU / KK)', () => {
   assert.equal(parseVoiceCommand('Calibrate')?.type, 'START_CALIBRATION');
 });
 
+test('Natural speech alignment: polite fillers & ASR mishearings', () => {
+  assert.equal(parseVoiceCommand('please show the numbers')?.type, 'SHOW_NUMBERS');
+  assert.equal(parseVoiceCommand('click on button three')?.number, 3);
+  assert.equal(parseVoiceCommand('click tree')?.number, 3);
+  assert.equal(parseVoiceCommand('click to')?.number, 2);
+  assert.equal(parseVoiceCommand('нажми пожалуйста на два')?.number, 2);
+  assert.equal(extractWakeWord('Jarvus, scroll down please').matched, true);
+  assert.equal(parseVoiceCommand(extractWakeWord('Jarvus, scroll down please').remainder)?.direction, 'down');
+});
+
 console.log(`\n=== Unit Summary: ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exit(1);

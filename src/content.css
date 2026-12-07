@@ -1,9 +1,8 @@
-/* Qolqanat Scoped & Shadow-DOM Isolated Overlay Styles
- * Loaded both as a scoped host-anchor stylesheet and inside Shadow DOM
- * so host website CSS (YouTube, Google, etc.) can never interfere.
+/* Qolqanat Scoped & Shadow-DOM Isolated Webpage Overlay Styles
+ * High-contrast, non-neon, crisp editorial accessibility design that stays
+ * unmistakable on both light (Wikipedia/Google) and dark (YouTube) pages.
  */
 
-/* Host page anchor isolation (applies cleanly to the single overlay root) */
 #qolqanat-overlay-host {
   all: initial !important;
   position: fixed !important;
@@ -16,7 +15,6 @@
   contain: layout style !important;
 }
 
-/* === Shadow DOM internal styles === */
 :host {
   all: initial;
   position: fixed;
@@ -25,7 +23,7 @@
   height: 100vh;
   z-index: 2147483647;
   pointer-events: none;
-  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
 }
 
 .qolqanat-root,
@@ -43,15 +41,14 @@
   overflow: hidden;
 }
 
-/* 1. PING Viewport Flash */
+/* 1. PING Viewport Confirmation Frame */
 .qolqanat-viewport-flash {
   position: fixed;
   inset: 0;
-  border: 6px solid #22d3ee;
-  box-shadow: inset 0 0 28px rgba(34, 211, 238, 0.55);
-  border-radius: 4px;
+  border: 5px solid #0f766e;
+  box-shadow: inset 0 0 0 2px #ffffff;
   opacity: 0;
-  transition: opacity 200ms ease-out;
+  transition: opacity 180ms ease-out;
 }
 
 .qolqanat-viewport-flash.is-visible {
@@ -64,16 +61,15 @@
   right: 14px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(7, 11, 20, 0.92);
-  border: 1.5px solid rgba(34, 211, 238, 0.8);
-  color: #67e8f9;
+  background: #161614;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
 }
 
-/* 2. Numbered Element Badges Layer */
+/* 2. High-Contrast Numbered Badges */
 .qolqanat-badges-layer {
   position: fixed;
   inset: 0;
@@ -83,54 +79,46 @@
   position: fixed;
   top: 0;
   left: 0;
-  min-width: 28px;
-  height: 28px;
+  min-width: 26px;
+  height: 26px;
   padding: 0 7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 7px;
   background: #facc15;
-  color: #090d16;
-  border: 2.5px solid #090d16;
-  box-shadow:
-    0 3px 10px rgba(0, 0, 0, 0.45),
-    0 0 0 2px rgba(250, 204, 21, 0.55);
-  font-size: 14px;
+  color: #161614;
+  border: 2px solid #161614;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+  font-size: 13px;
   font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.02em;
   will-change: transform;
 }
 
 .qolqanat-num-badge.is-input {
-  background: #38bdf8;
-  color: #082f49;
-  box-shadow:
-    0 3px 10px rgba(0, 0, 0, 0.45),
-    0 0 0 2px rgba(56, 189, 248, 0.55);
+  background: #1d4ed8;
+  color: #ffffff;
+  border-color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 .qolqanat-num-badge.is-active {
-  background: #34d399;
-  color: #022c22;
-  transform: scale(1.18);
-  box-shadow:
-    0 0 18px rgba(52, 211, 153, 0.9),
-    0 0 0 3px #ffffff;
+  background: #0f766e;
+  color: #ffffff;
+  border-color: #ffffff;
+  transform: scale(1.16);
 }
 
-/* 3. Click / Dictation Target Highlight Box (300ms confirmation) */
+/* 3. Click / Dictation Target Confirmation Box */
 .qolqanat-action-highlight {
   position: fixed;
   top: 0;
   left: 0;
   border-radius: 8px;
-  border: 3.5px solid #34d399;
-  background: rgba(52, 211, 153, 0.22);
-  box-shadow:
-    0 0 0 4px rgba(52, 211, 153, 0.3),
-    0 0 24px rgba(52, 211, 153, 0.65);
+  border: 3px solid #0f766e;
+  background: rgba(15, 118, 110, 0.16);
+  box-shadow: 0 0 0 2px #ffffff;
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
@@ -139,24 +127,22 @@
   opacity: 1;
 }
 
-/* 4. Magnetic Snap Highlight Box */
+/* 4. Magnetic Target Snap Box */
 .qolqanat-magnet-box {
   position: fixed;
   top: 0;
   left: 0;
-  border-radius: 10px;
-  border: 3px solid #22d3ee;
-  background: rgba(34, 211, 238, 0.14);
-  box-shadow:
-    0 0 0 3px rgba(7, 11, 20, 0.55),
-    0 0 22px rgba(34, 211, 238, 0.65);
+  border-radius: 9px;
+  border: 3px solid #1d4ed8;
+  background: rgba(29, 78, 216, 0.12);
+  box-shadow: 0 0 0 2px #ffffff, 0 6px 18px rgba(0, 0, 0, 0.22);
   opacity: 0;
   transition:
-    transform 80ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 80ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 80ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 120ms ease-out,
-    border-color 120ms ease;
+    transform 75ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 75ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 75ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 110ms ease-out,
+    border-color 110ms ease;
 }
 
 .qolqanat-magnet-box.is-visible {
@@ -164,11 +150,8 @@
 }
 
 .qolqanat-magnet-box.is-clicking {
-  border-color: #34d399;
-  background: rgba(52, 211, 153, 0.28);
-  box-shadow:
-    0 0 0 4px rgba(52, 211, 153, 0.35),
-    0 0 28px rgba(52, 211, 153, 0.85);
+  border-color: #0f766e;
+  background: rgba(15, 118, 110, 0.24);
 }
 
 .qolqanat-magnet-label {
@@ -178,39 +161,36 @@
   max-width: 240px;
   padding: 4px 10px;
   border-radius: 6px;
-  background: rgba(7, 11, 20, 0.94);
-  border: 1.5px solid #22d3ee;
-  color: #ecfeff;
+  background: #161614;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
-/* 5. Smooth Custom Head-Tracking / Magnetic Cursor */
+/* 5. High-Contrast Crisp Head Cursor + Circular 1.2s Dwell Arc */
 .qolqanat-cursor {
   position: fixed;
   top: 0;
   left: 0;
-  width: 38px;
-  height: 38px;
-  margin-left: -19px;
-  margin-top: -19px;
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  margin-top: -18px;
   border-radius: 50%;
-  border: 3.5px solid #22d3ee;
-  background: rgba(34, 211, 238, 0.16);
-  box-shadow:
-    0 0 0 2px rgba(7, 11, 20, 0.85),
-    0 0 22px rgba(34, 211, 238, 0.85);
+  border: 3px solid #161614;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 0 2.5px #ffffff, 0 4px 14px rgba(0, 0, 0, 0.3);
   opacity: 0;
   will-change: transform;
   transition:
-    transform 65ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 140ms ease,
-    border-color 120ms ease,
-    background-color 120ms ease;
+    transform 60ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease,
+    border-color 110ms ease;
 }
 
 .qolqanat-cursor.is-visible {
@@ -222,41 +202,34 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 9px;
-  height: 9px;
-  margin-left: -4.5px;
-  margin-top: -4.5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
   border-radius: 50%;
-  background: #ffffff;
-  border: 2px solid #090d16;
+  background: #1d4ed8;
+  border: 2px solid #ffffff;
 }
 
 .qolqanat-cursor.is-snapped {
-  border-color: #facc15;
-  background: rgba(250, 204, 21, 0.22);
-  box-shadow:
-    0 0 0 2.5px rgba(7, 11, 20, 0.9),
-    0 0 26px rgba(250, 204, 21, 0.9);
+  border-color: #1d4ed8;
+  background: rgba(250, 204, 21, 0.3);
 }
 
 .qolqanat-cursor.is-clicking {
-  border-color: #34d399;
-  background: rgba(52, 211, 153, 0.4);
-  box-shadow:
-    0 0 0 6px rgba(52, 211, 153, 0.35),
-    0 0 32px rgba(52, 211, 153, 0.95);
+  border-color: #0f766e;
+  background: rgba(15, 118, 110, 0.35);
 }
 
-/* Circular 1.2s Dwell-Click Progress Ring around Custom Cursor */
 .qolqanat-dwell-ring {
   position: absolute;
   top: -11px;
   left: -11px;
-  width: 53px;
-  height: 53px;
+  width: 52px;
+  height: 52px;
   transform: rotate(-90deg);
   opacity: 0;
-  transition: opacity 100ms ease;
+  transition: opacity 90ms ease;
   pointer-events: none;
 }
 
@@ -266,31 +239,30 @@
 
 .qolqanat-dwell-track {
   fill: none;
-  stroke: rgba(7, 11, 20, 0.65);
-  stroke-width: 4.5;
+  stroke: rgba(22, 22, 20, 0.45);
+  stroke-width: 5;
 }
 
 .qolqanat-dwell-arc {
   fill: none;
-  stroke: #34d399;
-  stroke-width: 4.5;
+  stroke: #0f766e;
+  stroke-width: 5;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.95));
   transition: stroke-dashoffset 45ms linear;
 }
 
-/* 6. Critical Mode Calm Non-Flashing Webpage Veil (Sensory-Safe) */
+/* 6. Calm Non-Flashing Critical Mode Webpage Veil */
 .qolqanat-critical-veil {
   position: fixed;
   inset: 0;
-  background: rgba(15, 31, 58, 0.56);
+  background: rgba(22, 34, 54, 0.52);
   backdrop-filter: blur(2px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
   padding-top: 28px;
   opacity: 0;
-  transition: opacity 320ms ease, background-color 320ms ease;
+  transition: opacity 280ms ease;
 }
 
 .qolqanat-critical-veil.is-visible {
@@ -298,56 +270,51 @@
 }
 
 .qolqanat-critical-veil.is-sos {
-  background: rgba(24, 34, 58, 0.7);
+  background: rgba(45, 36, 22, 0.6);
 }
 
 .qolqanat-critical-banner {
   max-width: 460px;
   padding: 14px 22px;
-  border-radius: 16px;
-  background: rgba(12, 22, 42, 0.94);
-  border: 2px solid rgba(125, 211, 252, 0.65);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
-  color: #f1f5f9;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 2px solid #1d4ed8;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.25);
+  color: #161614;
   text-align: center;
 }
 
 .qolqanat-critical-veil.is-sos .qolqanat-critical-banner {
-  border-color: rgba(251, 191, 36, 0.78);
+  border-color: #d97706;
 }
 
 .qolqanat-critical-title {
   font-size: 16px;
   font-weight: 700;
-  color: #e0f2fe;
+  color: #161614;
   margin-bottom: 4px;
-}
-
-.qolqanat-critical-veil.is-sos .qolqanat-critical-title {
-  color: #fde68a;
 }
 
 .qolqanat-critical-sub {
   font-size: 13px;
-  color: #cbd5e1;
+  color: #5c5a54;
 }
 
-/* 7. Hands-Free Head Edge-Scroll Zone Indicators (Top / Bottom 8%) */
+/* 7. Head Edge-Scroll Indicator */
 .qolqanat-edge-scroll {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  padding: 5px 16px;
+  padding: 6px 16px;
   border-radius: 999px;
-  background: rgba(7, 11, 20, 0.88);
-  border: 1.5px solid rgba(34, 211, 238, 0.75);
-  color: #67e8f9;
+  background: #161614;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   opacity: 0;
-  transition: opacity 140ms ease;
+  transition: opacity 130ms ease;
 }
 
 .qolqanat-edge-scroll.is-top {

@@ -10,252 +10,337 @@
     <main class="shell">
       <header class="topbar">
         <div class="brand">
-          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </span>
           <div>
-            <h1>QOLQANAT</h1>
-            <p class="subtitle">Hands-Free Voice &amp; Vision</p>
+            <h1>Qolqanat</h1>
+            <p class="subtitle">Hands-Free Browser Control</p>
           </div>
         </div>
         <div class="topbar-right">
-          <button
-            id="open-setup-btn"
-            class="icon-pill-btn"
-            type="button"
-            title="Open Camera & Microphone Setup Tab"
-            aria-label="Setup Camera and Microphone"
-          >
+          <button id="open-setup-btn" class="text-pill-btn" type="button" title="Camera & Microphone Setup">
             Setup
           </button>
-          <span id="status-pill" class="status-pill" data-state="idle">READY</span>
+          <span id="status-pill" class="status-pill" data-state="idle">Ready</span>
         </div>
       </header>
 
-      <!-- 1-Click Hardware Permission Banner (fixes Chrome Side Panel getUserMedia block) -->
+      <!-- 1-Click Hardware Permission Banner -->
       <section id="permission-banner" class="permission-banner" hidden aria-live="polite">
         <div class="perm-copy">
-          <strong>Enable Camera &amp; Mic</strong>
-          <span>Chrome needs a 1-click approval in a setup tab for Side Panel audio/video.</span>
+          <strong>Camera &amp; Mic setup required</strong>
+          <span>Approve once in a Chrome tab so Side Panel audio and video work.</span>
         </div>
         <button id="permission-banner-btn" class="perm-cta" type="button">Allow</button>
       </section>
 
-      <section class="orb-stage" aria-live="polite">
-        <button
-          id="status-orb"
-          class="orb-wrapper"
-          type="button"
-          data-state="idle"
-          data-hearing="false"
-          aria-label="Assistant status orb. Activate to toggle Jarvis Voice."
-          title="Click to toggle Jarvis Voice Assistant"
-        >
-          <span class="orb-ambient" aria-hidden="true"></span>
-          <span class="orb-ring orb-ring-outer" aria-hidden="true"></span>
-          <span class="orb-ring orb-ring-dashed" aria-hidden="true"></span>
-          <span class="orb-core" aria-hidden="true">
-            <span class="orb-inner-glow"></span>
-          </span>
+      <!-- Clean Segmented Navigation -->
+      <nav class="tab-bar" role="tablist" aria-label="Assistant modules">
+        <button id="tab-voice" class="tab-btn" type="button" role="tab" aria-selected="true" data-tab="voice">
+          Voice
         </button>
-
-        <p id="orb-label" class="orb-label">Standing by — start Voice or Camera</p>
-
-        <div class="active-timer-track" aria-hidden="true">
-          <div id="active-timer-fill" class="active-timer-fill"></div>
-        </div>
-
-        <div id="transcript-box" class="transcript-box" aria-live="polite">
-          <span class="transcript-caption">Wake:</span>
-          <span id="transcript-text" class="transcript-text">Jarvis · Assistant · Джарвис · Көмек</span>
-        </div>
-
-        <div class="module-chips" aria-label="Subsystem readiness">
-          <span id="voice-chip" class="chip" data-state="off">Voice: Off</span>
-          <span id="head-chip" class="chip" data-state="off">Head-Track: Off</span>
-        </div>
-      </section>
-
-      <section class="voice-controls" aria-label="Voice assistant settings">
-        <button id="voice-toggle-btn" class="voice-btn" type="button" data-active="false">
-          <span class="btn-icon" aria-hidden="true">&#x1F3A4;</span>
-          <span id="voice-toggle-label">Start Jarvis Voice</span>
+        <button id="tab-head" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="head">
+          Head Cursor
         </button>
-
-        <div class="lang-bar" role="group" aria-label="Voice recognition language">
-          <button class="lang-btn" type="button" data-lang="en-US" aria-pressed="true">EN</button>
-          <button class="lang-btn" type="button" data-lang="ru-RU" aria-pressed="false">RU</button>
-          <button class="lang-btn" type="button" data-lang="kk-KZ" aria-pressed="false">KZ</button>
-        </div>
-      </section>
-
-      <section class="head-panel" aria-label="Head-tracking camera controls">
-        <div class="head-actions">
-          <button id="camera-toggle-btn" class="camera-btn" type="button" data-active="false">
-            <span class="btn-icon" aria-hidden="true">&#x1F4F7;</span>
-            <span id="camera-toggle-label">Camera Off</span>
-          </button>
-          <button id="calibrate-btn" class="secondary-btn" type="button" disabled>
-            Calibrate (5s)
-          </button>
-        </div>
-
-        <div id="camera-preview-wrap" class="camera-preview-wrap" hidden>
-          <video id="head-video" class="head-video" autoplay playsinline muted></video>
-          <canvas id="head-canvas" class="head-canvas" width="240" height="135"></canvas>
-          <span id="face-lock-badge" class="face-lock-badge" data-locked="false">No Face</span>
-          <div id="calibration-banner" class="calibration-banner" hidden>
-            <span id="calibration-arrow" class="cal-arrow">●</span>
-            <span id="calibration-text">Look Center</span>
-            <span id="calibration-sec" class="cal-sec">5.0s</span>
-          </div>
-        </div>
-
-        <div class="sparkline-box" aria-label="Live tremor smoothing visualizer">
-          <div class="sparkline-legend">
-            <span>Signal Filter</span>
-            <span class="legend-items">
-              <i class="dot-raw"></i>Raw
-              <i class="dot-smooth"></i>Smoothed
-            </span>
-          </div>
-          <canvas id="tremor-sparkline" class="tremor-sparkline" width="280" height="36"></canvas>
-        </div>
-
-        <div class="slider-row">
-          <div class="slider-header">
-            <label for="smoothing-slider">Tremor Smoothing</label>
-            <span id="smoothing-value" class="slider-val">α = 0.15 · Strong</span>
-          </div>
-          <input
-            id="smoothing-slider"
-            class="smoothing-slider"
-            type="range"
-            min="0.05"
-            max="0.60"
-            step="0.01"
-            value="0.15"
-            aria-label="Tremor smoothing alpha (lower is smoother)"
-          />
-          <div class="slider-scale" aria-hidden="true">
-            <span>Max Filter (0.05)</span>
-            <span>Default (0.15)</span>
-            <span>Fast (0.60)</span>
-          </div>
-        </div>
-      </section>
-
-      <section class="controls" aria-label="Page interaction controls">
-        <button id="test-connection-btn" class="primary-btn" type="button">
-          <span class="btn-icon" aria-hidden="true">&#x26A1;</span>
-          <span>Test Page Connection</span>
+        <button id="tab-safety" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="safety">
+          Safety
         </button>
+      </nav>
 
-        <div class="action-grid">
-          <button id="toggle-numbers-btn" class="secondary-btn" type="button" data-active="false">
-            Show Numbers
-          </button>
-          <button id="scroll-up-btn" class="secondary-btn" type="button">Scroll Up</button>
-          <button id="scroll-down-btn" class="secondary-btn" type="button">Scroll Down</button>
+      <!-- ================================================================ -->
+      <!-- TAB 1: VOICE & PAGE CONTROLS                                     -->
+      <!-- ================================================================ -->
+      <section id="panel-voice" class="tab-panel" role="tabpanel" aria-labelledby="tab-voice">
+        <div class="card hero-card">
+          <div class="hero-row">
+            <button
+              id="status-orb"
+              class="status-dial"
+              type="button"
+              data-state="idle"
+              data-hearing="false"
+              aria-label="Toggle Voice Assistant"
+              title="Click to start or stop voice control"
+            >
+              <span class="dial-ring" aria-hidden="true"></span>
+              <svg class="dial-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="2" width="6" height="11" rx="3" />
+                <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
+                <line x1="12" y1="18" x2="12" y2="22" />
+                <line x1="8" y1="22" x2="16" y2="22" />
+              </svg>
+            </button>
+
+            <div class="hero-meta">
+              <div class="hero-title-row">
+                <span id="voice-chip" class="mini-status" data-state="off">Voice Off</span>
+                <span id="head-chip" class="mini-status" data-state="off">Camera Off</span>
+              </div>
+              <p id="orb-label" class="orb-label">Press Start Voice or switch to Head Cursor</p>
+              <div class="active-timer-track" aria-hidden="true">
+                <div id="active-timer-fill" class="active-timer-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="voice-primary-row">
+            <button id="voice-toggle-btn" class="primary-btn" type="button" data-active="false">
+              <span id="voice-toggle-label">Start Voice</span>
+            </button>
+            <div class="lang-bar" role="group" aria-label="Speech language">
+              <button class="lang-btn" type="button" data-lang="en-US" aria-pressed="true">EN</button>
+              <button class="lang-btn" type="button" data-lang="ru-RU" aria-pressed="false">RU</button>
+              <button class="lang-btn" type="button" data-lang="kk-KZ" aria-pressed="false">KZ</button>
+            </div>
+          </div>
+
+          <div class="voice-options-row">
+            <div class="mode-switch" role="group" aria-label="Voice activation mode">
+              <button id="mode-wake-btn" class="mode-btn" type="button" aria-pressed="true" title="Say Jarvis / Джарвис / Көмек before commands">
+                Wake-Word
+              </button>
+              <button id="mode-direct-btn" class="mode-btn" type="button" aria-pressed="false" title="Speak commands immediately without wake-word">
+                Direct
+              </button>
+            </div>
+            <label class="toggle-check" title="Uncheck for fast chime-only feedback with zero mic pause">
+              <input id="voice-replies-check" type="checkbox" checked />
+              <span>Voice replies</span>
+            </label>
+          </div>
+
+          <div id="transcript-box" class="transcript-card" aria-live="polite">
+            <div class="transcript-row">
+              <span class="transcript-key">Heard</span>
+              <span id="transcript-text" class="transcript-text">Say "Jarvis, show numbers" or switch to Direct mode</span>
+            </div>
+            <div class="transcript-row">
+              <span class="transcript-key">Action</span>
+              <span id="matched-action-text" class="matched-action">Waiting for speech</span>
+            </div>
+          </div>
         </div>
 
-        <div class="inline-row">
-          <input
-            id="click-number-input"
-            class="field-input field-num"
-            type="number"
-            min="1"
-            placeholder="#"
-            aria-label="Element number to click"
-          />
-          <button id="click-number-btn" class="secondary-btn" type="button">Click #</button>
-          <input
-            id="dictate-text-input"
-            class="field-input"
-            type="text"
-            placeholder="Dictate text..."
-            aria-label="Text to type into active input"
-          />
-          <button id="type-text-btn" class="secondary-btn" type="button" title="Insert text">
-            Type
-          </button>
+        <div class="card">
+          <div class="card-head">
+            <h2>Active Page Actions</h2>
+            <button id="test-connection-btn" class="subtle-btn" type="button">Test Connection</button>
+          </div>
+
+          <div class="action-grid">
+            <button id="toggle-numbers-btn" class="secondary-btn" type="button" data-active="false">
+              Show Numbers
+            </button>
+            <button id="scroll-up-btn" class="secondary-btn" type="button">Scroll Up</button>
+            <button id="scroll-down-btn" class="secondary-btn" type="button">Scroll Down</button>
+          </div>
+
+          <div class="inline-row">
+            <input
+              id="click-number-input"
+              class="field-input field-num"
+              type="number"
+              min="1"
+              placeholder="#"
+              aria-label="Element number to click"
+            />
+            <button id="click-number-btn" class="secondary-btn" type="button">Click</button>
+            <input
+              id="dictate-text-input"
+              class="field-input"
+              type="text"
+              placeholder="Type into active field..."
+              aria-label="Text to type into active input"
+            />
+            <button id="type-text-btn" class="secondary-btn" type="button">Type</button>
+          </div>
         </div>
       </section>
 
-      <section class="safety-bar" aria-label="Safety mode settings and demo trigger">
-        <div class="safety-top-row">
-          <button
-            id="safety-settings-toggle"
-            class="safety-toggle-btn"
-            type="button"
-            aria-expanded="false"
-            aria-controls="safety-form-panel"
-          >
-            Safety &amp; Alerts Settings &#x25BE;
-          </button>
-          <button
-            id="simulate-critical-btn"
-            class="demo-trigger-btn"
-            type="button"
-            title="Trigger Critical Mode check-in (Global Shortcut: Ctrl+Shift+S)"
-          >
+      <!-- ================================================================ -->
+      <!-- TAB 2: HEAD CURSOR (CAMERA + SCREEN MAP + TREMOR FILTER)         -->
+      <!-- ================================================================ -->
+      <section id="panel-head" class="tab-panel" role="tabpanel" aria-labelledby="tab-head" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2>Head-Tracking Cursor</h2>
+            <span id="face-lock-badge" class="mini-status" data-locked="false">No Face</span>
+          </div>
+
+          <div class="head-actions-3">
+            <button id="camera-toggle-btn" class="primary-btn" type="button" data-active="false">
+              <span id="camera-toggle-label">Start Camera</span>
+            </button>
+            <button id="recenter-btn" class="secondary-btn" type="button" disabled title="Center cursor on your current head pose">
+              Re-Center
+            </button>
+            <button id="calibrate-btn" class="secondary-btn" type="button" disabled title="5-second full range calibration">
+              Calibrate
+            </button>
+          </div>
+
+          <div id="camera-preview-wrap" class="camera-preview-wrap" hidden>
+            <video id="head-video" class="head-video" autoplay playsinline muted></video>
+            <canvas id="head-canvas" class="head-canvas" width="240" height="135"></canvas>
+            <div id="calibration-banner" class="calibration-banner" hidden>
+              <span id="calibration-arrow" class="cal-arrow">●</span>
+              <span id="calibration-text">Look Center</span>
+              <span id="calibration-sec" class="cal-sec">5.0s</span>
+            </div>
+          </div>
+
+          <!-- Live 2D Webpage Cursor Map + Locked Target Readout -->
+          <div class="screen-map-card">
+            <div class="screen-map-head">
+              <span class="map-title">Live Webpage Cursor</span>
+              <span id="head-target-label" class="map-target">Turn on camera on any regular website</span>
+            </div>
+            <div class="screen-map-body">
+              <div id="screen-map-pad" class="screen-map-pad" aria-hidden="true">
+                <span class="map-edge-top">Scroll Up</span>
+                <span id="screen-map-dot" class="screen-map-dot"></span>
+                <span class="map-edge-bottom">Scroll Down</span>
+              </div>
+              <div class="dwell-telemetry">
+                <div class="dwell-row">
+                  <span>Hold to click (1.2s)</span>
+                  <span id="dwell-pct-label">0%</span>
+                </div>
+                <div class="dwell-bar-track">
+                  <div id="dwell-bar-fill" class="dwell-bar-fill"></div>
+                </div>
+                <p id="head-tab-warning" class="head-tab-warning" hidden></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Tremor &amp; Spasticity Filter</h2>
+            <span id="smoothing-value" class="mono-tag">α = 0.15 · Strong</span>
+          </div>
+
+          <div class="sparkline-box" aria-label="Raw versus smoothed head signal">
+            <div class="sparkline-legend">
+              <span>Live Horizontal Signal</span>
+              <span class="legend-items">
+                <i class="dot-raw"></i>Raw
+                <i class="dot-smooth"></i>Filtered
+              </span>
+            </div>
+            <canvas id="tremor-sparkline" class="tremor-sparkline" width="280" height="44"></canvas>
+          </div>
+
+          <div class="slider-row">
+            <input
+              id="smoothing-slider"
+              class="smoothing-slider"
+              type="range"
+              min="0.05"
+              max="0.60"
+              step="0.01"
+              value="0.15"
+              aria-label="Tremor smoothing alpha (lower is smoother)"
+            />
+            <div class="slider-scale" aria-hidden="true">
+              <span>Max Filter (0.05)</span>
+              <span>Default (0.15)</span>
+              <span>Fast (0.60)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- TAB 3: CRITICAL SAFETY MODE & SETTINGS                           -->
+      <!-- ================================================================ -->
+      <section id="panel-safety" class="tab-panel" role="tabpanel" aria-labelledby="tab-safety" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2>Safety Check-In Mode</h2>
+            <span class="mono-tag">Ctrl+Shift+S</span>
+          </div>
+          <p class="body-note">
+            Automatically opens a calm 6-second check-in if the user drops out of frame for 4s+ or experiences 3s+ of erratic spikes followed by unresponsiveness.
+          </p>
+          <button id="simulate-critical-btn" class="safety-trigger-btn" type="button">
             Simulate Critical Mode
           </button>
         </div>
 
-        <div id="safety-form-panel" class="safety-form" hidden>
-          <label class="safety-label">
-            Trusted Contact (Demo / Test)
-            <input
-              id="trusted-contact-input"
-              class="field-input"
-              type="text"
-              value="Trusted Caregiver (Demo)"
-              placeholder="e.g., Trusted Caregiver (Demo)"
-            />
-          </label>
-          <label class="safety-label">
-            Optional Webhook URL (http:// or https://)
-            <input
-              id="webhook-url-input"
-              class="field-input"
-              type="url"
-              placeholder="https://example.com/webhook (optional)"
-            />
-          </label>
-          <div class="telegram-row">
-            <input
-              id="tg-token-input"
-              class="field-input"
-              type="password"
-              placeholder="Telegram Bot Token (opt)"
-              aria-label="Optional Telegram Bot Token"
-            />
-            <input
-              id="tg-chat-input"
-              class="field-input"
-              type="text"
-              placeholder="Chat ID (opt)"
-              aria-label="Optional Telegram Chat ID"
-            />
+        <div class="card">
+          <div class="card-head">
+            <h2>Trusted Contact &amp; Alerts</h2>
+            <button id="safety-settings-toggle" class="subtle-btn" type="button" aria-expanded="true" aria-controls="safety-form-panel">
+              Hide
+            </button>
           </div>
-          <button id="test-alert-btn" class="secondary-btn" type="button">
-            Test Webhook / Telegram Alert
-          </button>
-          <p class="safety-disclaimer">
-            Non-medical accessibility check-in only. Does not diagnose conditions or replace care professionals. Global hotkey: <code>Ctrl+Shift+S</code>.
-          </p>
+
+          <div id="safety-form-panel" class="safety-form">
+            <label class="safety-label">
+              Trusted Contact (Demo / Test)
+              <input
+                id="trusted-contact-input"
+                class="field-input"
+                type="text"
+                value="Trusted Caregiver (Demo)"
+                placeholder="e.g., Trusted Caregiver (Demo)"
+              />
+            </label>
+            <label class="safety-label">
+              Optional Webhook URL (http:// or https://)
+              <input
+                id="webhook-url-input"
+                class="field-input"
+                type="url"
+                placeholder="https://example.com/webhook"
+              />
+            </label>
+            <div class="telegram-row">
+              <input
+                id="tg-token-input"
+                class="field-input"
+                type="password"
+                placeholder="Telegram Bot Token"
+                aria-label="Optional Telegram Bot Token"
+              />
+              <input
+                id="tg-chat-input"
+                class="field-input"
+                type="text"
+                placeholder="Chat ID"
+                aria-label="Optional Telegram Chat ID"
+              />
+            </div>
+            <button id="test-alert-btn" class="secondary-btn" type="button">
+              Test Webhook / Telegram Alert
+            </button>
+            <p class="safety-disclaimer">
+              Accessibility check-in helper only — does not perform medical diagnosis or replace caregivers.
+            </p>
+          </div>
         </div>
       </section>
 
+      <!-- Compact Activity Log -->
       <section class="log-panel" aria-label="Command log">
         <div class="log-header">
-          <h2>Command Log</h2>
+          <h2>Activity Log</h2>
           <button id="clear-log-btn" class="ghost-btn" type="button">Clear</button>
         </div>
         <ul id="command-log" class="log-list" role="log" aria-live="polite"></ul>
       </section>
 
       <footer class="privacy-badge" role="note">
-        <span class="privacy-icon" aria-hidden="true">&#x1F512;</span>
+        <svg class="privacy-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
         <span>Camera video is processed 100% locally in your browser and never leaves your device.</span>
       </footer>
     </main>
@@ -263,7 +348,7 @@
     <!-- Calm Non-Flashing Critical Mode Overlay (Phase 1 Check-In & Phase 2 SOS Card) -->
     <div id="critical-overlay" class="critical-overlay" data-phase="normal" hidden role="dialog" aria-modal="true" aria-labelledby="critical-heading">
       <div id="critical-checkin-card" class="critical-card checkin-card">
-        <span class="critical-pill">SAFETY CHECK-IN · NON-MEDICAL</span>
+        <span class="critical-pill">Safety Check-In · Non-Medical</span>
         <h2 id="critical-heading">Are you okay?</h2>
         <p class="critical-sub">
           Say <strong>"Cancel"</strong> or look at the screen if you don't need help.
@@ -286,7 +371,7 @@
       </div>
 
       <div id="critical-sos-card" class="critical-card sos-card" hidden>
-        <span class="critical-pill sos-pill">SUPPORT ALERT ACTIVE · NON-MEDICAL</span>
+        <span class="critical-pill sos-pill">Support Alert Active · Non-Medical</span>
         <h2>Emergency Support Card</h2>
 
         <div class="sos-contact-box">
