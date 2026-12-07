@@ -3,11 +3,15 @@
 
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import {
+  BlinkGate,
   CALIBRATION_STEPS,
   CalibrationRecorder,
+  DEFAULT_BLINK_FREEZE_MS,
   DEFAULT_CALIBRATION,
   DEFAULT_DWELL_MS,
   DEFAULT_EMA_ALPHA,
+  DEFAULT_ONE_EURO_BETA,
+  DEFAULT_ONE_EURO_MIN_CUTOFF,
   DwellClickTracker,
   GazeRegressor,
   GestureClickDetector,
@@ -59,9 +63,11 @@ export class HeadTrackingController {
     this.onGesture = onGesture;
     this.onPupilVerification = onPupilVerification;
     this.gesture = new GestureClickDetector({ mode: 'blink' });
+    this.blinkGate = new BlinkGate({ freezeMs: DEFAULT_BLINK_FREEZE_MS });
     this.pupilVerifier = new PupilVerifier();
     this.pupilsVerified = false;
     this.pupilNeutral = null;
+    this.hybridPrecision = true; // Toggleable 65% head-pose / 35% normalized iris mode
     this.trackingMode = 'pupils'; // 'pupils' (iris gaze) | 'forehead' (rigid frontal lobe)
     this.dwellEnabled = true;
     this.lastGestureProgress = 0;
@@ -70,6 +76,8 @@ export class HeadTrackingController {
 
     this.filter = new HeadCursorFilter({
       alpha: DEFAULT_EMA_ALPHA,
+      minCutoff: DEFAULT_ONE_EURO_MIN_CUTOFF,
+      beta: DEFAULT_ONE_EURO_BETA,
       calibration: DEFAULT_CALIBRATION,
     });
     this.filter.setPrecisionMode(true);
@@ -250,6 +258,18 @@ export class HeadTrackingController {
     return this.pupilNeutral ? { ...this.pupilNeutral } : null;
   }
 
+  setHybridPrecision(enabled) {
+    const next = Boolean(enabled);
+    if (this.hybridPrecision === next) return next;
+    this.hybridPrecision = next;
+    this.filter.reset();
+    this.onLog(
+      'HEAD',
+      `Hybrid Precision Mode ${next ? 'ON (65% head pose / 35% normalized iris)' : 'OFF (pure iris gaze)'}.`
+    );
+    return next;
+  }
+
   setTrackingMode(mode) {
     const next = TRACKING_MODES.includes(mode) ? mode : 'pupils';
     if (this.trackingMode === next) return next;
@@ -357,8 +377,8 @@ export class HeadTrackingController {
       this.onStateChange({ running: false, status: 'loading', detail: 'Requesting webcam access...' });
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 960 },
-          height: { ideal: 540 },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
           facingMode: 'user',
         },
         audio: false,
@@ -391,6 +411,7 @@ export class HeadTrackingController {
       this.hasAutoCentered = this.hasCustomCalibration;
       this.lastTabErrorMsg = '';
       this.filter.reset();
+      this.blinkGate.reset();
       this.dwell.reset();
       this.lastDwellProgress = 0;
 
@@ -424,6 +445,7 @@ export class HeadTrackingController {
     this.running = false;
     this.calibrating = false;
     this.pupilVerifier.stop();
+    this.blinkGate.reset();
     this.sessionToken += 1;
 
     if (this.rafId !== null) {
@@ -516,7 +538,7 @@ export class HeadTrackingController {
       this.onLog(
         'SYS',
         fitted
-          ? `5-point Gaze Regression fitted (${this.gazeRegressor.samples.length} samples) — mapped directly to webpage viewport.`
+          ? `5-point Median Gaze Regression fitted (${this.gazeRegressor.pointMedians.length || 5} medians from ${this.gazeRegressor.samples.length} samples) — mapped directly to webpage viewport.`
           : `Calibration saved (${this.calibrator.sampleCount} samples): X[${range.minX.toFixed(2)}..${range.maxX.toFixed(2)}] Y[${range.minY.toFixed(2)}..${range.maxY.toFixed(2)}]`
       );
       return;
@@ -548,11 +570,16 @@ export class HeadTrackingController {
       }).catch(() => {});
     }
 
-    // Skip first 320ms of each dot so eyes finish jumping onto the dot before recording samples
+    // Skip first 320ms of each 1.5s dot so eyes finish jumping onto the dot before recording samples
     if (trackPoint && stepElapsed >= 320) {
-      this.calibrator.addSample(trackPoint.x, trackPoint.y);
+      this.calibrator.addPointSample(currentStep.id, trackPoint.x, trackPoint.y);
       if (Array.isArray(trackPoint.vector)) {
-        this.gazeRegressor.addSample(trackPoint.vector, currentStep.x ?? 0.5, currentStep.y ?? 0.5);
+        this.gazeRegressor.addPointSample(
+          currentStep.id,
+          trackPoint.vector,
+          currentStep.x ?? 0.5,
+          currentStep.y ?? 0.5
+        );
       }
     }
 
@@ -876,6 +903,7 @@ export class HeadTrackingController {
             ? extractGazeFeatures(landmarks, gestureScores, {
                 aspect: videoAspect,
                 baseline: this.pupilNeutral,
+                hybridPrecision: this.hybridPrecision,
               }) || extractPupilGazePoint(landmarks, { aspect: videoAspect, blendScores: gestureScores })
             : safetyHeadPoint;
       } catch (err) {
@@ -944,15 +972,23 @@ export class HeadTrackingController {
             this.recenterOnCurrentNose();
           }
 
-          // Freeze cursor while a click gesture is engaged OR while eyes are blinking in Pupils mode
-          let freezeCursor = Boolean(this.trackingMode === 'pupils' && trackPoint.blinking);
+          // Blink Gate (150ms cursor freeze via EAR 159/145 & 386/374) + click gesture freeze
+          const nowMs = Date.now();
+          const blinkState =
+            this.trackingMode === 'pupils'
+              ? this.blinkGate.update(
+                  { ear: trackPoint.ear, blinking: trackPoint.blinking, blendScores: gestureScores },
+                  nowMs
+                )
+              : { blinking: false, frozen: false };
+          let freezeCursor = Boolean(blinkState.frozen);
           if (gestureScores && this.gesture.mode !== 'off') {
-            this.processGestureScores(gestureScores, Date.now());
+            this.processGestureScores(gestureScores, nowMs);
             if (this.gesture.engaged) freezeCursor = true;
           }
 
           if (!freezeCursor) {
-            // Use 5-point on-page Ridge Regression prediction when calibrated (maps directly to visible webpage!)
+            // Use 5-point on-page Median Ridge Regression prediction when calibrated
             let inputX = trackPoint.x;
             let inputY = trackPoint.y;
             if (this.trackingMode === 'pupils' && this.gazeRegressor.isFitted && Array.isArray(trackPoint.vector)) {
@@ -962,7 +998,7 @@ export class HeadTrackingController {
                 inputY = pred.y;
               }
             }
-            const filtered = this.filter.update(inputX, inputY);
+            const filtered = this.filter.update(inputX, inputY, nowPerf);
             this.onFilterSample({
               rawX: filtered.mappedX,
               normX: filtered.normX,
@@ -971,12 +1007,12 @@ export class HeadTrackingController {
             });
             if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
               this.lastSendTs = nowPerf;
-              this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
+              this.streamPointToPage(filtered.normX, filtered.normY, nowMs);
             }
           } else if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
-            // Keep the on-page ring showing gesture progress at the frozen position
+            // Keep cursor frozen at last stable position during 150ms blink gate or gesture hold
             this.lastSendTs = nowPerf;
-            this.streamPointToPage(this.filter.committedX, this.filter.committedY, Date.now());
+            this.streamPointToPage(this.filter.committedX, this.filter.committedY, nowMs);
           }
         } else if (!trackPoint) {
           this.onFilterSample({ faceDetected: false });

@@ -13,16 +13,22 @@ export const DEFAULT_CALIBRATION = Object.freeze({
 });
 
 export const CALIBRATION_STEPS = Object.freeze([
-  { id: 'center', label: 'Look Center', arrow: '●', x: 0.5, y: 0.5, durationMs: 1200 },
-  { id: 'tl', label: 'Look Top-Left', arrow: '↖', x: 0.08, y: 0.1, durationMs: 1200 },
-  { id: 'tr', label: 'Look Top-Right', arrow: '↗', x: 0.92, y: 0.1, durationMs: 1200 },
-  { id: 'br', label: 'Look Bottom-Right', arrow: '↘', x: 0.92, y: 0.9, durationMs: 1200 },
-  { id: 'bl', label: 'Look Bottom-Left', arrow: '↙', x: 0.08, y: 0.9, durationMs: 1200 },
+  { id: 'center', label: 'Look Center', arrow: '●', x: 0.5, y: 0.5, durationMs: 1500 },
+  { id: 'tl', label: 'Look Top-Left', arrow: '↖', x: 0.08, y: 0.1, durationMs: 1500 },
+  { id: 'tr', label: 'Look Top-Right', arrow: '↗', x: 0.92, y: 0.1, durationMs: 1500 },
+  { id: 'br', label: 'Look Bottom-Right', arrow: '↘', x: 0.92, y: 0.9, durationMs: 1500 },
+  { id: 'bl', label: 'Look Bottom-Left', arrow: '↙', x: 0.08, y: 0.9, durationMs: 1500 },
 ]);
 
 export const TOTAL_CALIBRATION_MS = CALIBRATION_STEPS.reduce((sum, s) => sum + s.durationMs, 0);
 export const DEFAULT_EMA_ALPHA = 0.15;
 export const DEFAULT_UI_ALPHA = 0.11;
+export const DEFAULT_ONE_EURO_MIN_CUTOFF = 0.8;
+export const DEFAULT_ONE_EURO_BETA = 0.05;
+export const DEFAULT_ONE_EURO_D_CUTOFF = 1.0;
+export const DEFAULT_BLINK_FREEZE_MS = 150;
+export const DEFAULT_HYBRID_HEAD_WEIGHT = 0.65;
+export const DEFAULT_HYBRID_IRIS_WEIGHT = 0.35;
 export const DEFAULT_DEADZONE = 0.008;
 export const DEFAULT_SENSITIVITY = 1.0;
 export const DEFAULT_UI_SENSITIVITY = 0.75;
@@ -492,7 +498,161 @@ export function readBlendshapeScores(categories) {
  *   negative X = looking toward LEFT of screen,  positive X = looking toward RIGHT of screen
  *   negative Y = looking toward TOP of screen,   positive Y = looking toward BOTTOM of screen
  */
-export function extractGazeFeatures(landmarks, blendScores = null, { aspect = 1, baseline = null } = {}) {
+/**
+ * Computes Eye Aspect Ratio (EAR) from MediaPipe eyelid landmarks:
+ *   Right/Left vertical pairs: (159, 145) and (386, 374)
+ *   Eye corner horizontal pairs: (33, 133) and (362, 263)
+ */
+export function computeEyeAspectRatio(landmarks, aspect = 1) {
+  if (!Array.isArray(landmarks) || landmarks.length < 387) return null;
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.3 && aspect < 4 ? aspect : 1;
+  const outerR = landmarks[33];
+  const innerR = landmarks[133];
+  const upperR = landmarks[159];
+  const lowerR = landmarks[145];
+  const innerL = landmarks[362];
+  const outerL = landmarks[263];
+  const upperL = landmarks[386];
+  const lowerL = landmarks[374];
+  if (!outerR || !innerR || !upperR || !lowerR || !innerL || !outerL || !upperL || !lowerL) {
+    return null;
+  }
+  const wR = Math.hypot((innerR.x - outerR.x) * safeAspect, innerR.y - outerR.y);
+  const hR = Math.hypot((lowerR.x - upperR.x) * safeAspect, lowerR.y - upperR.y);
+  const wL = Math.hypot((outerL.x - innerL.x) * safeAspect, outerL.y - innerL.y);
+  const hL = Math.hypot((lowerL.x - upperL.x) * safeAspect, lowerL.y - upperL.y);
+  if (wR < 1e-4 || wL < 1e-4) return null;
+  const earR = hR / wR;
+  const earL = hL / wL;
+  return { ear: (earR + earL) / 2, earR, earL };
+}
+
+/**
+ * Blink Gate: monitors Eye Aspect Ratio (159/145 & 386/374) and neural blink scores.
+ * When a blink is detected, freezes cursor updates for 150ms (configurable) so eyelid
+ * closure and re-opening never cause the cursor to jump downward.
+ */
+export class BlinkGate {
+  constructor({ freezeMs = DEFAULT_BLINK_FREEZE_MS, earThreshold = 0.14, blendThreshold = 0.62 } = {}) {
+    this.freezeMs = Math.max(50, Math.min(600, Number(freezeMs) || DEFAULT_BLINK_FREEZE_MS));
+    this.earThreshold = earThreshold;
+    this.blendThreshold = blendThreshold;
+    this.reset();
+  }
+
+  reset() {
+    this.freezeUntilMs = 0;
+    this.lastBlinkMs = 0;
+  }
+
+  update({ ear = null, blinking = false, blendScores = null } = {}, nowMs = Date.now()) {
+    const hasNeural =
+      blendScores && typeof blendScores.blinkL === 'number' && typeof blendScores.blinkR === 'number';
+    const neuralBlink =
+      hasNeural && blendScores.blinkL > this.blendThreshold && blendScores.blinkR > this.blendThreshold;
+    const earBlink = typeof ear === 'number' && Number.isFinite(ear) && ear < this.earThreshold;
+    // When neural blink scores are available and clearly open (<0.35), only extreme EAR (<0.09)
+    // triggers so glancing downward doesn't false-freeze; without neural scores, EAR < threshold triggers directly.
+    const detected = Boolean(
+      blinking ||
+        neuralBlink ||
+        (hasNeural
+          ? earBlink && (ear < 0.09 || Math.min(blendScores.blinkL, blendScores.blinkR) > 0.35)
+          : earBlink)
+    );
+
+    if (detected) {
+      this.lastBlinkMs = nowMs;
+      this.freezeUntilMs = Math.max(this.freezeUntilMs, nowMs + this.freezeMs);
+    }
+
+    const frozen = nowMs < this.freezeUntilMs;
+    return {
+      blinking: detected,
+      frozen,
+      remainingFreezeMs: frozen ? Math.max(0, this.freezeUntilMs - nowMs) : 0,
+    };
+  }
+}
+
+/**
+ * One Euro Filter (Casiez et al., CHI 2012) for 1D signals.
+ * Smooths out high-frequency fixation jitter (low minCutoff=0.8) while dynamically
+ * raising the cutoff frequency on fast intentional eye saccades (beta=0.05).
+ */
+export class OneEuroFilter1D {
+  constructor({
+    minCutoff = DEFAULT_ONE_EURO_MIN_CUTOFF,
+    beta = DEFAULT_ONE_EURO_BETA,
+    dCutoff = DEFAULT_ONE_EURO_D_CUTOFF,
+  } = {}) {
+    this.minCutoff = Math.max(0.05, Number(minCutoff) || DEFAULT_ONE_EURO_MIN_CUTOFF);
+    this.beta = Math.max(0, Number.isFinite(Number(beta)) ? Number(beta) : DEFAULT_ONE_EURO_BETA);
+    this.dCutoff = Math.max(0.1, Number(dCutoff) || DEFAULT_ONE_EURO_D_CUTOFF);
+    this.reset();
+  }
+
+  reset() {
+    this.xPrev = null;
+    this.dxPrev = 0;
+    this.lastTimeMs = null;
+  }
+
+  setParams({ minCutoff, beta, dCutoff } = {}) {
+    if (Number.isFinite(Number(minCutoff)) && Number(minCutoff) > 0) {
+      this.minCutoff = Math.max(0.05, Number(minCutoff));
+    }
+    if (Number.isFinite(Number(beta)) && Number(beta) >= 0) {
+      this.beta = Number(beta);
+    }
+    if (Number.isFinite(Number(dCutoff)) && Number(dCutoff) > 0) {
+      this.dCutoff = Math.max(0.1, Number(dCutoff));
+    }
+  }
+
+  static smoothingFactor(dtSec, cutoffHz) {
+    const tau = 1 / (2 * Math.PI * Math.max(1e-4, cutoffHz));
+    return 1 / (1 + tau / dtSec);
+  }
+
+  filter(x, nowMs = null) {
+    if (this.xPrev === null) {
+      this.xPrev = x;
+      this.dxPrev = 0;
+      this.lastTimeMs = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : null;
+      return x;
+    }
+
+    let dtSec = 1 / 30;
+    if (typeof nowMs === 'number' && Number.isFinite(nowMs) && this.lastTimeMs !== null) {
+      const rawDt = (nowMs - this.lastTimeMs) / 1000;
+      if (rawDt > 0) {
+        dtSec = Math.max(0.004, Math.min(0.25, rawDt));
+      }
+      this.lastTimeMs = nowMs;
+    } else if (typeof nowMs === 'number' && Number.isFinite(nowMs)) {
+      this.lastTimeMs = nowMs;
+    }
+
+    const dx = (x - this.xPrev) / dtSec;
+    const alphaD = OneEuroFilter1D.smoothingFactor(dtSec, this.dCutoff);
+    const dxHat = alphaD * dx + (1 - alphaD) * this.dxPrev;
+
+    const cutoff = this.minCutoff + this.beta * Math.abs(dxHat);
+    const alpha = OneEuroFilter1D.smoothingFactor(dtSec, cutoff);
+    const xHat = alpha * x + (1 - alpha) * this.xPrev;
+
+    this.xPrev = xHat;
+    this.dxPrev = dxHat;
+    return xHat;
+  }
+}
+
+export function extractGazeFeatures(
+  landmarks,
+  blendScores = null,
+  { aspect = 1, baseline = null, hybridPrecision = true } = {}
+) {
   if (!Array.isArray(landmarks) || landmarks.length < 455) return null;
 
   const safeAspect = Number.isFinite(aspect) && aspect > 0.3 && aspect < 4 ? aspect : 1;
@@ -519,8 +679,10 @@ export function extractGazeFeatures(landmarks, blendScores = null, { aspect = 1,
   const eyeLookX = (((b.lookOutR || 0) + (b.lookInL || 0)) - ((b.lookInR || 0) + (b.lookOutL || 0))) / 2;
   const eyeLookY = (((b.lookDownL || 0) + (b.lookDownR || 0)) - ((b.lookUpL || 0) + (b.lookUpR || 0))) / 2;
 
-  // 3. 100% Pure Translation-Invariant Pupil-in-Socket Offset (zero raw webcam position leak!)
+  // 3. Normalized Iris Position Relative to Eye Corners (33, 133, 468 & 362, 263, 473) averaged across both eyes
   const pupil = extractPupilGazePoint(landmarks, { aspect: safeAspect, blendScores });
+  const earInfo = computeEyeAspectRatio(landmarks, safeAspect);
+  const ear = earInfo ? earInfo.ear : (pupil?.ear ?? 0.3);
   const rawPupilOffsetX = pupil ? (typeof pupil.pureGazeX === 'number' ? pupil.pureGazeX : pupil.x) - 0.5 : 0;
   const rawPupilOffsetY = pupil ? (typeof pupil.pureGazeY === 'number' ? pupil.pureGazeY : pupil.y) - 0.5 : 0;
 
@@ -536,11 +698,26 @@ export function extractGazeFeatures(landmarks, blendScores = null, { aspect = 1,
   const hasNeuralBlink = typeof b.blinkL === 'number' && typeof b.blinkR === 'number' && blendScores !== null;
   const blinking = hasNeuralBlink
     ? b.blinkL > 0.62 && b.blinkR > 0.62
-    : Boolean(pupil?.blinking);
+    : Boolean(pupil?.blinking || ear < 0.14);
 
-  // Uncalibrated zero-translation estimate (tracks WHERE YOU LOOK even before 5-point calibration!)
-  const estX = clamp01(0.5 + relEyeLookX * 0.48 + relYaw * 0.95 + pupilOffsetX * 0.85);
-  const estY = clamp01(0.5 + relEyeLookY * 0.48 + relPitch * 1.15 + pupilOffsetY * 0.85);
+  // Hybrid Precision Mode: 65% head-pose orientation + 35% normalized iris-in-eye-corner gaze
+  // Pure Iris Mode (toggle off): primarily iris + neural eyeLook
+  const headPoseX = clamp01(0.5 + relYaw * 1.45);
+  const headPoseY = clamp01(0.5 + relPitch * 1.65);
+  const irisGazeX = clamp01(0.5 + pupilOffsetX * 1.65 + relEyeLookX * 0.75);
+  const irisGazeY = clamp01(0.5 + pupilOffsetY * 1.65 + relEyeLookY * 0.75);
+
+  const estX = hybridPrecision
+    ? clamp01(headPoseX * DEFAULT_HYBRID_HEAD_WEIGHT + irisGazeX * DEFAULT_HYBRID_IRIS_WEIGHT)
+    : clamp01(0.5 + relEyeLookX * 0.55 + pupilOffsetX * 1.4 + relYaw * 0.15);
+  const estY = hybridPrecision
+    ? clamp01(headPoseY * DEFAULT_HYBRID_HEAD_WEIGHT + irisGazeY * DEFAULT_HYBRID_IRIS_WEIGHT)
+    : clamp01(0.5 + relEyeLookY * 0.55 + pupilOffsetY * 1.4 + relPitch * 0.15);
+
+  // Feature vector respects Hybrid Precision toggle (pure iris mode zeros head yaw/pitch terms)
+  const vector = hybridPrecision
+    ? [1, eyeLookX, eyeLookY, yaw, pitch, rawPupilOffsetX, rawPupilOffsetY]
+    : [1, eyeLookX, eyeLookY, 0, 0, rawPupilOffsetX, rawPupilOffsetY];
 
   return {
     x: estX,
@@ -551,6 +728,12 @@ export function extractGazeFeatures(landmarks, blendScores = null, { aspect = 1,
     eyeLookY,
     pupilOffsetX: rawPupilOffsetX,
     pupilOffsetY: rawPupilOffsetY,
+    headPoseX,
+    headPoseY,
+    irisGazeX,
+    irisGazeY,
+    hybridPrecision: Boolean(hybridPrecision),
+    ear,
     blinking,
     eyeWidth: pupil?.eyeWidth ?? 0,
     irisRadius: pupil?.irisRadius ?? 0,
@@ -559,7 +742,7 @@ export function extractGazeFeatures(landmarks, blendScores = null, { aspect = 1,
     leftPupil: pupil?.leftPupil || null,
     rightCorners: pupil?.rightCorners || null,
     leftCorners: pupil?.leftCorners || null,
-    vector: [1, eyeLookX, eyeLookY, yaw, pitch, rawPupilOffsetX, rawPupilOffsetY],
+    vector,
   };
 }
 
@@ -588,29 +771,43 @@ function solveLinearSystem(A, b) {
   return M.map((row) => row[n]);
 }
 
+function medianOf(arr) {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
 /**
  * Maps a 7-D gaze feature vector [1, eyeLookX, eyeLookY, yaw, pitch, pupilOffsetX, pupilOffsetY]
  * directly onto the visible webpage viewport (0..1, 0..1) via Ridge Linear Regression fitted on
- * the 5 on-page calibration bullseye points.
+ * the 5 on-page calibration bullseye points (Center + 4 corners, 1.5s each), using the exact
+ * per-point MEDIAN sample vector to reject blinks, saccades, and outlier spikes.
  *
  * Automatically compensates for webcam mounting offset, monitor aspect ratio, and the Chrome Side Panel!
  */
 export class GazeRegressor {
-  constructor({ lambda = 0.04 } = {}) {
+  constructor({ lambda = 0.02 } = {}) {
     this.lambda = lambda;
     this.weightsX = null;
     this.weightsY = null;
     this.samples = [];
+    this.pointBuckets = new Map();
+    this.pointMedians = [];
   }
 
   reset() {
     this.samples = [];
+    this.pointBuckets = new Map();
+    this.pointMedians = [];
   }
 
   clearModel() {
     this.weightsX = null;
     this.weightsY = null;
     this.samples = [];
+    this.pointBuckets = new Map();
+    this.pointMedians = [];
   }
 
   get isFitted() {
@@ -623,14 +820,54 @@ export class GazeRegressor {
     this.samples.push({ f: [...featureVec], tx: clamp01(targetX), ty: clamp01(targetY) });
   }
 
+  /**
+   * Records a sample belonging to one of the 5 named calibration points ('center','tl','tr','br','bl').
+   * During fit(), each point is reduced to its exact coordinate-wise MEDIAN vector so outliers are ignored.
+   */
+  addPointSample(pointId, featureVec, targetX, targetY) {
+    if (!pointId || !Array.isArray(featureVec) || featureVec.length !== 7) return;
+    if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) return;
+    this.addSample(featureVec, targetX, targetY);
+    if (!this.pointBuckets.has(pointId)) {
+      this.pointBuckets.set(pointId, {
+        id: pointId,
+        tx: clamp01(targetX),
+        ty: clamp01(targetY),
+        vectors: [],
+      });
+    }
+    this.pointBuckets.get(pointId).vectors.push([...featureVec]);
+  }
+
+  computePointMedians() {
+    const out = [];
+    for (const bucket of this.pointBuckets.values()) {
+      if (!bucket.vectors.length) continue;
+      const medVec = [];
+      for (let i = 0; i < 7; i += 1) {
+        medVec.push(medianOf(bucket.vectors.map((v) => v[i])));
+      }
+      out.push({ id: bucket.id, f: medVec, tx: bucket.tx, ty: bucket.ty, count: bucket.vectors.length });
+    }
+    return out;
+  }
+
   fit() {
-    if (this.samples.length < 5) return false;
+    // Prefer exact per-point MEDIAN vectors (5 clean points, completely immune to single-frame outliers!)
+    let fitRows = this.samples;
+    if (this.pointBuckets.size >= 5) {
+      this.pointMedians = this.computePointMedians();
+      if (this.pointMedians.length >= 5) {
+        fitRows = this.pointMedians;
+      }
+    }
+    if (fitRows.length < 5) return false;
     const d = 7;
     const AtA = Array.from({ length: d }, () => Array(d).fill(0));
     const AtBx = Array(d).fill(0);
     const AtBy = Array(d).fill(0);
 
-    for (const { f, tx, ty } of this.samples) {
+    for (const { f, tx, ty } of fitRows) {
       for (let i = 0; i < d; i += 1) {
         AtBx[i] += f[i] * tx;
         AtBy[i] += f[i] * ty;
@@ -640,9 +877,10 @@ export class GazeRegressor {
       }
     }
 
-    // Ridge regularization on slope terms (do not penalize intercept i=0)
+    // Scale Ridge penalty gently by row count so 5 median rows & N raw rows regularize consistently
+    const effLambda = this.lambda * (fitRows.length / 5);
     for (let i = 1; i < d; i += 1) {
-      AtA[i][i] += this.lambda;
+      AtA[i][i] += effLambda;
     }
 
     const wx = solveLinearSystem(AtA, AtBx);
@@ -765,11 +1003,13 @@ export class CalibrationRecorder {
   constructor() {
     this.xs = [];
     this.ys = [];
+    this.pointBuckets = new Map();
   }
 
   reset() {
     this.xs = [];
     this.ys = [];
+    this.pointBuckets = new Map();
   }
 
   addSample(x, y) {
@@ -778,11 +1018,57 @@ export class CalibrationRecorder {
     this.ys.push(clamp01(y));
   }
 
+  addPointSample(pointId, x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const cx = clamp01(x);
+    const cy = clamp01(y);
+    this.xs.push(cx);
+    this.ys.push(cy);
+    if (pointId) {
+      if (!this.pointBuckets.has(pointId)) {
+        this.pointBuckets.set(pointId, { xs: [], ys: [] });
+      }
+      const b = this.pointBuckets.get(pointId);
+      b.xs.push(cx);
+      b.ys.push(cy);
+    }
+  }
+
   get sampleCount() {
     return this.xs.length;
   }
 
   computeRange() {
+    // When 5 calibration point buckets exist, use the exact MEDIAN sample per point to ignore outliers
+    if (this.pointBuckets.size >= 5) {
+      const medXs = [];
+      const medYs = [];
+      for (const b of this.pointBuckets.values()) {
+        if (b.xs.length && b.ys.length) {
+          medXs.push(medianOf(b.xs));
+          medYs.push(medianOf(b.ys));
+        }
+      }
+      if (medXs.length >= 5) {
+        let minX = Math.min(...medXs);
+        let maxX = Math.max(...medXs);
+        let minY = Math.min(...medYs);
+        let maxY = Math.max(...medYs);
+        const MIN_SPAN = 0.03;
+        if (maxX - minX < MIN_SPAN) {
+          const midX = (minX + maxX) / 2;
+          minX = clamp01(midX - MIN_SPAN / 2);
+          maxX = clamp01(midX + MIN_SPAN / 2);
+        }
+        if (maxY - minY < MIN_SPAN) {
+          const midY = (minY + maxY) / 2;
+          minY = clamp01(midY - MIN_SPAN / 2);
+          maxY = clamp01(midY + MIN_SPAN / 2);
+        }
+        return { minX, maxX, minY, maxY };
+      }
+    }
+
     if (this.xs.length < 5) {
       return { ...DEFAULT_CALIBRATION };
     }
@@ -825,24 +1111,31 @@ export class CalibrationRecorder {
 }
 
 /**
- * Maps calibrated raw nose coordinates to 0..1 screen coordinates and applies
- * Exponential Moving Average (EMA) smoothing + deadzone tremor suppression.
+ * Maps calibrated raw gaze/head coordinates to 0..1 screen coordinates and applies
+ * a One Euro Filter (minCutoff = 0.8, beta = 0.05) + median-3 spike rejection +
+ * micro-tremor deadzone so fixation is rock-steady while fast eye glances stay snappy.
  */
 export class HeadCursorFilter {
   constructor({
     alpha = DEFAULT_EMA_ALPHA,
+    minCutoff = DEFAULT_ONE_EURO_MIN_CUTOFF,
+    beta = DEFAULT_ONE_EURO_BETA,
+    dCutoff = DEFAULT_ONE_EURO_D_CUTOFF,
     deadzone = DEFAULT_DEADZONE,
     sensitivity = DEFAULT_SENSITIVITY,
     calibration = DEFAULT_CALIBRATION,
   } = {}) {
     this.alpha = Math.max(0.03, Math.min(1, alpha));
+    this.minCutoff = Math.max(0.05, Number(minCutoff) || DEFAULT_ONE_EURO_MIN_CUTOFF);
+    this.beta = Math.max(0, Number.isFinite(Number(beta)) ? Number(beta) : DEFAULT_ONE_EURO_BETA);
+    this.dCutoff = Math.max(0.1, Number(dCutoff) || DEFAULT_ONE_EURO_D_CUTOFF);
     this.deadzone = Math.max(0, Math.min(0.05, deadzone));
     this.precisionMode = false;
     this.sensitivity = Math.max(0.3, Math.min(2.0, Number(sensitivity) || DEFAULT_SENSITIVITY));
     this.calibration = { ...DEFAULT_CALIBRATION, ...calibration };
 
-    this.emaX = null;
-    this.emaY = null;
+    this.euroX = new OneEuroFilter1D({ minCutoff: this.minCutoff, beta: this.beta, dCutoff: this.dCutoff });
+    this.euroY = new OneEuroFilter1D({ minCutoff: this.minCutoff, beta: this.beta, dCutoff: this.dCutoff });
     this.smoothX = null;
     this.smoothY = null;
     this.recentX = [];
@@ -864,8 +1157,28 @@ export class HeadCursorFilter {
     this.sensitivity = Math.max(0.3, Math.min(2.0, val));
   }
 
+  setOneEuroParams({ minCutoff, beta, dCutoff } = {}) {
+    if (Number.isFinite(Number(minCutoff)) && Number(minCutoff) > 0) {
+      this.minCutoff = Math.max(0.05, Number(minCutoff));
+    }
+    if (Number.isFinite(Number(beta)) && Number(beta) >= 0) {
+      this.beta = Number(beta);
+    }
+    if (Number.isFinite(Number(dCutoff)) && Number(dCutoff) > 0) {
+      this.dCutoff = Math.max(0.1, Number(dCutoff));
+    }
+    this.euroX.setParams({ minCutoff: this.minCutoff, beta: this.beta, dCutoff: this.dCutoff });
+    this.euroY.setParams({ minCutoff: this.minCutoff, beta: this.beta, dCutoff: this.dCutoff });
+  }
+
   setAlpha(alpha) {
     this.alpha = Math.max(0.03, Math.min(1, Number(alpha) || DEFAULT_EMA_ALPHA));
+    // Map Smoothness slider cleanly onto One Euro minCutoff (centered on 0.8 Hz at default UI alpha=0.11..0.15)
+    const scaledCutoff = Math.max(0.35, Math.min(2.4, (this.alpha / DEFAULT_UI_ALPHA) * DEFAULT_ONE_EURO_MIN_CUTOFF));
+    this.minCutoff = Number(scaledCutoff.toFixed(3));
+    this.euroX.setParams({ minCutoff: this.minCutoff, beta: this.beta, dCutoff: this.dCutoff });
+    this.euroY.setParams({ minCutoff: this.minCutoff, beta: this.beta, dCutoff: this.dCutoff });
+
     // Scale micro-shake deadzone gently; in pupil precision mode keep it extra fine so small eye glances register
     const strength = 1 - this.alpha;
     const rawDz = this.precisionMode ? 0.0015 + strength * 0.0038 : 0.002 + strength * 0.008;
@@ -892,8 +1205,8 @@ export class HeadCursorFilter {
   }
 
   reset() {
-    this.emaX = null;
-    this.emaY = null;
+    this.euroX.reset();
+    this.euroY.reset();
     this.smoothX = null;
     this.smoothY = null;
     this.recentX = [];
@@ -921,21 +1234,21 @@ export class HeadCursorFilter {
     return a + b + c - Math.min(a, b, c) - Math.max(a, b, c);
   }
 
-  update(rawX, rawY) {
+  update(rawX, rawY, nowMs = null) {
     const mappedRaw = this.mapToScreen(rawX, rawY);
-    // Reject single-frame MediaPipe landmark glitch spikes before smoothing
+    // Reject single-frame MediaPipe landmark glitch spikes before filtering
     const mapped = {
       x: this.median3(this.recentX, mappedRaw.x),
       y: this.median3(this.recentY, mappedRaw.y),
     };
 
-    if (this.emaX === null || this.emaY === null) {
-      this.emaX = mapped.x;
-      this.emaY = mapped.y;
-      this.smoothX = mapped.x;
-      this.smoothY = mapped.y;
-      this.committedX = mapped.x;
-      this.committedY = mapped.y;
+    if (this.smoothX === null || this.smoothY === null) {
+      this.euroX.reset();
+      this.euroY.reset();
+      this.smoothX = this.euroX.filter(mapped.x, nowMs);
+      this.smoothY = this.euroY.filter(mapped.y, nowMs);
+      this.committedX = this.smoothX;
+      this.committedY = this.smoothY;
       return {
         normX: this.committedX,
         normY: this.committedY,
@@ -945,7 +1258,7 @@ export class HeadCursorFilter {
       };
     }
 
-    // Track 4-frame stillness spread so staring steadily at one spot locks calmly with zero drift
+    // Track 4-frame stillness spread so fixating calmly on a button stays rock-steady
     this.stillBufX.push(mapped.x);
     this.stillBufY.push(mapped.y);
     if (this.stillBufX.length > 4) {
@@ -954,21 +1267,16 @@ export class HeadCursorFilter {
     }
     const spreadX = Math.max(...this.stillBufX) - Math.min(...this.stillBufX);
     const spreadY = Math.max(...this.stillBufY) - Math.min(...this.stillBufY);
-    const isSteadyStare = this.precisionMode && this.stillBufX.length === 4 && Math.hypot(spreadX, spreadY) < 0.012;
+    const isSteadyFixation = this.precisionMode && this.stillBufX.length === 4 && Math.hypot(spreadX, spreadY) < 0.012;
 
-    // Velocity-adaptive Double EMA (2-stage low-pass filter):
-    // Rock-solid when staring steadily on a button, silky & responsive on small eye glances.
-    const rawDelta = Math.hypot(mapped.x - this.emaX, mapped.y - this.emaY);
-    const speedFactor = Math.min(1, rawDelta / 0.06);
-    const baseGain = isSteadyStare ? 0.35 : 0.68 + speedFactor * 0.62;
-    const adaptiveAlpha = Math.max(0.03, Math.min(0.95, this.alpha * baseGain));
+    // One Euro Filter (minCutoff = 0.8, beta = 0.05):
+    // Rock-solid when fixating (extra calm cutoff), fast & lag-free on eye saccades.
+    const activeMinCutoff = isSteadyFixation ? this.minCutoff * 0.65 : this.minCutoff;
+    this.euroX.setParams({ minCutoff: activeMinCutoff, beta: this.beta, dCutoff: this.dCutoff });
+    this.euroY.setParams({ minCutoff: activeMinCutoff, beta: this.beta, dCutoff: this.dCutoff });
 
-    this.emaX = adaptiveAlpha * mapped.x + (1 - adaptiveAlpha) * this.emaX;
-    this.emaY = adaptiveAlpha * mapped.y + (1 - adaptiveAlpha) * this.emaY;
-
-    const stage2Alpha = Math.max(0.05, Math.min(0.92, adaptiveAlpha * 1.15));
-    this.smoothX = stage2Alpha * this.emaX + (1 - stage2Alpha) * this.smoothX;
-    this.smoothY = stage2Alpha * this.emaY + (1 - stage2Alpha) * this.smoothY;
+    this.smoothX = this.euroX.filter(mapped.x, nowMs);
+    this.smoothY = this.euroY.filter(mapped.y, nowMs);
 
     // Deadzone filter: suppress tiny involuntary micro-tremors completely, with smooth ramp out
     const dx = this.smoothX - this.committedX;

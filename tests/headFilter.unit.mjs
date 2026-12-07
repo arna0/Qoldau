@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import {
+  BlinkGate,
+  CALIBRATION_STEPS,
   CalibrationRecorder,
+  DEFAULT_BLINK_FREEZE_MS,
+  DEFAULT_ONE_EURO_BETA,
+  DEFAULT_ONE_EURO_MIN_CUTOFF,
   DwellClickTracker,
   GazeRegressor,
   GestureClickDetector,
   HeadCursorFilter,
+  OneEuroFilter1D,
   PupilVerifier,
+  TOTAL_CALIBRATION_MS,
+  computeEyeAspectRatio,
   extractBetweenEyesPoint,
   extractForeheadPoint,
   extractGazeFeatures,
@@ -391,6 +399,109 @@ test('PupilVerifier survives brief dropped frames/blinks via grace period and ou
   assert.equal(done.status, 'verified');
   assert.ok(done.baseline?.neutral, 'Should output personal neutral eye-socket offset');
   assert.ok(Math.abs(done.baseline.neutral.pupilOffsetX - 0.04) < 1e-6);
+});
+
+test('BlinkGate computes EAR (159/145 & 386/374) and freezes cursor for 150ms on blink', () => {
+  assert.equal(DEFAULT_BLINK_FREEZE_MS, 150);
+  const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+  m[33] = { x: 0.36, y: 0.40 };
+  m[133] = { x: 0.44, y: 0.40 };
+  m[159] = { x: 0.40, y: 0.398 };
+  m[145] = { x: 0.40, y: 0.402 }; // height=0.004, width=0.08 -> EAR=0.05 (closed!)
+  m[362] = { x: 0.56, y: 0.40 };
+  m[263] = { x: 0.64, y: 0.40 };
+  m[386] = { x: 0.60, y: 0.398 };
+  m[374] = { x: 0.60, y: 0.402 };
+
+  const earInfo = computeEyeAspectRatio(m, 1);
+  assert.ok(earInfo && earInfo.ear < 0.1, `Expected closed EAR < 0.1, got ${earInfo?.ear}`);
+
+  const gate = new BlinkGate({ freezeMs: 150 });
+  const t0 = gate.update({ ear: earInfo.ear }, 1000);
+  assert.equal(t0.blinking, true);
+  assert.equal(t0.frozen, true);
+
+  // Even 100ms later when eyes reopen (EAR=0.30), BlinkGate MUST stay frozen for the full 150ms!
+  const t100 = gate.update({ ear: 0.30 }, 1100);
+  assert.equal(t100.blinking, false);
+  assert.equal(t100.frozen, true);
+  assert.ok(t100.remainingFreezeMs >= 45);
+
+  // After 150ms expires, cursor unlocks cleanly
+  const t160 = gate.update({ ear: 0.30 }, 1160);
+  assert.equal(t160.frozen, false);
+});
+
+test('OneEuroFilter1D (minCutoff=0.8, beta=0.05) damps fixation jitter while tracking fast saccades', () => {
+  assert.equal(DEFAULT_ONE_EURO_MIN_CUTOFF, 0.8);
+  assert.equal(DEFAULT_ONE_EURO_BETA, 0.05);
+  const f = new OneEuroFilter1D({ minCutoff: 0.8, beta: 0.05 });
+
+  // Fixation with +/- 0.02 jitter at 30 Hz
+  f.filter(0.5, 0);
+  let maxJitter = 0;
+  for (let i = 1; i <= 20; i += 1) {
+    const out = f.filter(0.5 + (i % 2 === 0 ? 0.02 : -0.02), i * 33);
+    maxJitter = Math.max(maxJitter, Math.abs(out - 0.5));
+  }
+  assert.ok(maxJitter < 0.008, `One Euro should strongly damp fixation jitter; got ${maxJitter}`);
+
+  // Fast intentional eye saccade to 0.90 should ramp up rapidly (beta increases cutoff)
+  let fastVal = 0.5;
+  for (let i = 1; i <= 8; i += 1) {
+    fastVal = f.filter(0.9, 1000 + i * 33);
+  }
+  assert.ok(fastVal > 0.72, `One Euro should respond rapidly to fast saccade; got ${fastVal}`);
+});
+
+test('Hybrid Precision Mode blends 65% head pose / 35% iris and 5-point calibration (1.5s each) uses per-point medians', () => {
+  assert.equal(CALIBRATION_STEPS.length, 5);
+  assert.ok(CALIBRATION_STEPS.every((s) => s.durationMs === 1500), 'Each calibration point should be 1.5s');
+  assert.equal(TOTAL_CALIBRATION_MS, 7500);
+
+  // Build face turned slightly right (yaw > 0) with centered iris
+  const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+  m[234] = { x: 0.35, y: 0.50 };
+  m[454] = { x: 0.65, y: 0.50 };
+  m[10] = { x: 0.50, y: 0.25 };
+  m[152] = { x: 0.50, y: 0.75 };
+  m[1] = { x: 0.44, y: 0.50 }; // nose shifted right -> yaw > 0
+  m[33] = { x: 0.36, y: 0.40 };
+  m[133] = { x: 0.44, y: 0.40 };
+  m[159] = { x: 0.40, y: 0.388 };
+  m[145] = { x: 0.40, y: 0.412 };
+  m[468] = { x: 0.40, y: 0.40 };
+  m[362] = { x: 0.56, y: 0.40 };
+  m[263] = { x: 0.64, y: 0.40 };
+  m[386] = { x: 0.60, y: 0.388 };
+  m[374] = { x: 0.60, y: 0.412 };
+  m[473] = { x: 0.60, y: 0.40 };
+
+  const hybridOn = extractGazeFeatures(m, null, { hybridPrecision: true });
+  const hybridOff = extractGazeFeatures(m, null, { hybridPrecision: false });
+  assert.equal(hybridOn.hybridPrecision, true);
+  assert.equal(hybridOff.hybridPrecision, false);
+  assert.ok(hybridOn.x > hybridOff.x + 0.05, 'Hybrid 65% head / 35% iris should respond strongly to head pose');
+  assert.equal(hybridOff.vector[3], 0, 'Pure iris mode should zero yaw in regression vector');
+
+  // 5-point MEDIAN calibration must ignore extreme outlier spikes injected into each point!
+  const reg = new GazeRegressor({ lambda: 0.005 });
+  const pts = [
+    { id: 'center', x: 0.5, y: 0.5, v: [1, 0, 0, 0, 0, 0, 0] },
+    { id: 'tl', x: 0.08, y: 0.1, v: [1, -0.4, -0.3, -0.2, -0.15, -0.1, -0.08] },
+    { id: 'tr', x: 0.92, y: 0.1, v: [1, 0.4, -0.3, 0.2, -0.15, 0.1, -0.08] },
+    { id: 'br', x: 0.92, y: 0.9, v: [1, 0.4, 0.3, 0.2, 0.15, 0.1, 0.08] },
+    { id: 'bl', x: 0.08, y: 0.9, v: [1, -0.4, 0.3, -0.2, 0.15, -0.1, 0.08] },
+  ];
+  for (const p of pts) {
+    for (let k = 0; k < 5; k += 1) reg.addPointSample(p.id, p.v, p.x, p.y);
+    // Inject wild outlier blink/glitch sample into every point!
+    reg.addPointSample(p.id, [1, 9.9, -9.9, 8.8, -8.8, 5.5, -5.5], p.x, p.y);
+  }
+  assert.equal(reg.fit(), true);
+  assert.equal(reg.pointMedians.length, 5);
+  const predTL = reg.predict([1, -0.4, -0.3, -0.2, -0.15, -0.1, -0.08]);
+  assert.ok(predTL.x < 0.16 && predTL.y < 0.18, `Median fit should ignore outliers; got ${JSON.stringify(predTL)}`);
 });
 
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);

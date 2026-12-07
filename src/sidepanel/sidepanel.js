@@ -79,6 +79,7 @@ const sensitivitySlider = document.getElementById('sensitivity-slider');
 const sensitivityValue = document.getElementById('sensitivity-value');
 const sensitivityPresetButtons = Array.from(document.querySelectorAll('.preset-btn[data-sensitivity]'));
 const trackModeButtons = Array.from(document.querySelectorAll('.track-mode-btn[data-track-mode]'));
+const hybridPrecisionCheck = document.getElementById('hybrid-precision-check');
 const pupilQualityBadge = document.getElementById('pupil-quality-badge');
 const verifyPupilsBtn = document.getElementById('verify-pupils-btn');
 const pupilVerifyHint = document.getElementById('pupil-verify-hint');
@@ -1316,6 +1317,7 @@ async function restoreHeadSettings() {
       'qolqanatSmoothingAlpha',
       'qolqanatHeadSensitivity',
       'qolqanatTrackingMode',
+      'qolqanatHybridPrecision',
       'qolqanatHeadCalibration',
       'qolqanatGazeModel',
       'qolqanatPupilBaseline',
@@ -1338,6 +1340,10 @@ async function restoreHeadSettings() {
       applySensitivityUI(DEFAULT_UI_SENSITIVITY);
     }
     applyTrackingModeUI(typeof stored?.qolqanatTrackingMode === 'string' ? stored.qolqanatTrackingMode : 'pupils');
+    const hybridOn =
+      typeof stored?.qolqanatHybridPrecision === 'boolean' ? stored.qolqanatHybridPrecision : true;
+    headTracker.setHybridPrecision(hybridOn);
+    if (hybridPrecisionCheck) hybridPrecisionCheck.checked = hybridOn;
     if (stored?.qolqanatHeadCalibration) {
       headTracker.setCalibration(stored.qolqanatHeadCalibration);
     }
@@ -1408,6 +1414,14 @@ verifyPupilsBtn?.addEventListener('click', () => {
   }
   applyTrackingModeUI('pupils');
   headTracker.startPupilVerification();
+});
+hybridPrecisionCheck?.addEventListener('change', () => {
+  const on = headTracker.setHybridPrecision(hybridPrecisionCheck.checked);
+  try {
+    chrome.storage.local.set({ qolqanatHybridPrecision: on });
+  } catch {
+    // Optional storage
+  }
 });
 gestureButtons.forEach((btn) => {
   btn.addEventListener('click', () => {

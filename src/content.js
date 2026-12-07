@@ -11,7 +11,9 @@ import overlayStyles from './content.css';
   window.__QOLQANAT_CONTENT_INITIALIZED__ = true;
 
   const HOST_ID = 'qolqanat-overlay-host';
-  const MAGNET_RADIUS_PX = 80;
+  const MAGNET_RADIUS_PX = 110;
+  const MAGNET_RELEASE_RADIUS_PX = 138;
+  const MAGNET_SWITCH_MARGIN_PX = 24;
   const CLICK_HIGHLIGHT_MS = 300;
   const FLASH_DURATION_MS = 1000;
 
@@ -1251,6 +1253,7 @@ import overlayStyles from './content.css';
 
   function findNearestInteractive(px, py, radiusPx = MAGNET_RADIUS_PX) {
     const items = scanVisibleInteractiveElements({ useCache: true });
+    const releaseRadiusPx = Math.max(radiusPx, MAGNET_RELEASE_RADIUS_PX);
     let best = null;
     let bestEdgeDist = Infinity;
     let bestCenterDist = Infinity;
@@ -1259,12 +1262,14 @@ import overlayStyles from './content.css';
 
     for (const item of items) {
       const edgeDist = pointToRectDistance(px, py, item.rect);
-      if (edgeDist > radiusPx) continue;
+      const isCurrentTarget = Boolean(magnetTarget && item.el === magnetTarget);
 
-      if (magnetTarget && item.el === magnetTarget) {
+      if (isCurrentTarget && edgeDist <= releaseRadiusPx) {
         currentTargetEntry = item;
         currentTargetEdgeDist = edgeDist;
       }
+
+      if (edgeDist > radiusPx) continue;
 
       const cx = item.rect.left + item.rect.width / 2;
       const cy = item.rect.top + item.rect.height / 2;
@@ -1280,13 +1285,18 @@ import overlayStyles from './content.css';
       }
     }
 
-    // Hysteresis: keep current locked target unless another button is noticeably (16px) closer,
-    // preventing jittery ping-ponging between adjacent buttons.
+    // Sticky Hysteresis (110px snap / 138px release / 24px switch margin):
+    // 1. If still inside sticky release radius and no competitor is inside acquire radius, keep locked!
+    if (currentTargetEntry && !best) {
+      return { ...currentTargetEntry, distance: Math.round(currentTargetEdgeDist) };
+    }
+    // 2. Keep current locked target unless another button is noticeably (24px) closer,
+    //    eliminating highlight flicker between adjacent buttons.
     if (
       currentTargetEntry &&
       best &&
       best.el !== currentTargetEntry.el &&
-      currentTargetEdgeDist <= bestEdgeDist + 16
+      currentTargetEdgeDist <= bestEdgeDist + MAGNET_SWITCH_MARGIN_PX
     ) {
       return { ...currentTargetEntry, distance: Math.round(currentTargetEdgeDist) };
     }
