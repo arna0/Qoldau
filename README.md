@@ -10,7 +10,7 @@
   - Click any button by meaning or synonym (*"Press the login button"*, *"Нажми воспроизвести"*).
   - Open websites or search directly (*"Search jazz on YouTube"*, *"Open Wikipedia"*).
   - Summarize or answer questions about the current page aloud in **English**, **Russian**, or **Kazakh**.
-  - Support both **Wake-Word** (`"Jarvis"`, `"Assistant"`, `"Джарвис"`, `"Көмек"`) and **Direct** listening modes, plus an **"Ask Jarvis"** text bar for microphone-free use.
+  - Support both **Wake-Word** (`"Mila"` / `"Мила"`, `"Assistant"`, `"Көмек"`) and **Direct** listening modes, plus an **"Ask Mila"** text bar for microphone-free use.
 - **Instant Offline Fallback:** Works out of the box even without an API key using the fast deterministic multilingual parser (`Show numbers`, `Click 3`, `Scroll down`, `Go back`, `Type ...`, `Sleep`) and dual-layer TTS self-echo muting.
 
 ### 2. Accurate Between-Eyes Head Mouse + Face Click Gestures (100% Local)
@@ -34,7 +34,7 @@
 - **Live Demo Hotkey:** Global **`Ctrl+Shift+S`** shortcut works even when a webpage has focus.
 
 ### 5. Accessible Glassmorphism UI & 1-Click Hardware Setup
-- **Daccord Midnight-Indigo Glassmorphism:** High-contrast translucent surfaces, centered 3D voice-reactive Jarvis sphere, live cyan–magenta horizontal audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, and collapsible `"What can I say?"` guide.
+- **Daccord Midnight-Indigo Glassmorphism:** High-contrast translucent surfaces, centered 3D voice-reactive Mila sphere, live cyan–magenta horizontal audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, and collapsible `"What can I say?"` guide.
 - **1-Click Setup (`permissions.html`):** Dedicated setup tab with live camera preview and microphone meter permanently unlocks Chrome Side Panel permissions.
 
 ## Quick Start

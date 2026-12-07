@@ -1,21 +1,26 @@
 // Deterministic Multilingual Voice Command & Wake-Word Parser (EN / RU / KK)
 // Designed for real-world Chrome Web Speech API transcripts:
 // - Tolerates polite filler words ("please", "the", "on", "button", "пожалуйста", "на")
-// - Tolerates common ASR mishearings ("jarvus", "garvis", "tree"/"free" -> 3, "to"/"too" -> 2, "for" -> 4)
-// - Supports wake-word chaining ("Jarvis, click three") and direct command mode
+// - Tolerates common ASR mishearings ("milla", "meela", "miller", "милла", "мило", "tree"/"free" -> 3)
+// - Supports wake-word chaining ("Mila, click three") and direct command mode
 
 export const WAKE_WORDS = [
-  'hey jarvis',
-  'ok jarvis',
-  'jarvis',
-  'jarvus',
-  'javis',
-  'garvis',
+  'hey mila',
+  'ok mila',
+  'hi mila',
+  'mila',
+  'milla',
+  'meela',
+  'miller',
+  'эй мила',
+  'привет мила',
+  'сәлем мила',
+  'мила',
+  'милла',
+  'мило',
+  'мыла',
   'assistant',
   'hey assistant',
-  'джарвис',
-  'джарвиз',
-  'эй джарвис',
   'ассистент',
   'помощник',
   'көмекші',

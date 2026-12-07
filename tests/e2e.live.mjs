@@ -248,7 +248,7 @@ function startLocalDemoServer() {
       }
       if (req.url === '/page2') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end('<!DOCTYPE html><html><head><title>Qolqanat Page 2</title></head><body style="font-family:sans-serif;padding:48px;"><h1>Page 2 — Testing Jarvis Back Command</h1></body></html>');
+        res.end('<!DOCTYPE html><html><head><title>Qolqanat Page 2</title></head><body style="font-family:sans-serif;padding:48px;"><h1>Page 2 — Testing Mila Back Command</h1></body></html>');
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -565,7 +565,7 @@ async function main() {
       await sleep(300);
     });
 
-    await runTest('11. Jarvis Voice: standby filter, wake-word 8s activation & TTS self-echo muting', async () => {
+    await runTest('11. Mila Voice: standby filter, wake-word 8s activation & TTS self-echo muting', async () => {
       // Standby ignores casual non-wake speech
       const ignored = await sidepanelPage.evaluate(() =>
         window.QolqanatVoice.simulateTranscript('just talking in the room', { isFinal: true })
@@ -573,11 +573,11 @@ async function main() {
       assert.equal(ignored.ignored, true);
       assert.equal(ignored.reason, 'standby_no_wakeword');
 
-      // Trigger wake-word "Jarvis" (begins TTS reply "Listening" and mutes input during speech)
+      // Trigger wake-word "Mila" (begins TTS reply "Listening" and mutes input during speech)
       const echoCheck = await sidepanelPage.evaluate(async () => {
-        const wakePromise = window.QolqanatVoice.simulateTranscript('Jarvis', { isFinal: true });
-        // Immediately fire an echo utterance while Jarvis is speaking -> MUST be dropped!
-        const echoDuringSpeak = await window.QolqanatVoice.simulateTranscript('Jarvis, show numbers', {
+        const wakePromise = window.QolqanatVoice.simulateTranscript('Mila', { isFinal: true });
+        // Immediately fire an echo utterance while Mila is speaking -> MUST be dropped!
+        const echoDuringSpeak = await window.QolqanatVoice.simulateTranscript('Mila, show numbers', {
           isFinal: true,
         });
         await wakePromise;
@@ -592,7 +592,7 @@ async function main() {
       await sleep(400);
     });
 
-    await runTest('12. Jarvis Voice: multilingual RU/KK/EN chained commands + Sleep', async () => {
+    await runTest('12. Mila Voice: multilingual RU/KK/EN chained commands + Sleep', async () => {
       // Switch to Russian & say "покажи номера" in active mode
       await sidepanelPage.click('.lang-btn[data-lang="ru-RU"]');
       await sidepanelPage.evaluate(() =>
@@ -635,13 +635,13 @@ async function main() {
       await sleep(300);
     });
 
-    await runTest('13. Jarvis Voice: "Back" command navigates via chrome.tabs.goBack', async () => {
+    await runTest('13. Mila Voice: "Back" command navigates via chrome.tabs.goBack', async () => {
       await demoPage.goto(`${demoUrl}page2`, { waitUntil: 'domcontentloaded' });
       await sleep(300);
       assert.ok(demoPage.url().endsWith('/page2'));
 
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('Jarvis, back', { isFinal: true })
+        window.QolqanatVoice.simulateTranscript('Mila, back', { isFinal: true })
       );
       await demoPage.waitForFunction(
         (expectedUrl) => window.location.href === expectedUrl,
@@ -944,7 +944,7 @@ async function main() {
       await clickInPanel(sidepanelPage, '#large-text-btn');
     });
 
-    await runTest('21c. Gemini AI Brain: Test AI, dynamic semantic click by meaning, Ask Jarvis & dynamic reply', async () => {
+    await runTest('21c. Gemini AI Brain: Test AI, dynamic semantic click by meaning, Ask Mila & dynamic reply', async () => {
       await clickInPanel(sidepanelPage, '#tab-ai');
       await sidepanelPage.evaluate((endpoint) => {
         window.QolqanatAI.configure({

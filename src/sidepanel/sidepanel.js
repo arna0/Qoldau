@@ -162,7 +162,7 @@ function appendLog(kind, message) {
 
 const SPHERE_CAPTIONS = {
   idle: 'TAP TO SPEAK',
-  standby: 'SAY JARVIS',
+  standby: 'SAY MILA',
   listening: 'LISTENING',
   speaking: 'SPEAKING',
   thinking: 'THINKING',
@@ -206,7 +206,7 @@ function setUIState(state, labelText, autoResetMs = 0) {
         fallbackState === 'listening'
           ? 'Listening for your command...'
           : fallbackState === 'standby'
-            ? 'Say "Jarvis", "Джарвис", or "Көмек"'
+            ? 'Say "Mila" or "Мила"'
             : 'Tap the sphere or Start Voice below';
       resetStateTimer = null;
     }, autoResetMs);
@@ -1166,7 +1166,7 @@ dwellEnabledCheck?.addEventListener('change', () => {
   }
 });
 
-// Ask Jarvis text bar (same AI + offline command pipeline without needing a mic)
+// Ask Mila text bar (same AI + offline command pipeline without needing a mic)
 askForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = String(askInput?.value || '').trim();

@@ -22,17 +22,17 @@ function test(name, fn) {
 console.log('\n=== Qolqanat Voice Parser — Deterministic Unit Tests (EN / RU / KK) ===\n');
 
 test('Wake-word detection for EN, RU, and KK primary wake words', () => {
-  assert.equal(extractWakeWord('Jarvis').matched, true);
+  assert.equal(extractWakeWord('Mila').matched, true);
   assert.equal(extractWakeWord('Assistant').matched, true);
-  assert.equal(extractWakeWord('Джарвис').matched, true);
+  assert.equal(extractWakeWord('Мила').matched, true);
   assert.equal(extractWakeWord('Көмек').matched, true);
   assert.equal(extractWakeWord('hello random sentence').matched, false);
 });
 
-test('Chained wake-word extraction ("Jarvis, click three")', () => {
-  const wake = extractWakeWord('Jarvis, click three');
+test('Chained wake-word extraction ("Mila, click three")', () => {
+  const wake = extractWakeWord('Mila, click three');
   assert.equal(wake.matched, true);
-  assert.equal(wake.wakeWord, 'jarvis');
+  assert.equal(wake.wakeWord, 'mila');
   assert.equal(wake.remainder, 'click three');
   assert.deepEqual(parseVoiceCommand(wake.remainder), {
     type: 'CLICK_NUMBER',
@@ -42,7 +42,7 @@ test('Chained wake-word extraction ("Jarvis, click three")', () => {
 });
 
 test('Chained RU & KK wake-word commands', () => {
-  const ru = extractWakeWord('Джарвис, покажи номера');
+  const ru = extractWakeWord('Мила, покажи номера');
   assert.equal(ru.matched, true);
   assert.equal(parseVoiceCommand(ru.remainder)?.type, 'SHOW_NUMBERS');
 
@@ -138,8 +138,9 @@ test('Natural speech alignment: polite fillers & ASR mishearings', () => {
   assert.equal(parseVoiceCommand('click tree')?.number, 3);
   assert.equal(parseVoiceCommand('click to')?.number, 2);
   assert.equal(parseVoiceCommand('нажми пожалуйста на два')?.number, 2);
-  assert.equal(extractWakeWord('Jarvus, scroll down please').matched, true);
-  assert.equal(parseVoiceCommand(extractWakeWord('Jarvus, scroll down please').remainder)?.direction, 'down');
+  assert.equal(extractWakeWord('Meela, scroll down please').matched, true);
+  assert.equal(parseVoiceCommand(extractWakeWord('Meela, scroll down please').remainder)?.direction, 'down');
+  assert.equal(extractWakeWord('Милла, покажи номера').matched, true);
 });
 
 console.log(`\n=== Unit Summary: ${passed} passed, ${failed} failed ===\n`);

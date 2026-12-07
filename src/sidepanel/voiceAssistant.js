@@ -1,4 +1,4 @@
-// Qolqanat "Jarvis" Voice Assistant Engine
+// Qolqanat "Mila" Voice Assistant Engine
 // Runs inside the MV3 Side Panel using Web Speech API (SpeechRecognition + speechSynthesis).
 // Features: continuous listening, EN/RU/KK switching, wake-word + 8s active window,
 // chained commands, automatic restart, and strict dual-layer TTS self-echo muting.
@@ -140,7 +140,7 @@ export class JarvisVoiceAssistant {
         this.directMode ? 'listening' : 'standby',
         this.directMode
           ? 'Direct commands active — speak any command'
-          : `Standby — say "Jarvis", "Джарвис", or "Көмек"`
+          : `Standby — say "Mila" or "Мила"`
       );
     }
   }
@@ -229,7 +229,7 @@ export class JarvisVoiceAssistant {
       this.directMode ? 'listening' : 'standby',
       this.directMode
         ? `Direct mode (${this.getLanguageConfig().short}) — speak any command`
-        : `Standby (${this.getLanguageConfig().short}) — say "Jarvis", "Джарвис", or "Көмек"`
+        : `Standby (${this.getLanguageConfig().short}) — say "Mila" or "Мила"`
     );
     this.onLog('SYS', `Voice enabled (${this.lang}, mode: ${this.directMode ? 'Direct' : 'Wake-Word'}).`);
     this.startRecognitionInternal();
@@ -248,7 +248,7 @@ export class JarvisVoiceAssistant {
     }
     this.isSpeaking = false;
     this.setMode('off', 'Voice assistant paused');
-    this.onLog('SYS', 'Jarvis Voice stopped.');
+    this.onLog('SYS', 'Mila Voice stopped.');
   }
 
   // =========================================================================
@@ -594,7 +594,7 @@ export class JarvisVoiceAssistant {
       this.onLog('VOICE', `Wake-word detected: "${wake.wakeWord}"`);
       this.enterActiveWindow(ACTIVE_WINDOW_MS);
 
-      // Chained command: e.g., "Jarvis, click three"
+      // Chained command: e.g., "Mila, click three"
       if (wake.remainder) {
         const chainedCmd = await this.resolveCommand(wake.remainder);
         if (chainedCmd) {
@@ -659,7 +659,7 @@ export class JarvisVoiceAssistant {
 
   /**
    * Runs a typed or spoken phrase directly (no wake-word needed) — used by the
-   * "Ask Jarvis" text box so users without a microphone get the same AI brain.
+   * "Ask Mila" text box so users without a microphone get the same AI brain.
    */
   async runCommandText(rawText) {
     const text = String(rawText || '').trim();

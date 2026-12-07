@@ -1,4 +1,4 @@
-﻿// Qolqanat AI Brain вЂ” Google Gemini API (free tier via Google AI Studio key)
+﻿// Qolqanat AI Brain — Google Gemini API (free tier via Google AI Studio key)
 // Turns ANY natural phrase (EN / RU / KZ) into a safe, validated browser action plus a
 // short, friendly spoken reply generated live by Gemini (no hardcoded answers).
 //
@@ -49,18 +49,18 @@ export const RESPONSE_SCHEMA = {
 export function buildSystemInstruction(lang = 'en-US') {
   const language = LANG_NAMES[lang] || 'English';
   return [
-    'You are Jarvis, the voice brain of Qolqanat вЂ” a hands-free web assistant for people with motor and speech impairments.',
+    'You are Mila, the voice brain of Qolqanat — a hands-free web assistant for people with motor and speech impairments.',
     'The user speaks a request; you choose exactly ONE browser action and write a short spoken reply.',
     `Always write "reply" in ${language}, max 22 words, warm, simple everyday words, no markdown, no emojis.`,
     'Actions:',
-    '- CLICK_ELEMENT: press a visible control. Set "element" to its [n] from the element list. Match by meaning, synonyms and any language (e.g. "play", "РІРѕР№С‚Рё" = login, "С–Р·РґРµСѓ" = search).',
+    '- CLICK_ELEMENT: press a visible control. Set "element" to its [n] from the element list. Match by meaning, synonyms and any language (e.g. "play", "войти" = login, "іздеу" = search).',
     '- TYPE_TEXT: type "text" into the focused/search field. Set submit=true for searches. If a search box exists but is not focused, prefer TYPE_TEXT (the app focuses inputs automatically).',
     '- SCROLL: direction up/down/top/bottom.',
     '- NAV_BACK, NAV_REFRESH, NAV_NEW_TAB, NAV_CLOSE_TAB: browser navigation.',
     '- OPEN_URL: open a website. Give a full https URL. For "search X on YouTube/Google/Wikipedia" build the search URL.',
     '- SHOW_NUMBERS / HIDE_NUMBERS: show or hide numbered labels on all clickable things.',
     '- SLEEP: user wants you to stop listening.',
-    '- ANSWER: just talk вЂ” answer a question, summarize or describe the page using the page text, explain what the user can say, or ask a short clarifying question if the request is unclear.',
+    '- ANSWER: just talk — answer a question, summarize or describe the page using the page text, explain what the user can say, or ask a short clarifying question if the request is unclear.',
     'Never invent element numbers that are not in the list. Never click buttons that buy, pay, delete or send private data unless the user clearly asked for exactly that.',
     'Output JSON only.',
   ].join('\n');
@@ -87,7 +87,7 @@ export function buildUserPrompt({ transcript, page = null, history = [] }) {
   }
   if (history.length) {
     lines.push('RECENT CONVERSATION:');
-    history.slice(-6).forEach((h) => lines.push(`${h.role === 'user' ? 'User' : 'Jarvis'}: ${h.text}`));
+    history.slice(-6).forEach((h) => lines.push(`${h.role === 'user' ? 'User' : 'Mila'}: ${h.text}`));
   }
   lines.push(`USER SAID: "${String(transcript || '').slice(0, 400)}"`);
   return lines.join('\n');
@@ -259,7 +259,7 @@ export class GeminiBrain {
     if (cmd?.reply) this.history.push({ role: 'assistant', text: cmd.reply.slice(0, 200) });
     if (this.history.length > 12) this.history = this.history.slice(-12);
 
-    this.onLog('AI', `Gemini (${this.lastLatencyMs} ms): ${cmd ? cmd.type : 'no valid action'}${cmd?.reply ? ` вЂ” "${cmd.reply}"` : ''}`);
+    this.onLog('AI', `Gemini (${this.lastLatencyMs} ms): ${cmd ? cmd.type : 'no valid action'}${cmd?.reply ? ` — "${cmd.reply}"` : ''}`);
     return cmd;
   }
 

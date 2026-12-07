@@ -45,7 +45,7 @@ await test('buildUserPrompt includes page title, numbered elements, text excerpt
   assert.ok(prompt.includes('Demo Page'));
   assert.ok(prompt.includes('[1] button "Play Video"'));
   assert.ok(prompt.includes('Welcome to the accessibility demo.'));
-  assert.ok(prompt.includes('Jarvis: Hello!'));
+  assert.ok(prompt.includes('Mila: Hello!'));
 });
 
 await test('normalizeUrl accepts https/bare domains and blocks javascript: or invalid URLs', () => {
