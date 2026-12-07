@@ -12,11 +12,11 @@ import {
   GestureClickDetector,
   HeadCursorFilter,
   TOTAL_CALIBRATION_MS,
-  extractBetweenEyesPoint,
+  extractForeheadPoint,
   readBlendshapeScores,
 } from './headFilter.js';
 
-const STREAM_INTERVAL_MS = 33; // ~30 Hz cursor updates to content.js
+const STREAM_INTERVAL_MS = 16; // ~60 Hz silky cursor updates to content.js
 
 export class HeadTrackingController {
   constructor({
@@ -303,7 +303,7 @@ export class HeadTrackingController {
         detail: `Head-tracking active (${this.videoEl.videoWidth || 640}×${this.videoEl.videoHeight || 480})`,
         alpha: this.filter.alpha,
       });
-      this.onLog('SYS', 'Camera head-tracking started (between-eyes point, edge-scroll, dwell + gesture click).');
+      this.onLog('SYS', 'Camera head-tracking started (forehead lobe point, 60Hz smooth cursor, edge-scroll, gesture click).');
 
       this.loop();
       return true;
@@ -589,7 +589,7 @@ export class HeadTrackingController {
       try {
         const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
         const landmarks = result?.faceLandmarks?.[0];
-        nose = extractBetweenEyesPoint(landmarks);
+        nose = extractForeheadPoint(landmarks);
         if (nose && result?.faceBlendshapes?.[0]?.categories) {
           gestureScores = readBlendshapeScores(result.faceBlendshapes[0].categories);
         }

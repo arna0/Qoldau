@@ -58,6 +58,41 @@ export function extractNosePoint(landmarks) {
 }
 
 /**
+ * Extracts a rigid, ultra-stable point on the lower-center FOREHEAD (frontal lobe,
+ * just above between the eyes/eyebrows) from MediaPipe's 478-point Face Landmarker.
+ *
+ * Blends 4 skull-anchored landmarks:
+ * - 151 (frontal lobe / lower-center forehead, 50%)
+ * - 9   (mid-brow ridge right above glabella, 30%)
+ * - midpoint of 107 & 336 (symmetric inner-upper brow bone, 20%)
+ *
+ * Sitting slightly higher on the frontal bone eliminates BOTH jaw/mouth drift AND
+ * eyelid/blink pull while cutting per-frame landmark variance.
+ */
+export function extractForeheadPoint(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 337) {
+    return extractBetweenEyesPoint(landmarks);
+  }
+  const forehead = landmarks[151];
+  const browCenter = landmarks[9];
+  const browR = landmarks[107];
+  const browL = landmarks[336];
+  if (!forehead || !browCenter || !browR || !browL) {
+    return extractBetweenEyesPoint(landmarks);
+  }
+
+  const browMidX = (browR.x + browL.x) / 2;
+  const browMidY = (browR.y + browL.y) / 2;
+  const rawX = forehead.x * 0.5 + browCenter.x * 0.3 + browMidX * 0.2;
+  const rawY = forehead.y * 0.5 + browCenter.y * 0.3 + browMidY * 0.2;
+
+  return {
+    x: clamp01(1 - rawX),
+    y: clamp01(rawY),
+  };
+}
+
+/**
  * Extracts the stable point BETWEEN THE EYES (glabella / top of the nose bridge),
  * horizontally mirrored, from MediaPipe's 478-point Face Landmarker output.
  *
@@ -266,6 +301,8 @@ export class HeadCursorFilter {
     this.emaY = null;
     this.smoothX = null;
     this.smoothY = null;
+    this.recentX = [];
+    this.recentY = [];
     this.committedX = 0.5;
     this.committedY = 0.5;
   }
@@ -307,6 +344,8 @@ export class HeadCursorFilter {
     this.emaY = null;
     this.smoothX = null;
     this.smoothY = null;
+    this.recentX = [];
+    this.recentY = [];
   }
 
   mapToScreen(rawX, rawY) {
@@ -320,8 +359,21 @@ export class HeadCursorFilter {
     return { x: clamp01(x), y: clamp01(y) };
   }
 
+  median3(buf, val) {
+    buf.push(val);
+    if (buf.length > 3) buf.shift();
+    if (buf.length < 3) return val;
+    const [a, b, c] = buf;
+    return a + b + c - Math.min(a, b, c) - Math.max(a, b, c);
+  }
+
   update(rawX, rawY) {
-    const mapped = this.mapToScreen(rawX, rawY);
+    const mappedRaw = this.mapToScreen(rawX, rawY);
+    // Reject single-frame MediaPipe landmark glitch spikes before smoothing
+    const mapped = {
+      x: this.median3(this.recentX, mappedRaw.x),
+      y: this.median3(this.recentY, mappedRaw.y),
+    };
 
     if (this.emaX === null || this.emaY === null) {
       this.emaX = mapped.x;

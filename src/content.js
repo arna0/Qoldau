@@ -59,18 +59,28 @@ import overlayStyles from './content.css';
   let criticalSubEl = null;
   let edgeScrollEl = null;
 
-  // Spatial cache (300ms TTL, invalidated on scroll/resize/DOM mutations) for <0.1ms 60fps cursor snapping
-  const SPATIAL_CACHE_TTL_MS = 300;
+  // Spatial cache (2000ms TTL, debounced MutationObserver invalidation) so animated SPAs never stutter the 60fps cursor
+  const SPATIAL_CACHE_TTL_MS = 2000;
+  const MUTATION_DEBOUNCE_MS = 450;
   const EDGE_SCROLL_THRESHOLD = 0.08;
   const EDGE_SCROLL_INTERVAL_MS = 180;
   let cachedInteractiveItems = null;
   let cachedInteractiveTs = 0;
   let lastEdgeScrollTs = 0;
   let cacheInvalidationObserver = null;
+  let mutationInvalidateTimerId = null;
 
   function invalidateSpatialCache() {
     cachedInteractiveItems = null;
     cachedInteractiveTs = 0;
+  }
+
+  function scheduleMutationCacheInvalidation() {
+    if (mutationInvalidateTimerId !== null) return;
+    mutationInvalidateTimerId = window.setTimeout(() => {
+      mutationInvalidateTimerId = null;
+      invalidateSpatialCache();
+    }, MUTATION_DEBOUNCE_MS);
   }
 
   function ensureCacheListeners() {
@@ -82,7 +92,7 @@ import overlayStyles from './content.css';
       cacheInvalidationObserver = new MutationObserver((mutations) => {
         for (const m of mutations) {
           if (m.target && m.target.id === HOST_ID) continue;
-          invalidateSpatialCache();
+          scheduleMutationCacheInvalidation();
           break;
         }
       });
@@ -128,20 +138,20 @@ import overlayStyles from './content.css';
     }
     const dt = lastCursorFrameTs ? Math.min(0.05, (nowMs - lastCursorFrameTs) / 1000) : 0.016;
     lastCursorFrameTs = nowMs;
-    // Frame-rate independent exponential smoothing (silky 60-120fps glide!)
-    const factor = 1 - Math.exp(-15 * dt);
+    // Frame-rate independent exponential smoothing (silky 60-120fps liquid glide!)
+    const factor = 1 - Math.exp(-10.5 * dt);
     displayCursorPos.x += (lastCursorPos.x - displayCursorPos.x) * factor;
     displayCursorPos.y += (lastCursorPos.y - displayCursorPos.y) * factor;
 
-    cursorEl.style.transform = `translate3d(${displayCursorPos.x.toFixed(1)}px, ${displayCursorPos.y.toFixed(1)}px, 0)`;
+    cursorEl.style.transform = `translate3d(${displayCursorPos.x.toFixed(2)}px, ${displayCursorPos.y.toFixed(2)}px, 0)`;
 
     const remaining = Math.hypot(lastCursorPos.x - displayCursorPos.x, lastCursorPos.y - displayCursorPos.y);
-    if (remaining > 0.25) {
+    if (remaining > 0.15) {
       cursorRafId = window.requestAnimationFrame(stepSmoothCursor);
     } else {
       displayCursorPos.x = lastCursorPos.x;
       displayCursorPos.y = lastCursorPos.y;
-      cursorEl.style.transform = `translate3d(${displayCursorPos.x.toFixed(1)}px, ${displayCursorPos.y.toFixed(1)}px, 0)`;
+      cursorEl.style.transform = `translate3d(${displayCursorPos.x.toFixed(2)}px, ${displayCursorPos.y.toFixed(2)}px, 0)`;
       cursorRafId = null;
     }
   }
@@ -1233,10 +1243,17 @@ import overlayStyles from './content.css';
     let best = null;
     let bestEdgeDist = Infinity;
     let bestCenterDist = Infinity;
+    let currentTargetEntry = null;
+    let currentTargetEdgeDist = Infinity;
 
     for (const item of items) {
       const edgeDist = pointToRectDistance(px, py, item.rect);
       if (edgeDist > radiusPx) continue;
+
+      if (magnetTarget && item.el === magnetTarget) {
+        currentTargetEntry = item;
+        currentTargetEdgeDist = edgeDist;
+      }
 
       const cx = item.rect.left + item.rect.width / 2;
       const cy = item.rect.top + item.rect.height / 2;
@@ -1250,6 +1267,17 @@ import overlayStyles from './content.css';
         bestEdgeDist = edgeDist;
         bestCenterDist = centerDist;
       }
+    }
+
+    // Hysteresis: keep current locked target unless another button is noticeably (16px) closer,
+    // preventing jittery ping-ponging between adjacent buttons.
+    if (
+      currentTargetEntry &&
+      best &&
+      best.el !== currentTargetEntry.el &&
+      currentTargetEdgeDist <= bestEdgeDist + 16
+    ) {
+      return { ...currentTargetEntry, distance: Math.round(currentTargetEdgeDist) };
     }
 
     return best ? { ...best, distance: Math.round(bestEdgeDist) } : null;
@@ -1320,9 +1348,12 @@ import overlayStyles from './content.css';
       const cx = nearest.rect.left + nearest.rect.width / 2;
       const cy = nearest.rect.top + nearest.rect.height / 2;
 
-      // Magnetic snap pull: glide cursor smoothly onto target center via 60fps interpolation
+      // Gentle continuous magnetic pull (never teleports 80px violently across nearby buttons!)
+      const pull = Math.max(0, 1 - nearest.distance / MAGNET_RADIUS_PX) * 0.36;
+      const glideX = rawX + (cx - rawX) * pull;
+      const glideY = rawY + (cy - rawY) * pull;
       cursorEl.classList.add('is-visible', 'is-snapped');
-      setSmoothCursorTarget(cx, cy);
+      setSmoothCursorTarget(glideX, glideY);
       updateDwellRing(dwellProgress);
 
       positionBox(magnetBoxEl, nearest.rect, 4);

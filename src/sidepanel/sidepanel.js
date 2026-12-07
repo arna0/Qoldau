@@ -236,13 +236,24 @@ function isRestrictedUrl(url = '') {
   );
 }
 
-async function getTargetActiveTab() {
+let cachedActiveTab = null;
+
+function invalidateActiveTabCache() {
+  cachedActiveTab = null;
+}
+
+async function getTargetActiveTab({ useCache = false } = {}) {
+  if (useCache && cachedActiveTab && typeof cachedActiveTab.id === 'number') {
+    return cachedActiveTab;
+  }
+
   const [currentTab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
   });
 
   if (currentTab && currentTab.url && !currentTab.url.startsWith('chrome-extension://')) {
+    cachedActiveTab = currentTab;
     return currentTab;
   }
 
@@ -253,11 +264,14 @@ async function getTargetActiveTab() {
   const webTab = activeNormalTabs.find(
     (tab) => tab.url && !tab.url.startsWith('chrome-extension://')
   );
-  return webTab || currentTab || null;
+  const resolved = webTab || currentTab || null;
+  cachedActiveTab = resolved && !resolved.url?.startsWith('chrome-extension://') ? resolved : null;
+  return resolved;
 }
 
 async function sendToActiveTab(payload) {
-  const activeTab = await getTargetActiveTab();
+  const isHighFreqCursor = payload?.type === 'HIGHLIGHT_NEAREST';
+  let activeTab = await getTargetActiveTab({ useCache: isHighFreqCursor });
 
   if (!activeTab || typeof activeTab.id !== 'number') {
     throw new Error('No active browser tab found.');
@@ -278,6 +292,19 @@ async function sendToActiveTab(payload) {
   try {
     response = await chrome.tabs.sendMessage(activeTab.id, message);
   } catch {
+    // Re-resolve active tab in case cached tab was closed or navigated
+    invalidateActiveTabCache();
+    activeTab = await getTargetActiveTab({ useCache: false });
+    if (!activeTab || typeof activeTab.id !== 'number') {
+      throw new Error('No active browser tab found.');
+    }
+    if (isRestrictedUrl(activeTab.url)) {
+      const err = new Error(
+        `Cannot access ${activeTab.url || 'internal page'}. Open any regular website and retry.`
+      );
+      err.code = 'RESTRICTED_URL';
+      throw err;
+    }
     appendLog('SYS', 'Content script not yet attached; injecting content.js...');
     await chrome.scripting.executeScript({
       target: { tabId: activeTab.id },
@@ -1561,14 +1588,21 @@ chrome.runtime.onMessage.addListener((message) => {
   return false;
 });
 
-// Auto-sync Side Panel "Show Numbers" button state when user switches tabs or navigates
+// Auto-sync Side Panel "Show Numbers" button & cached active tab when user switches tabs or navigates
 chrome.tabs.onActivated?.addListener(() => {
+  invalidateActiveTabCache();
   syncNumbersButton(false, 0);
 });
 chrome.tabs.onUpdated?.addListener((_tabId, changeInfo) => {
+  if (changeInfo.status === 'loading' || changeInfo.url) {
+    invalidateActiveTabCache();
+  }
   if (changeInfo.status === 'loading') {
     syncNumbersButton(false, 0);
   }
+});
+chrome.windows?.onFocusChanged?.addListener(() => {
+  invalidateActiveTabCache();
 });
 
 restoreSavedLanguage();

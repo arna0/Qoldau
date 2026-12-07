@@ -5,6 +5,7 @@ import {
   GestureClickDetector,
   HeadCursorFilter,
   extractBetweenEyesPoint,
+  extractForeheadPoint,
   extractNosePoint,
   readBlendshapeScores,
 } from '../src/sidepanel/headFilter.js';
@@ -184,6 +185,29 @@ test('HeadCursorFilter sensitivity scales head displacement calmly around center
   filter.setSensitivity(1.5);
   const fast = filter.mapToScreen(0.7, 0.5);
   assert.ok(Math.abs(fast.x - 0.8) < 1e-6, `Expected 0.8 at 1.5x sensitivity, got ${fast.x}`);
+});
+
+test('extractForeheadPoint blends frontal lobe (151), mid-brow (9) & brow anchors (107/336) and rejects spikes via median3', () => {
+  const mesh = Array.from({ length: 400 }, () => ({ x: 0.5, y: 0.5 }));
+  mesh[151] = { x: 0.4, y: 0.24 }; // forehead lobe (higher than eyes!)
+  mesh[9] = { x: 0.4, y: 0.30 };
+  mesh[107] = { x: 0.36, y: 0.28 };
+  mesh[336] = { x: 0.44, y: 0.28 };
+  // Expected rawX = 0.4 -> mirrored X = 0.6; rawY = 0.24*0.5 + 0.30*0.3 + 0.28*0.2 = 0.266
+  const pt = extractForeheadPoint(mesh);
+  assert.ok(Math.abs(pt.x - 0.6) < 1e-6, `Expected mirrored X=0.6, got ${pt.x}`);
+  assert.ok(Math.abs(pt.y - 0.266) < 1e-6, `Expected forehead Y=0.266, got ${pt.y}`);
+
+  // Single-frame MediaPipe glitch spike (0.5 -> 0.5 -> 0.95 -> 0.5) must be rejected by median3!
+  const filter = new HeadCursorFilter({
+    alpha: 0.2,
+    deadzone: 0.005,
+    calibration: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
+  });
+  filter.update(0.5, 0.5);
+  filter.update(0.5, 0.5);
+  const spikeFrame = filter.update(0.95, 0.95);
+  assert.equal(spikeFrame.normX, 0.5, 'Single-frame landmark glitch spike should be rejected completely');
 });
 
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);
