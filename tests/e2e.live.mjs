@@ -947,6 +947,7 @@ async function main() {
           },
           { timeout: 15000 }
         );
+        await sleep(400);
       } catch (err) {
         const diag = await sidepanelPage.evaluate(() => ({
           tabHeadSelected: document.getElementById('tab-head')?.getAttribute('aria-selected'),
@@ -957,15 +958,14 @@ async function main() {
           logTail: document.getElementById('command-log')?.textContent?.slice(-300),
         }));
         throw new Error(`${err.message} | diag=${JSON.stringify(diag)}`);
+      } finally {
+        // Always stop fake webcam cleanly so Safety Monitor never triggers during subsequent tests
+        await sidepanelPage.evaluate(() => window.QolqanatHead?.tracker?.stop());
+        await sidepanelPage.waitForFunction(
+          () => !window.QolqanatHead?.tracker?.running,
+          { timeout: 3000 }
+        );
       }
-
-      await sleep(500);
-      // Stop camera cleanly
-      await clickInPanel(sidepanelPage, '#camera-toggle-btn');
-      await sidepanelPage.waitForFunction(
-        () => !window.QolqanatHead?.tracker?.running,
-        { timeout: 3000 }
-      );
     });
 
     await runTest('21. Dedicated permissions.html setup tab loads cleanly', async () => {

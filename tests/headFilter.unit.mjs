@@ -4,6 +4,7 @@ import {
   DwellClickTracker,
   GestureClickDetector,
   HeadCursorFilter,
+  PupilVerifier,
   extractBetweenEyesPoint,
   extractForeheadPoint,
   extractNosePoint,
@@ -246,6 +247,24 @@ test('extractPupilGazePoint tracks left/right/up/down pupil movement and flags b
   assert.ok(lookUp.y < center.y - 0.1, `Looking up should decrease Y (${lookUp.y} vs ${center.y})`);
   assert.equal(blinking.blinking, true, 'Closed eyelids (low EAR) should flag blinking=true to freeze cursor');
   assert.ok(center.rightPupil && center.leftPupil, 'Should return mirrored pupil preview coords');
+});
+
+test('PupilVerifier prompts user to move closer when far and locks precision baseline at close-up', () => {
+  const verifier = new PupilVerifier({ minEyeWidth: 0.048, holdMs: 1200 });
+  verifier.start();
+
+  const far = verifier.update({ x: 0.5, y: 0.5, eyeWidth: 0.028, blinking: false }, 1000);
+  assert.equal(far.status, 'too_far');
+
+  const h1 = verifier.update({ x: 0.51, y: 0.49, eyeWidth: 0.06, blinking: false }, 2000);
+  assert.equal(h1.status, 'holding');
+  const h2 = verifier.update({ x: 0.50, y: 0.50, eyeWidth: 0.062, blinking: false }, 2600);
+  assert.equal(h2.status, 'holding');
+  assert.ok(h2.progress >= 0.45 && h2.progress < 1);
+
+  const done = verifier.update({ x: 0.50, y: 0.50, eyeWidth: 0.061, blinking: false }, 3250);
+  assert.equal(done.status, 'verified');
+  assert.ok(done.baseline && done.baseline.range.maxX > done.baseline.range.minX);
 });
 
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);

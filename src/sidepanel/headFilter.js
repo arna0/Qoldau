@@ -29,6 +29,8 @@ export const DEFAULT_UI_SENSITIVITY = 0.75;
 export const DEFAULT_DWELL_MS = 1200;
 export const DEFAULT_UI_DWELL_MS = 2200;
 export const DEFAULT_DWELL_COOLDOWN_MS = 1400;
+export const MIN_CLOSEUP_EYE_WIDTH = 0.048;
+export const PUPIL_VERIFY_HOLD_MS = 1200;
 
 export function clamp01(value) {
   if (!Number.isFinite(value)) return 0.5;
@@ -103,12 +105,12 @@ export function extractPupilGazePoint(landmarks) {
     const nx = -vy / eyeW;
     const ny = vx / eyeW; // points downward (+y) when vx > 0
     const perp = ((pupil.x - midX) * nx + (pupil.y - midY) * ny) / eyeW;
-    const relY = 0.5 + perp * 2.2;
+    const relY = 0.5 + perp * 2.8;
 
     const eyeH = Math.hypot(lower.x - upper.x, lower.y - upper.y);
     const ear = eyeH / eyeW;
 
-    return { relX, relY, ear };
+    return { relX, relY, ear, eyeW };
   };
 
   const right = measureEye(pupilR, outerR, innerR, upperR, lowerR);
@@ -120,24 +122,136 @@ export function extractPupilGazePoint(landmarks) {
   const avgRelX = (right.relX + left.relX) / 2;
   const avgRelY = (right.relY + left.relY) / 2;
   const ear = (right.ear + left.ear) / 2;
+  const eyeWidth = (right.eyeW + left.eyeW) / 2;
   const blinking = ear < 0.14;
 
   // Mirror X so looking toward the left of the screen moves the cursor left
   const gazeX = clamp01(1 - avgRelX);
   const gazeY = clamp01(avgRelY);
 
-  // Blend 75% relative pupil gaze + 25% head orientation for effortless corner reach
+  // Blend 85% pure relative pupil gaze + 15% head orientation so little eye glances respond sharply
   const head = extractForeheadPoint(landmarks) || { x: 0.5, y: 0.5 };
-  const x = clamp01(gazeX * 0.75 + head.x * 0.25);
-  const y = clamp01(gazeY * 0.75 + head.y * 0.25);
+  const x = clamp01(gazeX * 0.85 + head.x * 0.15);
+  const y = clamp01(gazeY * 0.85 + head.y * 0.15);
 
   return {
     x,
     y,
     blinking,
+    ear,
+    eyeWidth,
+    closeEnough: eyeWidth >= MIN_CLOSEUP_EYE_WIDTH,
     rightPupil: { x: clamp01(1 - pupilR.x), y: clamp01(pupilR.y) },
     leftPupil: { x: clamp01(1 - pupilL.x), y: clamp01(pupilL.y) },
   };
+}
+
+/**
+ * Guides the user to move close enough to the camera so their pupils occupy enough
+ * webcam pixels for precise micro-movement tracking, then locks a verified baseline range.
+ */
+export class PupilVerifier {
+  constructor({ minEyeWidth = MIN_CLOSEUP_EYE_WIDTH, holdMs = PUPIL_VERIFY_HOLD_MS } = {}) {
+    this.minEyeWidth = minEyeWidth;
+    this.holdMs = holdMs;
+    this.reset();
+  }
+
+  reset() {
+    this.active = false;
+    this.holdStartTs = 0;
+    this.samplesX = [];
+    this.samplesY = [];
+    this.eyeWidths = [];
+  }
+
+  start() {
+    this.reset();
+    this.active = true;
+  }
+
+  stop() {
+    this.active = false;
+  }
+
+  update(pupilPoint, nowMs = Date.now()) {
+    if (!this.active) {
+      return { status: 'idle', progress: 0, message: '' };
+    }
+    if (!pupilPoint || typeof pupilPoint.eyeWidth !== 'number') {
+      this.holdStartTs = 0;
+      return {
+        status: 'no_face',
+        progress: 0,
+        eyeWidth: 0,
+        message: 'Look toward the camera so both eyes are visible',
+      };
+    }
+    if (pupilPoint.blinking) {
+      return {
+        status: 'blinking',
+        progress: this.holdStartTs ? Math.min(0.95, (nowMs - this.holdStartTs) / this.holdMs) : 0,
+        eyeWidth: pupilPoint.eyeWidth,
+        message: 'Keep eyes open and look straight at the center',
+      };
+    }
+    if (pupilPoint.eyeWidth < this.minEyeWidth) {
+      this.holdStartTs = 0;
+      this.samplesX = [];
+      this.samplesY = [];
+      this.eyeWidths = [];
+      const pctClose = Math.round((pupilPoint.eyeWidth / this.minEyeWidth) * 100);
+      return {
+        status: 'too_far',
+        progress: Math.min(0.35, (pctClose / 100) * 0.35),
+        eyeWidth: pupilPoint.eyeWidth,
+        message: `Move closer to the camera (${pctClose}% — aim for 100%)`,
+      };
+    }
+
+    if (!this.holdStartTs) {
+      this.holdStartTs = nowMs;
+    }
+    this.samplesX.push(pupilPoint.x);
+    this.samplesY.push(pupilPoint.y);
+    this.eyeWidths.push(pupilPoint.eyeWidth);
+
+    const elapsed = Math.max(0, nowMs - this.holdStartTs);
+    const progress = Math.min(1, elapsed / this.holdMs);
+
+    if (progress >= 1 && this.samplesX.length >= 3) {
+      const sortedX = [...this.samplesX].sort((a, b) => a - b);
+      const sortedY = [...this.samplesY].sort((a, b) => a - b);
+      const midX = sortedX[Math.floor(sortedX.length / 2)];
+      const midY = sortedY[Math.floor(sortedY.length / 2)];
+      const avgEyeW = this.eyeWidths.reduce((a, b) => a + b, 0) / this.eyeWidths.length;
+
+      // Precision tight pupil range centered on verified resting gaze
+      const halfSpanX = 0.072;
+      const halfSpanY = 0.056;
+      const range = {
+        minX: clamp01(midX - halfSpanX),
+        maxX: clamp01(midX + halfSpanX),
+        minY: clamp01(midY - halfSpanY),
+        maxY: clamp01(midY + halfSpanY),
+      };
+      this.active = false;
+      return {
+        status: 'verified',
+        progress: 1,
+        eyeWidth: avgEyeW,
+        message: 'Pupils verified! High-precision eye tracking locked.',
+        baseline: { x: midX, y: midY, eyeWidth: avgEyeW, range },
+      };
+    }
+
+    return {
+      status: 'holding',
+      progress,
+      eyeWidth: pupilPoint.eyeWidth,
+      message: 'Great distance! Hold gaze steady at the center...',
+    };
+  }
 }
 
 /**
@@ -377,6 +491,7 @@ export class HeadCursorFilter {
   } = {}) {
     this.alpha = Math.max(0.03, Math.min(1, alpha));
     this.deadzone = Math.max(0, Math.min(0.05, deadzone));
+    this.precisionMode = false;
     this.sensitivity = Math.max(0.3, Math.min(2.0, Number(sensitivity) || DEFAULT_SENSITIVITY));
     this.calibration = { ...DEFAULT_CALIBRATION, ...calibration };
 
@@ -386,8 +501,15 @@ export class HeadCursorFilter {
     this.smoothY = null;
     this.recentX = [];
     this.recentY = [];
+    this.stillBufX = [];
+    this.stillBufY = [];
     this.committedX = 0.5;
     this.committedY = 0.5;
+  }
+
+  setPrecisionMode(enabled) {
+    this.precisionMode = Boolean(enabled);
+    this.setAlpha(this.alpha);
   }
 
   setSensitivity(sensitivity) {
@@ -398,9 +520,10 @@ export class HeadCursorFilter {
 
   setAlpha(alpha) {
     this.alpha = Math.max(0.03, Math.min(1, Number(alpha) || DEFAULT_EMA_ALPHA));
-    // Scale micro-shake deadzone gently with smoothing strength
-    const strength = 1 - this.alpha; // higher strength -> stronger tremor suppression
-    this.deadzone = Number((0.002 + strength * 0.008).toFixed(4));
+    // Scale micro-shake deadzone gently; in pupil precision mode keep it extra fine so small eye glances register
+    const strength = 1 - this.alpha;
+    const rawDz = this.precisionMode ? 0.0015 + strength * 0.0038 : 0.002 + strength * 0.008;
+    this.deadzone = Number(rawDz.toFixed(4));
   }
 
   setCalibration(cal) {
@@ -429,6 +552,8 @@ export class HeadCursorFilter {
     this.smoothY = null;
     this.recentX = [];
     this.recentY = [];
+    this.stillBufX = [];
+    this.stillBufY = [];
   }
 
   mapToScreen(rawX, rawY) {
@@ -474,14 +599,23 @@ export class HeadCursorFilter {
       };
     }
 
+    // Track 4-frame stillness spread so staring steadily at one spot locks calmly with zero drift
+    this.stillBufX.push(mapped.x);
+    this.stillBufY.push(mapped.y);
+    if (this.stillBufX.length > 4) {
+      this.stillBufX.shift();
+      this.stillBufY.shift();
+    }
+    const spreadX = Math.max(...this.stillBufX) - Math.min(...this.stillBufX);
+    const spreadY = Math.max(...this.stillBufY) - Math.min(...this.stillBufY);
+    const isSteadyStare = this.precisionMode && this.stillBufX.length === 4 && Math.hypot(spreadX, spreadY) < 0.012;
+
     // Velocity-adaptive Double EMA (2-stage low-pass filter):
-    // Rock-solid when holding still on a button, silky smooth when gliding across the screen.
+    // Rock-solid when staring steadily on a button, silky & responsive on small eye glances.
     const rawDelta = Math.hypot(mapped.x - this.emaX, mapped.y - this.emaY);
-    const speedFactor = Math.min(1, rawDelta / 0.08);
-    const adaptiveAlpha = Math.max(
-      0.03,
-      Math.min(0.95, this.alpha * (0.62 + speedFactor * 0.58))
-    );
+    const speedFactor = Math.min(1, rawDelta / 0.06);
+    const baseGain = isSteadyStare ? 0.35 : 0.68 + speedFactor * 0.62;
+    const adaptiveAlpha = Math.max(0.03, Math.min(0.95, this.alpha * baseGain));
 
     this.emaX = adaptiveAlpha * mapped.x + (1 - adaptiveAlpha) * this.emaX;
     this.emaY = adaptiveAlpha * mapped.y + (1 - adaptiveAlpha) * this.emaY;

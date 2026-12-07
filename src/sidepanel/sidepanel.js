@@ -79,7 +79,9 @@ const sensitivitySlider = document.getElementById('sensitivity-slider');
 const sensitivityValue = document.getElementById('sensitivity-value');
 const sensitivityPresetButtons = Array.from(document.querySelectorAll('.preset-btn[data-sensitivity]'));
 const trackModeButtons = Array.from(document.querySelectorAll('.track-mode-btn[data-track-mode]'));
-const trackingModeLabel = document.getElementById('tracking-mode-label');
+const pupilQualityBadge = document.getElementById('pupil-quality-badge');
+const verifyPupilsBtn = document.getElementById('verify-pupils-btn');
+const pupilVerifyHint = document.getElementById('pupil-verify-hint');
 const gestureButtons = Array.from(document.querySelectorAll('.gesture-btn'));
 const gestureStatusText = document.getElementById('gesture-status-text');
 const gestureMeterFill = document.getElementById('gesture-meter-fill');
@@ -1125,6 +1127,45 @@ function handleGestureUpdate({ mode, active, progress, shouldClick }) {
   }
 }
 
+function handlePupilVerificationUpdate({ active, status, progress, message }) {
+  if (pupilQualityBadge) {
+    if (status === 'verified') {
+      pupilQualityBadge.dataset.state = 'tracking';
+      pupilQualityBadge.textContent = 'Pupils Verified ✓';
+    } else if (status === 'optimal' || status === 'holding') {
+      pupilQualityBadge.dataset.state = 'listening';
+      pupilQualityBadge.textContent = active ? `Verifying ${Math.round((progress || 0) * 100)}%` : 'Close-Up Optimal';
+    } else if (status === 'too_far') {
+      pupilQualityBadge.dataset.state = 'off';
+      pupilQualityBadge.textContent = 'Move Closer';
+    } else if (status === 'blinking') {
+      pupilQualityBadge.dataset.state = 'off';
+      pupilQualityBadge.textContent = 'Open Eyes';
+    }
+  }
+
+  if (pupilVerifyHint) {
+    if (active && message) {
+      pupilVerifyHint.hidden = false;
+      pupilVerifyHint.textContent = message;
+    } else if (status === 'verified' && message) {
+      pupilVerifyHint.hidden = false;
+      pupilVerifyHint.textContent = message;
+    } else if (!active) {
+      pupilVerifyHint.hidden = true;
+    }
+  }
+
+  if (active && calibrationBanner) {
+    calibrationBanner.hidden = false;
+    calibrationArrow.textContent = status === 'too_far' ? '⤢' : '◎';
+    calibrationText.textContent = status === 'too_far' ? 'Move Closer' : 'Hold Still · Center';
+    calibrationSec.textContent = `${Math.round((progress || 0) * 100)}%`;
+  } else if (!headTracker.calibrating && calibrationBanner) {
+    calibrationBanner.hidden = true;
+  }
+}
+
 const headTracker = new HeadTrackingController({
   videoEl: headVideo,
   canvasEl: headCanvas,
@@ -1139,6 +1180,7 @@ const headTracker = new HeadTrackingController({
   onFilterSample: pushSparklineSample,
   onCursorTelemetry: updateCursorTelemetry,
   onGesture: handleGestureUpdate,
+  onPupilVerification: handlePupilVerificationUpdate,
   onSpeakCue: (text) => {
     if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
       try {
@@ -1156,6 +1198,7 @@ const headTracker = new HeadTrackingController({
     cameraToggleLabel.textContent = running ? 'STOP CAMERA' : 'START CAMERA';
     if (recenterBtn) recenterBtn.disabled = !running;
     calibrateBtn.disabled = !running;
+    if (verifyPupilsBtn) verifyPupilsBtn.disabled = !running;
     cameraPreviewWrap.hidden = !running;
 
     headChip.dataset.state = status || (running ? 'tracking' : 'off');
@@ -1231,8 +1274,9 @@ function applyTrackingModeUI(mode) {
   trackModeButtons.forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.trackMode === next));
   });
-  if (trackingModeLabel) {
-    trackingModeLabel.textContent = next === 'pupils' ? 'Pupils (Eye Gaze)' : 'Forehead (Lobe)';
+  if (pupilQualityBadge) {
+    pupilQualityBadge.dataset.state = 'off';
+    pupilQualityBadge.textContent = next === 'pupils' ? 'Pupils · Ready' : 'Forehead Mode';
   }
   return next;
 }
@@ -1319,6 +1363,10 @@ voiceRepliesCheck?.addEventListener('change', () => {
 cameraToggleBtn.addEventListener('click', toggleCameraTracking);
 recenterBtn?.addEventListener('click', () => headTracker.recenterOnCurrentNose());
 calibrateBtn.addEventListener('click', () => headTracker.startCalibration());
+verifyPupilsBtn?.addEventListener('click', () => {
+  applyTrackingModeUI('pupils');
+  headTracker.startPupilVerification();
+});
 gestureButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     const mode = btn.dataset.gesture || 'off';

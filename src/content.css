@@ -171,19 +171,19 @@
   box-shadow: 0 6px 18px rgba(10, 12, 28, 0.48);
 }
 
-/* 5. High-Visibility Accessible Head Cursor + Circular 1.2s Dwell Arc */
+/* 5. Sleek Precision Head/Pupil Pointer + Circular Dwell Arc */
 .qolqanat-cursor {
   position: fixed;
   top: 0;
   left: 0;
-  width: 40px;
-  height: 40px;
-  margin-left: -20px;
-  margin-top: -20px;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  margin-top: -11px;
   border-radius: 50%;
-  border: 3.5px solid #2ce6f5;
-  background: rgba(28, 30, 51, 0.42);
-  box-shadow: 0 0 0 2px #ffffff, 0 4px 16px rgba(10, 12, 28, 0.45);
+  border: 2.5px solid #2ce6f5;
+  background: rgba(28, 30, 51, 0.34);
+  box-shadow: 0 0 0 1.5px #ffffff, 0 3px 10px rgba(10, 12, 28, 0.42);
   opacity: 0;
   will-change: transform;
   transition:
@@ -200,13 +200,13 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  margin-top: -5px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  margin-top: -2.5px;
   border-radius: 50%;
   background: #ffffff;
-  border: 2px solid #1c1e33;
+  border: 1px solid #1c1e33;
 }
 
 .qolqanat-cursor.is-snapped {
@@ -220,10 +220,10 @@
 
 .qolqanat-dwell-ring {
   position: absolute;
-  top: -10px;
-  left: -10px;
-  width: 53px;
-  height: 53px;
+  top: -9.5px;
+  left: -9.5px;
+  width: 36px;
+  height: 36px;
   transform: rotate(-90deg);
   opacity: 0;
   transition: opacity 90ms ease;

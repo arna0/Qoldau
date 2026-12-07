@@ -11,6 +11,7 @@ import {
   DwellClickTracker,
   GestureClickDetector,
   HeadCursorFilter,
+  PupilVerifier,
   TOTAL_CALIBRATION_MS,
   TRACKING_MODES,
   extractForeheadPoint,
@@ -19,6 +20,7 @@ import {
 } from './headFilter.js';
 
 const STREAM_INTERVAL_MS = 16; // ~60 Hz silky cursor updates to content.js
+const INFERENCE_INTERVAL_MS = 28; // ~35 FPS MediaPipe inference keeps Side Panel UI responsive on all laptops
 
 export class HeadTrackingController {
   constructor({
@@ -36,6 +38,7 @@ export class HeadTrackingController {
     onSpeakCue = () => {},
     onCursorTelemetry = () => {},
     onGesture = () => {},
+    onPupilVerification = () => {},
   }) {
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
@@ -52,7 +55,10 @@ export class HeadTrackingController {
     this.onSpeakCue = onSpeakCue;
     this.onCursorTelemetry = onCursorTelemetry;
     this.onGesture = onGesture;
+    this.onPupilVerification = onPupilVerification;
     this.gesture = new GestureClickDetector({ mode: 'blink' });
+    this.pupilVerifier = new PupilVerifier();
+    this.pupilsVerified = false;
     this.trackingMode = 'pupils'; // 'pupils' (iris gaze) | 'forehead' (rigid frontal lobe)
     this.dwellEnabled = true;
     this.lastGestureProgress = 0;
@@ -63,6 +69,7 @@ export class HeadTrackingController {
       alpha: DEFAULT_EMA_ALPHA,
       calibration: DEFAULT_CALIBRATION,
     });
+    this.filter.setPrecisionMode(true);
     this.dwell = new DwellClickTracker({ dwellMs: DEFAULT_DWELL_MS });
     this.calibrator = new CalibrationRecorder();
 
@@ -76,6 +83,7 @@ export class HeadTrackingController {
 
     this.rafId = null;
     this.lastVideoTime = -1;
+    this.lastInferenceTs = 0;
     this.lastSendTs = 0;
     this.ipcInFlight = false;
     this.lastDwellProgress = 0;
@@ -197,11 +205,36 @@ export class HeadTrackingController {
     const next = TRACKING_MODES.includes(mode) ? mode : 'pupils';
     if (this.trackingMode === next) return next;
     this.trackingMode = next;
+    this.filter.setPrecisionMode(next === 'pupils');
+    this.pupilVerifier.stop();
     this.hasAutoCentered = false;
     this.hasCustomCalibration = false;
     this.filter.reset();
     this.onLog('HEAD', `Tracking anchor switched to: ${next === 'pupils' ? 'Pupils (Eye Gaze)' : 'Forehead (Lobe)'}`);
     return next;
+  }
+
+  startPupilVerification() {
+    if (!this.running) {
+      this.onLog('ERR', 'Turn Camera ON before verifying pupils.');
+      return false;
+    }
+    if (this.trackingMode !== 'pupils') {
+      this.setTrackingMode('pupils');
+    }
+    this.calibrating = false;
+    this.pupilsVerified = false;
+    this.pupilVerifier.start();
+    this.dwell.reset();
+    this.onSpeakCue('Move a little closer to the camera and look at the center');
+    this.onPupilVerification({
+      active: true,
+      status: 'starting',
+      progress: 0,
+      message: 'Move closer to the camera so your pupils are sharp...',
+    });
+    this.onLog('HEAD', 'Started close-up pupil verification.');
+    return true;
   }
 
   getCalibration() {
@@ -275,8 +308,8 @@ export class HeadTrackingController {
       this.onStateChange({ running: false, status: 'loading', detail: 'Requesting webcam access...' });
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 640 },
-          height: { ideal: 480 },
+          width: { ideal: 960 },
+          height: { ideal: 540 },
           facingMode: 'user',
         },
         audio: false,
@@ -476,19 +509,30 @@ export class HeadTrackingController {
 
     const accentColor = this.gesture.engaged ? '#E83DFF' : '#2CE6F5';
 
-    // In Pupils mode, draw crisp glowing target rings directly around BOTH tracked pupils!
+    // In Pupils mode, draw crisp micro-precision iris rings directly on BOTH pupils!
     if (this.trackingMode === 'pupils' && nose.rightPupil && nose.leftPupil) {
+      if (this.pupilVerifier.active) {
+        // Subtle close-up face framing oval guide while verifying distance
+        this.ctx.strokeStyle = nose.closeEnough ? 'rgba(52, 211, 153, 0.85)' : 'rgba(255, 189, 46, 0.85)';
+        this.ctx.lineWidth = 1.6;
+        this.ctx.setLineDash([5, 4]);
+        this.ctx.beginPath();
+        this.ctx.ellipse(w / 2, h / 2, w * 0.24, h * 0.38, 0, 0, Math.PI * 2);
+        this.ctx.stroke();
+        this.ctx.setLineDash([]);
+      }
+
       for (const pupil of [nose.rightPupil, nose.leftPupil]) {
         const px = pupil.x * w;
         const py = pupil.y * h;
         this.ctx.beginPath();
-        this.ctx.arc(px, py, 7, 0, Math.PI * 2);
+        this.ctx.arc(px, py, 3.8, 0, Math.PI * 2);
         this.ctx.strokeStyle = accentColor;
-        this.ctx.lineWidth = 1.8;
+        this.ctx.lineWidth = 1.25;
         this.ctx.stroke();
 
         this.ctx.beginPath();
-        this.ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+        this.ctx.arc(px, py, 1.35, 0, Math.PI * 2);
         this.ctx.fillStyle = nose.blinking ? '#FFBD2E' : '#34d399';
         this.ctx.fill();
       }
@@ -623,8 +667,10 @@ export class HeadTrackingController {
       this.videoEl.readyState >= 2 &&
       this.videoEl.videoWidth > 0 &&
       this.videoEl.videoHeight > 0 &&
-      this.videoEl.currentTime !== this.lastVideoTime
+      this.videoEl.currentTime !== this.lastVideoTime &&
+      nowPerf - this.lastInferenceTs >= INFERENCE_INTERVAL_MS
     ) {
+      this.lastInferenceTs = nowPerf;
       this.lastVideoTime = this.videoEl.currentTime;
       try {
         const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
@@ -643,10 +689,43 @@ export class HeadTrackingController {
       }
     }
 
-    if (this.calibrating) {
+    if (this.pupilVerifier.active) {
+      const vRes = this.pupilVerifier.update(trackPoint, Date.now());
+      this.drawPreviewOverlay(trackPoint);
+      if (vRes.status === 'verified' && vRes.baseline) {
+        this.pupilsVerified = true;
+        this.hasAutoCentered = true;
+        this.hasCustomCalibration = true;
+        this.filter.setCalibration(vRes.baseline.range);
+        this.filter.reset();
+        this.onSpeakCue('Pupils verified');
+        this.onPupilVerification({ active: false, ...vRes });
+        this.onStateChange({
+          running: true,
+          status: 'tracking',
+          detail: 'Pupils verified — precise eye tracking active',
+          calibration: vRes.baseline.range,
+        });
+        this.onLog(
+          'HEAD',
+          `Pupils verified at close-up (eyeWidth=${vRes.baseline.eyeWidth.toFixed(3)}) — precision baseline locked.`
+        );
+      } else {
+        this.onPupilVerification({ active: true, ...vRes });
+      }
+    } else if (this.calibrating) {
       this.updateCalibrationProgress(nowPerf, trackPoint && !trackPoint.blinking ? trackPoint : null);
       this.drawPreviewOverlay(trackPoint);
     } else {
+      // Live distance quality hint when in Pupils mode
+      if (this.trackingMode === 'pupils' && trackPoint && typeof trackPoint.eyeWidth === 'number') {
+        this.onPupilVerification({
+          active: false,
+          status: this.pupilsVerified ? 'verified' : trackPoint.closeEnough ? 'optimal' : 'too_far',
+          eyeWidth: trackPoint.eyeWidth,
+          progress: this.pupilsVerified ? 1 : 0,
+        });
+      }
       // Feed rigid head presence (not eye glances!) to the non-medical safety monitor so looking down doesn't false-trigger
       const suppressCursor = this.onFrameSample(safetyHeadPoint, this.filter.calibration, Date.now()) === true;
       this.drawPreviewOverlay(trackPoint);

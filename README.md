@@ -1,55 +1,70 @@
-# Qolqanat 2.0 — Hands-Free Web Assistant (Chrome Extension MV3)
+<p align="center">
+  <img src="public/icons/icon128.png" width="96" height="96" alt="Qolqanat Logo" />
+</p>
 
-**Qolqanat** is a Manifest V3 Chrome Extension designed specifically for people and children with motor, tremor, or speech limitations to browse any website hands-free from Chrome's Side Panel.
+<h1 align="center">Qolqanat 2.0 — Hands-Free Web Assistant</h1>
+
+<p align="center">
+  <strong>Pupil &amp; Head Tracking · Mila Voice (EN / RU / KZ) · Google Gemini Screen Vision · Calm Safety Check-In</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/arna0/Qolqanat/raw/main/releases/qolqanat-chrome-extension.zip">
+    <strong>⬇ Download Qolqanat for Google Chrome (.zip)</strong>
+  </a>
+</p>
+
+---
+
+**Qolqanat** (*helping wing*) is a Manifest V3 Chrome Extension built for people and children with motor, tremor, or speech limitations to browse any website hands-free from Chrome's Side Panel.
+
+## Install in Google Chrome (30 Seconds)
+
+1. **[Download `qolqanat-chrome-extension.zip`](https://github.com/arna0/Qolqanat/raw/main/releases/qolqanat-chrome-extension.zip)** and unzip it to a folder on your computer.
+2. Open Chrome and go to `chrome://extensions`.
+3. Turn on **Developer mode** (top-right switch).
+4. Click **Load unpacked** and select the unzipped folder (`manifest.json` inside).
+5. Pin **Qolqanat** in the Chrome toolbar, click its icon to open the Side Panel, and tap **Setup** (or **Allow**) once to grant Camera & Microphone permissions.
+
+> *(Optional, Free)* Open the **AI** tab, click **Get a free key at Google AI Studio**, paste your key (`AIza...`), click **SAVE**, and tap **Test AI** to unlock dynamic Google Gemini voice & screen-vision navigation.
+
+---
 
 ## Key Features
 
-### 1. Dynamic Google Gemini AI Voice Brain (`EN` / `RU` / `KZ`)
-- **Zero Hardcoding with Free Gemini API:** Connect a free Google AI Studio API key (`gemini-flash-lite-latest`, `gemini-flash-latest`, `gemini-2.5-flash-lite`, or `gemini-2.5-flash`) in the **AI** tab.
-- **Page-Aware Actions & Live Spoken Replies:** Gemini inspects the current page title, visible interactive buttons/inputs, and readable page text (`GET_PAGE_CONTEXT`) to:
-  - Click any button by meaning or synonym (*"Press the login button"*, *"Нажми воспроизвести"*).
-  - Open websites or search directly (*"Search jazz on YouTube"*, *"Open Wikipedia"*).
-  - Summarize or answer questions about the current page aloud in **English**, **Russian**, or **Kazakh**.
-  - Support both **Wake-Word** (`"Mila"` / `"Мила"`, `"Assistant"`, `"Көмек"`) and **Direct** listening modes, plus an **"Ask Mila"** text bar for microphone-free use.
-- **Instant Offline Fallback:** Works out of the box even without an API key using the fast deterministic multilingual parser (`Show numbers`, `Click 3`, `Scroll down`, `Go back`, `Type ...`, `Sleep`) and dual-layer TTS self-echo muting.
+### 1. Precision Pupil (Eye-Gaze) & Forehead Pointer (100% Local)
+- **Pupil Iris Tracking (Default):** Tracks both pupils (`468` & `473`) relative to eye corners (`33`/`133` & `362`/`263`) using bundled offline `@mediapipe/tasks-vision` WASM & `face_landmarker.task` (**0 external CDN requests**) at `960×540` HD with automatic blink-freeze (`EAR < 0.14`).
+- **Close-Up Pupil Verification:** Tap **Verify Pupils (Close-Up)** and lean close to the camera once (`eyeWidth ≥ 0.048`) to verify eye clarity and lock a tight, high-precision personal pupil baseline. Switch to rigid **Forehead (Lobe)** tracking in 1 tap anytime.
+- **Silky 60–120 FPS Pointer & Sensitivity Controls:** Median-of-3 spike rejection + velocity-adaptive double-EMA + 4-frame stillness lock + 60–120 FPS `requestAnimationFrame` glide + **Gentle (`0.50×`) / Comfortable (`0.75×`) / Fast (`1.15×`)** presets and slider (`0.35×–1.60×`).
+- **Hands-Free Click Gestures:** Choose **Long Blink** (400 ms deliberate blink), **Open Mouth** (300 ms), **Smile** (350 ms), or **Off** (disables all auto-clicking). Optional **Auto-click by holding still** (`1.5s` / `2.2s` / `3.0s`, Off by default) + top/bottom 8% edge-scroll.
 
-### 2. Accurate Between-Eyes Head Mouse + Face Click Gestures (100% Local)
-- **Between-Eyes Tracking Point:** Tracks the stable midpoint between the eyes (glabella landmark `168` + inner eye corners `133` & `362`) via 100% bundled offline `@mediapipe/tasks-vision` WASM & `face_landmarker.task` (0 external CDN requests). Because this anchor stays steady during jaw/mouth movement, cursor accuracy stays locked even while talking or gesturing.
-- **Hands-Free Click Gestures:** Uses MediaPipe face blendshapes with hysteresis, hold duration, and cooldown (freezing cursor drift while holding) so you can click instantly without waiting:
-  - **Long Blink** (400 ms deliberate blink — ignores natural 100–150 ms blinks)
-  - **Open Mouth** (300 ms jaw open)
-  - **Smile** (350 ms smile)
-  - **1.2-Second Dwell-Click** (optional toggle with circular SVG progress ring)
-- **Tremor Smoothing, Calibration & Edge-Scroll:** 5-second audio-guided personal range calibration (`Center → Left → Right → Up → Down`), live **EMA (`α = 0.15`) + Deadzone** tremor filter with Raw vs. Smooth sparkline, 80 px magnetic snapping, and top/bottom 8% edge-scrolling.
+### 2. "Mila" Multilingual Voice Assistant + Point & Speak (`EN` / `RU` / `KZ`)
+- **Universal Wake-Word:** Simple 2-syllable **Mila / Мила** wake-word (no rolled `r` or hard consonant clusters) with `maxAlternatives = 5` ASR matching, **Wake-Word** and **Direct** modes, dual-layer TTS self-echo guard, and an **Ask Mila** text bar.
+- **Head Mouse + Voice Fusion ("Point & Speak"):** Point your pupil/head cursor at any button or text field and say *"Mila, click on that"*, *"click this"*, *"нажми на это"*, *"осыны бас"*, or *"type hello world"*.
+- **All-Button Numbered Overlays:** Shadow-DOM isolated badges detect native controls, ARIA widgets, open Shadow Roots, and custom React/Canva/YouTube `cursor: pointer` elements with 3-point anti-occlusion checking. Whenever badges are shown, say any number (*"click 5"*, *"number 3"*, *"5"*) to click immediately.
 
-### 3. Universal Shadow DOM Webpage Interaction Engine
-- All overlays (numbered badges, magnetic cursor, 1.2s circular dwell ring, edge-scroll pill, calm check-in veil) render inside an isolated `#qolqanat-overlay-host` Shadow Root (`z-index: 2147483647`, `pointer-events: none`).
-- Traverses open Shadow DOM trees (YouTube/Polymer, modern SPAs) with a 300 ms spatial bounding-box cache and React/Vue-safe native value setters.
+### 3. Dynamic Google Gemini AI Brain + Live Screen Vision
+- Connects to Google's free Gemini API (`gemini-flash-lite-latest`, `gemini-flash-latest`, `gemini-2.5-flash-lite`, `gemini-2.5-flash`) with automatic `429`/`404` model fallback.
+- **Screen Vision (`CLICK_POINT` & `CLICK_ELEMENT`):** When **Let Gemini see the current tab screen** is enabled, sends a live JPEG capture of the active webpage tab alongside visible controls and your Head Mouse cursor coordinates so Mila can visually see icons, colors, and layouts, click anything you ask for, open sites, or answer questions aloud in EN/RU/KZ.
 
 ### 4. Non-Medical Critical Mode (Calm Safety Check-In)
-- **Ergonomic Anomaly Detection:** Detects prolonged out-of-frame/drop (`4+ s`) or sustained erratic spikes + unresponsiveness (`3+ s`). *Strictly a non-medical accessibility helper — makes no medical diagnosis.*
-- **Two-Phase Calm Flow:**
-  - **Phase 1 (6s Soft Check-In):** Gently dims Side Panel and webpage (non-flashing), asks *"Are you okay?"* via TTS, and supports giant **I'm Okay (Cancel)** button, wake-word-free voice `"Cancel"`, or steady look-at-screen recovery.
-  - **Phase 2 (Support Card):** Displays trusted contact, gentle muteable Web Audio chime, local `chrome.storage.local` event log, and optional Webhook / Telegram Bot notification.
-- **Live Demo Hotkey:** Global **`Ctrl+Shift+S`** shortcut works even when a webpage has focus.
+- Detects prolonged face absence/drop (`4+ s`) or erratic motion + freeze (`3+ s`). *Accessibility safety helper only — does not diagnose medical conditions.*
+- **Phase 1 (6s Calm Check-In):** Gently dims the page and Side Panel (non-flashing), asks *"Are you okay?"* aloud, and cancels via giant button, wake-word-free voice `"Cancel"`, or steady gaze recovery.
+- **Phase 2 (Support Card):** Displays trusted contact, gentle muteable chime, local event log, and optional Webhook / Telegram Bot alert. Global **`Ctrl+Shift+S`** demo hotkey works from any tab.
 
-### 5. Accessible Glassmorphism UI & 1-Click Hardware Setup
-- **Daccord Midnight-Indigo Glassmorphism:** High-contrast translucent surfaces, centered 3D voice-reactive Mila sphere, live cyan–magenta horizontal audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, and collapsible `"What can I say?"` guide.
-- **1-Click Setup (`permissions.html`):** Dedicated setup tab with live camera preview and microphone meter permanently unlocks Chrome Side Panel permissions.
+### 5. Accessible Glassmorphism UI
+- Daccord midnight-indigo glassmorphism with centered 3D voice-reactive sphere, live cyan–magenta audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, collapsible **"What can I say?"** guide, and 1-click Hardware Setup (`permissions.html`).
 
-## Quick Start
+---
+
+## Build & Test from Source
 
 ```bash
 npm install
-npm run build      # Builds ready-to-load MV3 extension into dist/
-npm test           # Runs all unit tests, builds dist/, and runs live Chrome E2E tests
+npm run build      # Builds unpacked MV3 extension into dist/
+npm test           # Runs 39 unit tests + production build + 27 live Chrome E2E tests (66 total)
 ```
-
-1. Open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked** → select `dist/`.
-2. Click the **Qolqanat** toolbar icon to open the Side Panel.
-3. Click **Setup** (or **Allow**) once to grant Camera & Microphone permissions.
-4. *(Optional, Free)* Open the **AI** tab, click **Get a free key at Google AI Studio**, paste your key (`AIza...`), click **SAVE**, and tap **Test AI**.
 
 ## Privacy
 - **Camera video is processed 100% locally in your browser and never leaves your device.**
-- When Gemini AI is enabled with your own key, only your spoken/typed request, the current page title/URL, and visible button names/text are sent to Google's Gemini API. Without a key, Qolqanat runs 100% offline.
+- When Gemini AI is enabled with your own free key, only your spoken/typed request, page context, and (if Screen Vision is checked) a screenshot of the active webpage tab are sent to Google Gemini. Without a key, Qolqanat runs 100% offline.
