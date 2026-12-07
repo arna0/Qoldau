@@ -44,6 +44,24 @@ import overlayStyles from './content.css';
   let magnetBoxEl = null;
   let magnetLabelEl = null;
   let cursorEl = null;
+  let dwellRingEl = null;
+  let dwellArcEl = null;
+
+  const DWELL_RADIUS = 22;
+  const DWELL_CIRCUMFERENCE = 2 * Math.PI * DWELL_RADIUS;
+  const elementIdMap = new WeakMap();
+  let nextElementId = 1;
+
+  function getStableElementId(el) {
+    if (!el) return null;
+    let id = elementIdMap.get(el);
+    if (!id) {
+      id = nextElementId;
+      nextElementId += 1;
+      elementIdMap.set(el, id);
+    }
+    return id;
+  }
 
   let numbersVisible = false;
   const numberedElements = new Map(); // number -> HTMLElement
@@ -117,9 +135,31 @@ import overlayStyles from './content.css';
     magnetLabelEl.className = 'qolqanat-magnet-label';
     magnetBoxEl.appendChild(magnetLabelEl);
 
-    // 5. Smooth custom cursor
+    // 5. Smooth custom cursor + circular SVG dwell-click progress ring
     cursorEl = document.createElement('div');
     cursorEl.className = 'qolqanat-cursor';
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    dwellRingEl = document.createElementNS(svgNS, 'svg');
+    dwellRingEl.setAttribute('class', 'qolqanat-dwell-ring');
+    dwellRingEl.setAttribute('viewBox', '0 0 54 54');
+
+    const trackCircle = document.createElementNS(svgNS, 'circle');
+    trackCircle.setAttribute('class', 'qolqanat-dwell-track');
+    trackCircle.setAttribute('cx', '27');
+    trackCircle.setAttribute('cy', '27');
+    trackCircle.setAttribute('r', String(DWELL_RADIUS));
+
+    dwellArcEl = document.createElementNS(svgNS, 'circle');
+    dwellArcEl.setAttribute('class', 'qolqanat-dwell-arc');
+    dwellArcEl.setAttribute('cx', '27');
+    dwellArcEl.setAttribute('cy', '27');
+    dwellArcEl.setAttribute('r', String(DWELL_RADIUS));
+    dwellArcEl.setAttribute('stroke-dasharray', String(DWELL_CIRCUMFERENCE));
+    dwellArcEl.setAttribute('stroke-dashoffset', String(DWELL_CIRCUMFERENCE));
+
+    dwellRingEl.append(trackCircle, dwellArcEl);
+    cursorEl.appendChild(dwellRingEl);
 
     rootLayer.append(
       viewportFlashEl,
@@ -713,7 +753,22 @@ import overlayStyles from './content.css';
     return best ? { ...best, distance: Math.round(bestEdgeDist) } : null;
   }
 
-  function handleHighlightNearest(normX, normY) {
+  function updateDwellRing(progress = 0) {
+    if (!dwellRingEl || !dwellArcEl) return;
+    const clamped = Math.max(0, Math.min(1, Number(progress) || 0));
+    if (clamped > 0.01) {
+      dwellRingEl.classList.add('is-active');
+      dwellRingEl.dataset.progress = clamped.toFixed(2);
+      const offset = DWELL_CIRCUMFERENCE * (1 - clamped);
+      dwellArcEl.setAttribute('stroke-dashoffset', offset.toFixed(2));
+    } else {
+      dwellRingEl.classList.remove('is-active');
+      dwellRingEl.dataset.progress = '0';
+      dwellArcEl.setAttribute('stroke-dashoffset', String(DWELL_CIRCUMFERENCE));
+    }
+  }
+
+  function handleHighlightNearest(normX, normY, dwellProgress = 0) {
     ensureOverlay();
 
     const clampedX = Math.max(0, Math.min(1, Number(normX) || 0));
@@ -725,6 +780,7 @@ import overlayStyles from './content.css';
 
     if (nearest) {
       magnetTarget = nearest.el;
+      const targetId = getStableElementId(nearest.el);
       const cx = nearest.rect.left + nearest.rect.width / 2;
       const cy = nearest.rect.top + nearest.rect.height / 2;
 
@@ -732,6 +788,7 @@ import overlayStyles from './content.css';
       lastCursorPos = { x: cx, y: cy };
       cursorEl.style.transform = `translate3d(${Math.round(cx)}px, ${Math.round(cy)}px, 0)`;
       cursorEl.classList.add('is-visible', 'is-snapped');
+      updateDwellRing(dwellProgress);
 
       positionBox(magnetBoxEl, nearest.rect, 4);
       const label = getAccessibleLabel(nearest.el);
@@ -749,6 +806,7 @@ import overlayStyles from './content.css';
       return {
         status: 'OK',
         snapped: true,
+        targetId,
         distance: nearest.distance,
         tag: nearest.el.tagName.toLowerCase(),
         label,
@@ -763,10 +821,12 @@ import overlayStyles from './content.css';
     cursorEl.classList.add('is-visible');
     cursorEl.classList.remove('is-snapped');
     magnetBoxEl.classList.remove('is-visible');
+    updateDwellRing(0);
 
     return {
       status: 'OK',
       snapped: false,
+      targetId: null,
       distance: null,
       tag: null,
       label: null,
@@ -779,6 +839,7 @@ import overlayStyles from './content.css';
     ensureOverlay();
 
     if (!magnetTarget || !magnetTarget.isConnected) {
+      updateDwellRing(0);
       return { status: 'NO_TARGET', clicked: false };
     }
 
@@ -790,6 +851,7 @@ import overlayStyles from './content.css';
       activeInput = target;
     }
 
+    updateDwellRing(0);
     cursorEl.classList.add('is-clicking');
     magnetBoxEl.classList.add('is-clicking');
 
@@ -815,6 +877,7 @@ import overlayStyles from './content.css';
 
   function handleHideCursor() {
     magnetTarget = null;
+    updateDwellRing(0);
     if (cursorEl) {
       cursorEl.classList.remove('is-visible', 'is-snapped', 'is-clicking');
     }
@@ -872,7 +935,7 @@ import overlayStyles from './content.css';
       }
 
       case 'HIGHLIGHT_NEAREST': {
-        sendResponse(handleHighlightNearest(message.normX, message.normY));
+        sendResponse(handleHighlightNearest(message.normX, message.normY, message.dwellProgress));
         return false;
       }
 

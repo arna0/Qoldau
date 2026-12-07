@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import {
+  CalibrationRecorder,
+  DwellClickTracker,
+  HeadCursorFilter,
+  extractNosePoint,
+} from '../src/sidepanel/headFilter.js';
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`  PASS  ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.error(`  FAIL  ${name}: ${err.message}`);
+  }
+}
+
+console.log('\n=== Qolqanat Head Filter — Calibration, Tremor EMA & Dwell Unit Tests ===\n');
+
+test('extractNosePoint mirrors X and blends nose tip (1) + nose bridge (6)', () => {
+  const fakeLandmarks = Array.from({ length: 10 }, () => ({ x: 0.5, y: 0.5 }));
+  fakeLandmarks[1] = { x: 0.3, y: 0.4 };
+  fakeLandmarks[6] = { x: 0.3, y: 0.4 };
+  const pt = extractNosePoint(fakeLandmarks);
+  assert.ok(Math.abs(pt.x - 0.7) < 1e-6, `Expected mirrored X=0.7, got ${pt.x}`);
+  assert.ok(Math.abs(pt.y - 0.4) < 1e-6);
+});
+
+test('CalibrationRecorder maps small 3-5cm movement to full 0..1 range and trims outlier spikes', () => {
+  const rec = new CalibrationRecorder();
+  // Simulate 5 seconds of small head movement in 0.45..0.55 with 1 glitch outlier at 0.99
+  for (let i = 0; i < 40; i += 1) {
+    const t = i / 39;
+    rec.addSample(0.45 + t * 0.1, 0.46 + t * 0.08);
+  }
+  rec.addSample(0.99, 0.01); // single-frame glitch outlier
+
+  const range = rec.computeRange();
+  assert.ok(range.minX >= 0.44 && range.minX <= 0.47, `Unexpected minX: ${range.minX}`);
+  assert.ok(range.maxX >= 0.53 && range.maxX <= 0.57, `Outlier should be trimmed, maxX: ${range.maxX}`);
+
+  const filter = new HeadCursorFilter({ calibration: range });
+  const leftEdge = filter.mapToScreen(range.minX, 0.5);
+  const rightEdge = filter.mapToScreen(range.maxX, 0.5);
+  assert.equal(leftEdge.x, 0);
+  assert.equal(rightEdge.x, 1);
+});
+
+test('HeadCursorFilter EMA (alpha=0.15) suppresses high-frequency tremor jitter', () => {
+  const filter = new HeadCursorFilter({
+    alpha: 0.15,
+    deadzone: 0.008,
+    calibration: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
+  });
+
+  // Start stable at center
+  filter.update(0.5, 0.5);
+
+  // Feed alternating +/- 0.04 tremor shakes around 0.5
+  let maxDeviation = 0;
+  for (let i = 0; i < 20; i += 1) {
+    const shake = i % 2 === 0 ? 0.54 : 0.46;
+    const out = filter.update(shake, 0.5);
+    maxDeviation = Math.max(maxDeviation, Math.abs(out.normX - 0.5));
+  }
+  assert.ok(
+    maxDeviation < 0.015,
+    `EMA + deadzone should strongly suppress +/-0.04 tremor; maxDeviation=${maxDeviation}`
+  );
+});
+
+test('HeadCursorFilter deadzone suppresses tiny involuntary micro-shakes completely', () => {
+  const filter = new HeadCursorFilter({
+    alpha: 0.15,
+    deadzone: 0.01,
+    calibration: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
+  });
+
+  filter.update(0.5, 0.5);
+  const micro = filter.update(0.503, 0.502);
+  assert.equal(micro.suppressedByDeadzone, true);
+  assert.equal(micro.normX, 0.5);
+  assert.equal(micro.normY, 0.5);
+});
+
+test('DwellClickTracker progresses smoothly to 1.2s, clicks once, and enforces cooldown', () => {
+  const dwell = new DwellClickTracker({ dwellMs: 1200, cooldownMs: 1000 });
+
+  const t0 = dwell.update(7, 1000);
+  assert.equal(t0.progress, 0);
+  assert.equal(t0.shouldClick, false);
+
+  const tHalf = dwell.update(7, 1600);
+  assert.ok(Math.abs(tHalf.progress - 0.5) < 1e-6);
+  assert.equal(tHalf.shouldClick, false);
+
+  const tFire = dwell.update(7, 2200);
+  assert.equal(tFire.progress, 1);
+  assert.equal(tFire.shouldClick, true);
+
+  // Holding on the same element immediately after click should stay in cooldown (no double click)
+  const tCooldown = dwell.update(7, 2500);
+  assert.equal(tCooldown.shouldClick, false);
+  assert.equal(tCooldown.inCooldown, true);
+
+  // Moving off target resets cleanly
+  const tOff = dwell.update(null, 2600);
+  assert.equal(tOff.progress, 0);
+});
+
+console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);
+if (failed > 0) process.exit(1);

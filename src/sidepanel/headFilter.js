@@ -1,0 +1,284 @@
+// Qolqanat Head-Tracking Signal Processing Engine (Pure Math — Zero DOM/MediaPipe deps)
+// Implements:
+// 1. Nose tip + nose bridge extraction (mirrored for natural screen movement)
+// 2. 5-second personal range calibration (minX, maxX, minY, maxY -> 0..1)
+// 3. Tremor & spasticity filter: Exponential Moving Average (EMA, default alpha=0.15) + deadzone
+// 4. 1.2-second dwell-click state machine with post-click cooldown
+
+export const DEFAULT_CALIBRATION = Object.freeze({
+  minX: 0.38,
+  maxX: 0.62,
+  minY: 0.38,
+  maxY: 0.62,
+});
+
+export const CALIBRATION_STEPS = Object.freeze([
+  { id: 'center', label: 'Look Center', arrow: '●', durationMs: 1000 },
+  { id: 'left', label: 'Turn Slightly Left', arrow: '←', durationMs: 1000 },
+  { id: 'right', label: 'Turn Slightly Right', arrow: '→', durationMs: 1000 },
+  { id: 'up', label: 'Tilt Slightly Up', arrow: '↑', durationMs: 1000 },
+  { id: 'down', label: 'Tilt Slightly Down', arrow: '↓', durationMs: 1000 },
+]);
+
+export const TOTAL_CALIBRATION_MS = CALIBRATION_STEPS.reduce((sum, s) => sum + s.durationMs, 0);
+export const DEFAULT_EMA_ALPHA = 0.15;
+export const DEFAULT_DEADZONE = 0.008;
+export const DEFAULT_DWELL_MS = 1200;
+export const DEFAULT_DWELL_COOLDOWN_MS = 1100;
+
+export function clamp01(value) {
+  if (!Number.isFinite(value)) return 0.5;
+  return Math.max(0, Math.min(1, value));
+}
+
+/**
+ * Extracts a stable, horizontally mirrored nose coordinate (0..1) from MediaPipe's
+ * 478-point Face Landmarker output (landmark 1 = nose tip, landmark 6 = nose bridge).
+ */
+export function extractNosePoint(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 7) {
+    return null;
+  }
+  const tip = landmarks[1];
+  const bridge = landmarks[6];
+  if (!tip || !bridge) return null;
+
+  const rawX = tip.x * 0.65 + bridge.x * 0.35;
+  const rawY = tip.y * 0.65 + bridge.y * 0.35;
+
+  // Mirror X so turning the head left moves the cursor left on screen
+  return {
+    x: clamp01(1 - rawX),
+    y: clamp01(rawY),
+  };
+}
+
+/**
+ * Records raw nose points over the 5-second calibration sequence and computes a
+ * personal [minX..maxX, minY..maxY] range using robust 5th/95th percentile trimming
+ * so involuntary single-frame spikes do not shrink sensitivity.
+ */
+export class CalibrationRecorder {
+  constructor() {
+    this.xs = [];
+    this.ys = [];
+  }
+
+  reset() {
+    this.xs = [];
+    this.ys = [];
+  }
+
+  addSample(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    this.xs.push(clamp01(x));
+    this.ys.push(clamp01(y));
+  }
+
+  get sampleCount() {
+    return this.xs.length;
+  }
+
+  computeRange() {
+    if (this.xs.length < 5) {
+      return { ...DEFAULT_CALIBRATION };
+    }
+
+    const sortedX = [...this.xs].sort((a, b) => a - b);
+    const sortedY = [...this.ys].sort((a, b) => a - b);
+
+    const lowIdx = Math.floor(sortedX.length * 0.05);
+    const highIdx = Math.min(sortedX.length - 1, Math.ceil(sortedX.length * 0.95) - 1);
+
+    let minX = sortedX[lowIdx];
+    let maxX = sortedX[highIdx];
+    let minY = sortedY[lowIdx];
+    let maxY = sortedY[highIdx];
+
+    // Ensure minimum comfortable span (~3cm movement) to avoid division instability
+    const MIN_SPAN = 0.03;
+    if (maxX - minX < MIN_SPAN) {
+      const midX = (minX + maxX) / 2;
+      minX = clamp01(midX - MIN_SPAN / 2);
+      maxX = clamp01(midX + MIN_SPAN / 2);
+    }
+    if (maxY - minY < MIN_SPAN) {
+      const midY = (minY + maxY) / 2;
+      minY = clamp01(midY - MIN_SPAN / 2);
+      maxY = clamp01(midY + MIN_SPAN / 2);
+    }
+
+    // Slight inward padding (4%) so reaching screen edges feels effortless
+    const padX = (maxX - minX) * 0.04;
+    const padY = (maxY - minY) * 0.04;
+
+    return {
+      minX: clamp01(minX + padX),
+      maxX: clamp01(maxX - padX),
+      minY: clamp01(minY + padY),
+      maxY: clamp01(maxY - padY),
+    };
+  }
+}
+
+/**
+ * Maps calibrated raw nose coordinates to 0..1 screen coordinates and applies
+ * Exponential Moving Average (EMA) smoothing + deadzone tremor suppression.
+ */
+export class HeadCursorFilter {
+  constructor({
+    alpha = DEFAULT_EMA_ALPHA,
+    deadzone = DEFAULT_DEADZONE,
+    calibration = DEFAULT_CALIBRATION,
+  } = {}) {
+    this.alpha = Math.max(0.03, Math.min(1, alpha));
+    this.deadzone = Math.max(0, Math.min(0.05, deadzone));
+    this.calibration = { ...DEFAULT_CALIBRATION, ...calibration };
+
+    this.emaX = null;
+    this.emaY = null;
+    this.committedX = 0.5;
+    this.committedY = 0.5;
+  }
+
+  setAlpha(alpha) {
+    this.alpha = Math.max(0.03, Math.min(1, Number(alpha) || DEFAULT_EMA_ALPHA));
+    // Scale micro-shake deadzone gently with smoothing strength
+    const strength = 1 - this.alpha; // higher strength -> stronger tremor suppression
+    this.deadzone = Number((0.002 + strength * 0.008).toFixed(4));
+  }
+
+  setCalibration(cal) {
+    if (!cal) return;
+    if (
+      Number.isFinite(cal.minX) &&
+      Number.isFinite(cal.maxX) &&
+      Number.isFinite(cal.minY) &&
+      Number.isFinite(cal.maxY) &&
+      cal.maxX > cal.minX &&
+      cal.maxY > cal.minY
+    ) {
+      this.calibration = {
+        minX: cal.minX,
+        maxX: cal.maxX,
+        minY: cal.minY,
+        maxY: cal.maxY,
+      };
+    }
+  }
+
+  reset() {
+    this.emaX = null;
+    this.emaY = null;
+  }
+
+  mapToScreen(rawX, rawY) {
+    const { minX, maxX, minY, maxY } = this.calibration;
+    const spanX = Math.max(0.01, maxX - minX);
+    const spanY = Math.max(0.01, maxY - minY);
+    return {
+      x: clamp01((rawX - minX) / spanX),
+      y: clamp01((rawY - minY) / spanY),
+    };
+  }
+
+  update(rawX, rawY) {
+    const mapped = this.mapToScreen(rawX, rawY);
+
+    if (this.emaX === null || this.emaY === null) {
+      this.emaX = mapped.x;
+      this.emaY = mapped.y;
+      this.committedX = mapped.x;
+      this.committedY = mapped.y;
+      return {
+        normX: this.committedX,
+        normY: this.committedY,
+        mappedX: mapped.x,
+        mappedY: mapped.y,
+        suppressedByDeadzone: false,
+      };
+    }
+
+    // Exponential Moving Average (EMA)
+    this.emaX = this.alpha * mapped.x + (1 - this.alpha) * this.emaX;
+    this.emaY = this.alpha * mapped.y + (1 - this.alpha) * this.emaY;
+
+    // Deadzone filter: suppress tiny involuntary tremors
+    const dist = Math.hypot(this.emaX - this.committedX, this.emaY - this.committedY);
+    if (dist < this.deadzone) {
+      return {
+        normX: this.committedX,
+        normY: this.committedY,
+        mappedX: mapped.x,
+        mappedY: mapped.y,
+        suppressedByDeadzone: true,
+      };
+    }
+
+    this.committedX = clamp01(this.emaX);
+    this.committedY = clamp01(this.emaY);
+
+    return {
+      normX: this.committedX,
+      normY: this.committedY,
+      mappedX: mapped.x,
+      mappedY: mapped.y,
+      suppressedByDeadzone: false,
+    };
+  }
+}
+
+/**
+ * Tracks continuous lock on the same magnetized element and triggers a dwell click
+ * after dwellMs (default 1200ms) with a post-click cooldown to prevent double-clicks.
+ */
+export class DwellClickTracker {
+  constructor({ dwellMs = DEFAULT_DWELL_MS, cooldownMs = DEFAULT_DWELL_COOLDOWN_MS } = {}) {
+    this.dwellMs = dwellMs;
+    this.cooldownMs = cooldownMs;
+    this.currentTargetId = null;
+    this.lockStartTs = 0;
+    this.cooldownTargetId = null;
+    this.cooldownUntilTs = 0;
+  }
+
+  reset() {
+    this.currentTargetId = null;
+    this.lockStartTs = 0;
+    this.cooldownTargetId = null;
+    this.cooldownUntilTs = 0;
+  }
+
+  update(targetId, nowMs = Date.now()) {
+    if (targetId === null || targetId === undefined) {
+      this.currentTargetId = null;
+      this.lockStartTs = 0;
+      this.cooldownTargetId = null;
+      return { progress: 0, shouldClick: false, targetId: null };
+    }
+
+    // Prevent rapid repeated clicks if user keeps looking at the just-clicked element
+    if (this.cooldownTargetId === targetId && nowMs < this.cooldownUntilTs) {
+      return { progress: 0, shouldClick: false, targetId, inCooldown: true };
+    }
+
+    if (this.currentTargetId !== targetId) {
+      this.currentTargetId = targetId;
+      this.lockStartTs = nowMs;
+      return { progress: 0, shouldClick: false, targetId };
+    }
+
+    const elapsed = Math.max(0, nowMs - this.lockStartTs);
+    const progress = Math.min(1, elapsed / this.dwellMs);
+
+    if (progress >= 1) {
+      this.cooldownTargetId = targetId;
+      this.cooldownUntilTs = nowMs + this.cooldownMs;
+      this.currentTargetId = null;
+      this.lockStartTs = 0;
+      return { progress: 1, shouldClick: true, targetId };
+    }
+
+    return { progress, shouldClick: false, targetId };
+  }
+}

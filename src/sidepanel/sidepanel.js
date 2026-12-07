@@ -3,6 +3,8 @@
 // with the MV3 active-tab interaction bridge (content.js).
 
 import { JarvisVoiceAssistant, SUPPORTED_LANGUAGES } from './voiceAssistant.js';
+import { HeadTrackingController } from './headTracker.js';
+import { DEFAULT_EMA_ALPHA } from './headFilter.js';
 
 const statusOrb = document.getElementById('status-orb');
 const statusPill = document.getElementById('status-pill');
@@ -11,9 +13,23 @@ const activeTimerFill = document.getElementById('active-timer-fill');
 const transcriptBox = document.getElementById('transcript-box');
 const transcriptText = document.getElementById('transcript-text');
 const voiceChip = document.getElementById('voice-chip');
+const headChip = document.getElementById('head-chip');
 const voiceToggleBtn = document.getElementById('voice-toggle-btn');
 const voiceToggleLabel = document.getElementById('voice-toggle-label');
 const langButtons = Array.from(document.querySelectorAll('.lang-btn'));
+
+const cameraToggleBtn = document.getElementById('camera-toggle-btn');
+const cameraToggleLabel = document.getElementById('camera-toggle-label');
+const calibrateBtn = document.getElementById('calibrate-btn');
+const cameraPreviewWrap = document.getElementById('camera-preview-wrap');
+const headVideo = document.getElementById('head-video');
+const headCanvas = document.getElementById('head-canvas');
+const calibrationBanner = document.getElementById('calibration-banner');
+const calibrationArrow = document.getElementById('calibration-arrow');
+const calibrationText = document.getElementById('calibration-text');
+const calibrationSec = document.getElementById('calibration-sec');
+const smoothingSlider = document.getElementById('smoothing-slider');
+const smoothingValue = document.getElementById('smoothing-value');
 
 const testBtn = document.getElementById('test-connection-btn');
 const toggleNumbersBtn = document.getElementById('toggle-numbers-btn');
@@ -433,7 +449,110 @@ clearLogBtn.addEventListener('click', () => {
   appendLog('SYS', 'Command log cleared.');
 });
 
-// Expose clean bridges for automated live E2E tests & upcoming head-tracking module
+// =========================================================================
+// Local MediaPipe Head-Tracking + Tremor Smoothing + 1.2s Dwell-Click
+// =========================================================================
+
+function describeSmoothing(alpha) {
+  if (alpha <= 0.12) return 'Max Tremor Filter';
+  if (alpha <= 0.22) return 'Strong';
+  if (alpha <= 0.38) return 'Balanced';
+  return 'Fast / Low Filter';
+}
+
+function updateSmoothingLabel(alpha) {
+  const val = Number(alpha);
+  smoothingValue.textContent = `α = ${val.toFixed(2)} · ${describeSmoothing(val)}`;
+}
+
+const headTracker = new HeadTrackingController({
+  videoEl: headVideo,
+  canvasEl: headCanvas,
+  sendToTab: sendToActiveTab,
+  onStateChange: ({ running, status, detail, calibration }) => {
+    cameraToggleBtn.dataset.active = String(Boolean(running));
+    cameraToggleLabel.textContent = running ? 'Camera On' : 'Camera Off';
+    calibrateBtn.disabled = !running;
+    cameraPreviewWrap.hidden = !running;
+
+    headChip.dataset.state = status || (running ? 'tracking' : 'off');
+    if (status === 'loading') headChip.textContent = 'Head-Track: Loading';
+    else if (status === 'calibrating') headChip.textContent = 'Head-Track: Calibrating';
+    else if (status === 'tracking') headChip.textContent = 'Head-Track: Active';
+    else if (status === 'error') headChip.textContent = 'Head-Track: Error';
+    else headChip.textContent = 'Head-Track: Off';
+
+    if (detail) {
+      orbLabel.textContent = detail;
+    }
+
+    if (calibration) {
+      try {
+        chrome.storage.local.set({ qolqanatHeadCalibration: calibration });
+      } catch {
+        // Ignore optional storage failure
+      }
+    }
+  },
+  onCalibrationTick: ({ active, remainingSec, step }) => {
+    calibrationBanner.hidden = !active;
+    if (active && step) {
+      calibrationArrow.textContent = step.arrow;
+      calibrationText.textContent = step.label;
+      calibrationSec.textContent = `${remainingSec.toFixed(1)}s`;
+    }
+  },
+  onLog: (kind, msg) => appendLog(kind, msg),
+  onDwellClick: (clickRes) => {
+    setUIState('connected', `Dwell clicked: ${clickRes.label}`, 1600);
+  },
+});
+
+async function toggleCameraTracking() {
+  cameraToggleBtn.disabled = true;
+  if (headTracker.running) {
+    await headTracker.stop();
+  } else {
+    await headTracker.start();
+  }
+  cameraToggleBtn.disabled = false;
+}
+
+async function restoreHeadSettings() {
+  try {
+    const stored = await chrome.storage.local.get([
+      'qolqanatSmoothingAlpha',
+      'qolqanatHeadCalibration',
+    ]);
+    if (typeof stored?.qolqanatSmoothingAlpha === 'number') {
+      smoothingSlider.value = String(stored.qolqanatSmoothingAlpha);
+      headTracker.setSmoothingAlpha(stored.qolqanatSmoothingAlpha);
+      updateSmoothingLabel(stored.qolqanatSmoothingAlpha);
+    } else {
+      updateSmoothingLabel(DEFAULT_EMA_ALPHA);
+    }
+    if (stored?.qolqanatHeadCalibration) {
+      headTracker.setCalibration(stored.qolqanatHeadCalibration);
+    }
+  } catch {
+    updateSmoothingLabel(DEFAULT_EMA_ALPHA);
+  }
+}
+
+cameraToggleBtn.addEventListener('click', toggleCameraTracking);
+calibrateBtn.addEventListener('click', () => headTracker.startCalibration());
+smoothingSlider.addEventListener('input', () => {
+  const alpha = Number(smoothingSlider.value);
+  updateSmoothingLabel(alpha);
+  headTracker.setSmoothingAlpha(alpha);
+  try {
+    chrome.storage.local.set({ qolqanatSmoothingAlpha: alpha });
+  } catch {
+    // Ignore storage issues
+  }
+});
+
+// Expose clean bridges for automated live E2E tests & upcoming modules
 window.QolqanatBridge = { sendToActiveTab };
 window.QolqanatVoice = {
   assistant: voiceAssistant,
@@ -447,6 +566,19 @@ window.QolqanatVoice = {
     activeExpiresAt: voiceAssistant.activeExpiresAt,
   }),
 };
+window.QolqanatHead = {
+  tracker: headTracker,
+  loadLocalLandmarker: () => headTracker.ensureLandmarkerLoaded(),
+  setAlpha: (alpha) => {
+    smoothingSlider.value = String(alpha);
+    updateSmoothingLabel(alpha);
+    headTracker.setSmoothingAlpha(alpha);
+  },
+  setCalibration: (cal) => headTracker.setCalibration(cal),
+  getCalibration: () => headTracker.getCalibration(),
+  processSimulatedNose: (x, y, nowMs) => headTracker.processSimulatedNose(x, y, nowMs),
+};
 
 restoreSavedLanguage();
-appendLog('SYS', 'Qolqanat Jarvis Voice Assistant ready (EN / RU / KZ).');
+restoreHeadSettings();
+appendLog('SYS', 'Qolqanat Voice (EN/RU/KZ) & Local MediaPipe Head-Tracking ready.');

@@ -208,7 +208,7 @@ async function sendCommand(sidepanelPage, payload) {
 }
 
 async function main() {
-  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (Steps 1, 2 & 3) ===\n');
+  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (Steps 1–4) ===\n');
 
   await runTest('1. Manifest V3 schema, permissions, content.css & wasm-unsafe-eval CSP', async () => {
     const manifestPath = path.join(DIST, 'manifest.json');
@@ -553,7 +553,92 @@ async function main() {
       await sleep(300);
     });
 
-    await runTest('14. Graceful safety guard on restricted chrome:// page', async () => {
+    await runTest('14. Local MediaPipe WASM & face_landmarker.task load inside MV3 Side Panel (0 CDN requests)', async () => {
+      assert.ok(fs.existsSync(path.join(DIST, 'wasm', 'vision_wasm_internal.wasm')), 'dist/wasm/vision_wasm_internal.wasm missing');
+      assert.ok(fs.existsSync(path.join(DIST, 'wasm', 'vision_wasm_internal.js')), 'dist/wasm/vision_wasm_internal.js missing');
+      assert.ok(fs.existsSync(path.join(DIST, 'models', 'face_landmarker.task')), 'dist/models/face_landmarker.task missing');
+
+      const externalRequests = [];
+      const onReq = (req) => {
+        const url = req.url();
+        if (url.startsWith('http://') || url.startsWith('https://')) {
+          externalRequests.push(url);
+        }
+      };
+      sidepanelPage.on('request', onReq);
+
+      try {
+        const loaded = await sidepanelPage.evaluate(async () => {
+          const lm = await window.QolqanatHead.loadLocalLandmarker();
+          return Boolean(lm);
+        });
+        assert.equal(loaded, true, 'Local MediaPipe FaceLandmarker should initialize cleanly');
+        assert.equal(
+          externalRequests.length,
+          0,
+          `Zero external CDN requests allowed, saw: ${externalRequests.join(', ')}`
+        );
+      } finally {
+        sidepanelPage.off('request', onReq);
+      }
+    });
+
+    await runTest('15. Head-tracking Tremor Smoothing + 1.2s Dwell-Click with live circular SVG ring', async () => {
+      // Configure full-screen 0..1 calibration & strong smoothing (alpha=0.20) via UI slider
+      await sidepanelPage.evaluate(() => {
+        window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.QolqanatHead.setAlpha(0.2);
+      });
+
+      const targetCoords = await demoPage.evaluate(() => {
+        const rect = document.getElementById('magnet-target-btn').getBoundingClientRect();
+        return {
+          normX: (rect.left + rect.width / 2) / window.innerWidth,
+          normY: (rect.top + rect.height / 2) / window.innerHeight,
+          beforeClicks: window.__TEST_EVENTS__.magnetClicks,
+        };
+      });
+
+      // Stream noisy tremor samples around the target over 1.25 seconds so user watches the SVG ring fill!
+      const dwellResult = await sidepanelPage.evaluate(async ({ normX, normY }) => {
+        let sawMidProgress = false;
+        let clicked = false;
+        const start = Date.now();
+        for (let step = 0; step < 18; step += 1) {
+          const jitterX = (step % 2 === 0 ? 1 : -1) * 0.008;
+          const jitterY = (step % 2 === 0 ? -1 : 1) * 0.006;
+          const res = await window.QolqanatHead.processSimulatedNose(
+            normX + jitterX,
+            normY + jitterY,
+            start + step * 80
+          );
+          if (res?.streamRes?.dwell?.progress >= 0.3 && res?.streamRes?.dwell?.progress < 1) {
+            sawMidProgress = true;
+          }
+          if (res?.streamRes?.click?.clicked) {
+            clicked = true;
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 75));
+        }
+        return { sawMidProgress, clicked };
+      }, targetCoords);
+
+      assert.equal(dwellResult.sawMidProgress, true, 'Dwell progress ring should smoothly advance over 1.2s');
+      assert.equal(dwellResult.clicked, true, 'Dwell-click should trigger TRIGGER_MAGNET_CLICK at 1.2s');
+
+      const afterClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.magnetClicks);
+      assert.equal(
+        afterClicks,
+        targetCoords.beforeClicks + 1,
+        'Magnet Action button should have been clicked via 1.2s dwell-click'
+      );
+
+      await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
+      await sleep(300);
+    });
+
+    await runTest('16. Graceful safety guard on restricted chrome:// page', async () => {
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
       await sleep(250);
       await sidepanelPage.click('#test-connection-btn');

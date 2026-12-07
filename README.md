@@ -24,12 +24,19 @@ A Manifest V3 Chrome Extension designed for children with motor impairments (cer
 - **Deterministic Multilingual Command Parser:** Instant zero-LLM mapping for `Show numbers`, `Hide numbers`, `Click / Open [number]` (digits + EN/RU/KK spoken words up to 99), `Scroll up / down`, `Back` (`chrome.tabs.goBack`), `Type / Search [text]`, and `Sleep / Stop`.
 - **Dual-Layer TTS Self-Echo Guard:** Mutes/pauses recognition while `speechSynthesis` is speaking plus a 400 ms acoustic tail cooldown and watchdog cleanup (preventing Chrome's stuck-`speaking` deadlock).
 
+### Step 4 — Local MediaPipe Head-Tracking + Tremor Smoothing + 1.2s Dwell-Click (`src/sidepanel/headFilter.js` & `src/sidepanel/headTracker.js`)
+- **100% Local Offline Execution (0 CDN Requests):** Bundles `@mediapipe/tasks-vision` `.wasm` runtimes in `public/wasm/` and `face_landmarker.task` in `public/models/` directly into `dist/`.
+- **Real-Time Nose Tracking:** Captures webcam video inside the Side Panel (`getUserMedia({ video: true })`), blends nose tip (landmark `1`) + nose bridge (landmark `6`) with natural horizontal mirroring, and renders a live mirrored preview + calibration guide canvas.
+- **5-Second Guided Calibration:** Center → Left → Right → Up → Down (`minX, maxX, minY, maxY` trimmed at 5th/95th percentile) maps small 3–5 cm head movements to the full `0..1` screen and persists to `chrome.storage.local`.
+- **Tremor & Spasticity Filter:** Configurable Exponential Moving Average (EMA, default `α = 0.15`) + adaptive deadzone threshold controlled live via the **Tremor Smoothing** slider.
+- **1.2-Second Dwell-Click + Circular SVG Ring:** Streams smoothed coordinates via `HIGHLIGHT_NEAREST`, fills a smooth circular SVG progress ring around the magnetized cursor on the webpage over 1.2s, triggers `TRIGGER_MAGNET_CLICK`, and enforces post-click cooldown.
+
 ## Quick Start & Live Tests
 
 ```bash
 npm install
-npm run build      # Builds ready-to-load MV3 extension into dist/
-npm test           # Runs 9 parser unit tests + build + 15 live visible Chrome E2E tests
+npm run build      # Builds ready-to-load MV3 extension into dist/ (with local WASM & model)
+npm test           # Runs 14 unit tests + build + 17 live visible Chrome E2E tests (31 total)
 ```
 
 Load `dist/` via `chrome://extensions` → **Developer mode** → **Load unpacked**.

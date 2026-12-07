@@ -1,0 +1,387 @@
+// Qolqanat Local MediaPipe Face Landmarker Head-Tracking Controller
+// Runs 100% locally inside the MV3 Side Panel using bundled dist/wasm & dist/models/face_landmarker.task.
+
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import {
+  CALIBRATION_STEPS,
+  CalibrationRecorder,
+  DEFAULT_CALIBRATION,
+  DEFAULT_DWELL_MS,
+  DEFAULT_EMA_ALPHA,
+  DwellClickTracker,
+  HeadCursorFilter,
+  TOTAL_CALIBRATION_MS,
+  extractNosePoint,
+} from './headFilter.js';
+
+const STREAM_INTERVAL_MS = 33; // ~30 Hz cursor updates to content.js
+
+export class HeadTrackingController {
+  constructor({
+    videoEl,
+    canvasEl,
+    sendToTab,
+    onStateChange = () => {},
+    onCalibrationTick = () => {},
+    onLog = () => {},
+    onDwellClick = () => {},
+  }) {
+    this.videoEl = videoEl;
+    this.canvasEl = canvasEl;
+    this.ctx = canvasEl ? canvasEl.getContext('2d') : null;
+    this.sendToTab = sendToTab;
+    this.onStateChange = onStateChange;
+    this.onCalibrationTick = onCalibrationTick;
+    this.onLog = onLog;
+    this.onDwellClick = onDwellClick;
+
+    this.filter = new HeadCursorFilter({
+      alpha: DEFAULT_EMA_ALPHA,
+      calibration: DEFAULT_CALIBRATION,
+    });
+    this.dwell = new DwellClickTracker({ dwellMs: DEFAULT_DWELL_MS });
+    this.calibrator = new CalibrationRecorder();
+
+    this.landmarker = null;
+    this.landmarkerDelegate = null;
+    this.stream = null;
+    this.running = false;
+    this.calibrating = false;
+    this.calibrationStartTs = 0;
+
+    this.rafId = null;
+    this.lastVideoTime = -1;
+    this.lastSendTs = 0;
+    this.ipcInFlight = false;
+    this.lastDwellProgress = 0;
+    this.lastTargetId = null;
+    this.lastSnappedLabel = null;
+  }
+
+  getAssetUrls() {
+    if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
+      return {
+        wasmRoot: chrome.runtime.getURL('wasm'),
+        modelPath: chrome.runtime.getURL('models/face_landmarker.task'),
+      };
+    }
+    return {
+      wasmRoot: '/wasm',
+      modelPath: '/models/face_landmarker.task',
+    };
+  }
+
+  /**
+   * Initializes @mediapipe/tasks-vision FaceLandmarker using 100% local WASM & .task files.
+   * Tries GPU delegate first and gracefully falls back to CPU delegate if WebGL is restricted.
+   */
+  async ensureLandmarkerLoaded() {
+    if (this.landmarker) return this.landmarker;
+
+    const { wasmRoot, modelPath } = this.getAssetUrls();
+    this.onStateChange({ running: this.running, status: 'loading', detail: 'Loading local MediaPipe WASM...' });
+    this.onLog('SYS', `Loading local FaceLandmarker (${wasmRoot} + models/face_landmarker.task)...`);
+
+    const vision = await FilesetResolver.forVisionTasks(wasmRoot);
+
+    for (const delegate of ['GPU', 'CPU']) {
+      try {
+        this.landmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: modelPath,
+            delegate,
+          },
+          runningMode: 'VIDEO',
+          numFaces: 1,
+          minFaceDetectionConfidence: 0.45,
+          minFacePresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45,
+        });
+        this.landmarkerDelegate = delegate;
+        this.onLog('SYS', `Local MediaPipe FaceLandmarker ready (delegate: ${delegate}, 0 CDN requests).`);
+        return this.landmarker;
+      } catch (err) {
+        this.onLog('SYS', `FaceLandmarker ${delegate} delegate unavailable (${err?.message || err}); trying fallback...`);
+      }
+    }
+
+    throw new Error('Failed to initialize local MediaPipe FaceLandmarker on GPU and CPU.');
+  }
+
+  setSmoothingAlpha(alpha) {
+    this.filter.setAlpha(alpha);
+    this.onStateChange({
+      running: this.running,
+      status: this.running ? (this.calibrating ? 'calibrating' : 'tracking') : 'off',
+      alpha: this.filter.alpha,
+      deadzone: this.filter.deadzone,
+    });
+  }
+
+  setCalibration(cal) {
+    this.filter.setCalibration(cal);
+  }
+
+  getCalibration() {
+    return { ...this.filter.calibration };
+  }
+
+  async start() {
+    if (this.running) return true;
+
+    try {
+      await this.ensureLandmarkerLoaded();
+
+      this.onStateChange({ running: false, status: 'loading', detail: 'Requesting webcam access...' });
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 640 },
+          height: { ideal: 480 },
+          facingMode: 'user',
+        },
+        audio: false,
+      });
+
+      this.videoEl.srcObject = this.stream;
+      await this.videoEl.play();
+
+      this.running = true;
+      this.lastVideoTime = -1;
+      this.filter.reset();
+      this.dwell.reset();
+      this.lastDwellProgress = 0;
+
+      this.onStateChange({
+        running: true,
+        status: 'tracking',
+        detail: 'Head-tracking active (move head to steer cursor)',
+        alpha: this.filter.alpha,
+      });
+      this.onLog('SYS', 'Camera head-tracking started (nose tip + bridge, 1.2s dwell-click).');
+
+      this.loop();
+      return true;
+    } catch (error) {
+      this.stop({ silent: true });
+      const msg = error instanceof Error ? error.message : String(error);
+      this.onStateChange({ running: false, status: 'error', detail: `Camera error: ${msg}` });
+      this.onLog('ERR', `Head-tracking failed to start: ${msg}`);
+      return false;
+    }
+  }
+
+  async stop({ silent = false } = {}) {
+    this.running = false;
+    this.calibrating = false;
+
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+
+    if (this.stream) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+    }
+
+    if (this.videoEl) {
+      this.videoEl.srcObject = null;
+    }
+
+    this.dwell.reset();
+    this.lastDwellProgress = 0;
+    this.lastTargetId = null;
+
+    try {
+      await this.sendToTab({ type: 'HIDE_CURSOR' });
+    } catch {
+      // Tab may be restricted or closed
+    }
+
+    if (!silent) {
+      this.onStateChange({ running: false, status: 'off', detail: 'Camera off' });
+      this.onLog('SYS', 'Camera head-tracking stopped.');
+    }
+  }
+
+  startCalibration() {
+    if (!this.running) {
+      this.onLog('ERR', 'Turn Camera ON before starting 5-second calibration.');
+      return false;
+    }
+    this.calibrator.reset();
+    this.calibrating = true;
+    this.calibrationStartTs = performance.now();
+    this.dwell.reset();
+    this.onStateChange({
+      running: true,
+      status: 'calibrating',
+      detail: 'Calibration (5s): Look Center',
+    });
+    this.onLog('SYS', 'Started 5-second head calibration: Center -> Left -> Right -> Up -> Down.');
+    return true;
+  }
+
+  updateCalibrationProgress(nowPerfMs, nose) {
+    const elapsed = nowPerfMs - this.calibrationStartTs;
+    if (nose) {
+      this.calibrator.addSample(nose.x, nose.y);
+    }
+
+    if (elapsed >= TOTAL_CALIBRATION_MS) {
+      const range = this.calibrator.computeRange();
+      this.calibrating = false;
+      this.filter.setCalibration(range);
+      this.filter.reset();
+
+      this.onCalibrationTick({ active: false, progress: 1, step: null, range });
+      this.onStateChange({
+        running: true,
+        status: 'tracking',
+        detail: 'Calibration complete — full screen reachable',
+        calibration: range,
+      });
+      this.onLog(
+        'SYS',
+        `Calibration saved (${this.calibrator.sampleCount} samples): X[${range.minX.toFixed(2)}..${range.maxX.toFixed(2)}] Y[${range.minY.toFixed(2)}..${range.maxY.toFixed(2)}]`
+      );
+      return;
+    }
+
+    let acc = 0;
+    let currentStep = CALIBRATION_STEPS[CALIBRATION_STEPS.length - 1];
+    for (const step of CALIBRATION_STEPS) {
+      acc += step.durationMs;
+      if (elapsed < acc) {
+        currentStep = step;
+        break;
+      }
+    }
+
+    this.onCalibrationTick({
+      active: true,
+      progress: Math.min(1, elapsed / TOTAL_CALIBRATION_MS),
+      remainingSec: Math.max(0.1, (TOTAL_CALIBRATION_MS - elapsed) / 1000),
+      step: currentStep,
+    });
+  }
+
+  drawPreviewOverlay(nose) {
+    if (!this.ctx || !this.canvasEl) return;
+    const w = this.canvasEl.width;
+    const h = this.canvasEl.height;
+    this.ctx.clearRect(0, 0, w, h);
+
+    // Draw calibrated bounding box guide
+    const { minX, maxX, minY, maxY } = this.filter.calibration;
+    this.ctx.strokeStyle = this.calibrating ? 'rgba(250, 204, 21, 0.85)' : 'rgba(34, 211, 238, 0.45)';
+    this.ctx.lineWidth = 1.5;
+    this.ctx.setLineDash([4, 3]);
+    this.ctx.strokeRect(minX * w, minY * h, (maxX - minX) * w, (maxY - minY) * h);
+    this.ctx.setLineDash([]);
+
+    if (!nose) return;
+
+    // Draw tracked nose point
+    const px = nose.x * w;
+    const py = nose.y * h;
+    this.ctx.beginPath();
+    this.ctx.arc(px, py, 5, 0, Math.PI * 2);
+    this.ctx.fillStyle = '#34d399';
+    this.ctx.fill();
+    this.ctx.lineWidth = 2;
+    this.ctx.strokeStyle = '#070b14';
+    this.ctx.stroke();
+  }
+
+  async streamPointToPage(normX, normY, nowMs = Date.now()) {
+    if (this.ipcInFlight) return null;
+    this.ipcInFlight = true;
+
+    try {
+      const { response } = await this.sendToTab({
+        type: 'HIGHLIGHT_NEAREST',
+        normX,
+        normY,
+        dwellProgress: this.lastDwellProgress,
+      });
+
+      if (!response || response.status !== 'OK') {
+        this.dwell.reset();
+        this.lastDwellProgress = 0;
+        return response;
+      }
+
+      const targetId = response.snapped ? response.targetId : null;
+      const dwellState = this.dwell.update(targetId, nowMs);
+      this.lastDwellProgress = dwellState.progress;
+      this.lastTargetId = targetId;
+      this.lastSnappedLabel = response.label || null;
+
+      if (dwellState.shouldClick) {
+        this.lastDwellProgress = 0;
+        const clickOut = await this.sendToTab({ type: 'TRIGGER_MAGNET_CLICK' });
+        if (clickOut?.response?.clicked) {
+          this.onLog('HEAD', `DWELL CLICK (1.2s) -> <${clickOut.response.tag}> "${clickOut.response.label}"`);
+          this.onDwellClick(clickOut.response);
+        }
+        return { highlight: response, dwell: dwellState, click: clickOut?.response };
+      }
+
+      return { highlight: response, dwell: dwellState, click: null };
+    } catch {
+      this.dwell.reset();
+      this.lastDwellProgress = 0;
+      return null;
+    } finally {
+      this.ipcInFlight = false;
+    }
+  }
+
+  /**
+   * Direct simulation hook for deterministic live Chrome E2E tests (without hardware webcam).
+   * Runs the exact same calibration, EMA/deadzone filter, IPC stream, and 1.2s dwell-click logic.
+   */
+  async processSimulatedNose(rawX, rawY, nowMs = Date.now()) {
+    const filtered = this.filter.update(rawX, rawY);
+    const streamRes = await this.streamPointToPage(filtered.normX, filtered.normY, nowMs);
+    return { filtered, streamRes };
+  }
+
+  loop() {
+    if (!this.running) return;
+
+    const nowPerf = performance.now();
+    let nose = null;
+
+    if (
+      this.landmarker &&
+      this.videoEl &&
+      this.videoEl.readyState >= 2 &&
+      this.videoEl.currentTime !== this.lastVideoTime
+    ) {
+      this.lastVideoTime = this.videoEl.currentTime;
+      try {
+        const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
+        const landmarks = result?.faceLandmarks?.[0];
+        nose = extractNosePoint(landmarks);
+      } catch {
+        // Skip single dropped video frame
+      }
+    }
+
+    if (this.calibrating) {
+      this.updateCalibrationProgress(nowPerf, nose);
+      this.drawPreviewOverlay(nose);
+    } else if (nose) {
+      this.drawPreviewOverlay(nose);
+      const filtered = this.filter.update(nose.x, nose.y);
+      if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
+        this.lastSendTs = nowPerf;
+        this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
+      }
+    }
+
+    this.rafId = window.requestAnimationFrame(() => this.loop());
+  }
+}
