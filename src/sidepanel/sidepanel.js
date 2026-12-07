@@ -1052,8 +1052,8 @@ function drawSparkline() {
   });
   sparkCtx.stroke();
 
-  // Filtered smooth signal (Daccord neon cyan)
-  sparkCtx.strokeStyle = '#2CE6F5';
+  // Filtered smooth signal (Canva vivid orchid-magenta)
+  sparkCtx.strokeStyle = '#DF36B0';
   sparkCtx.lineWidth = 2.2;
   sparkCtx.beginPath();
   sparkHistory.forEach((pt, idx) => {

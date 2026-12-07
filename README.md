@@ -52,8 +52,8 @@
 - **Phase 1 (6s Calm Check-In):** Gently dims the page and Side Panel (non-flashing), asks *"Are you okay?"* aloud, and cancels via giant button, wake-word-free voice `"Cancel"`, or steady gaze recovery.
 - **Phase 2 (Support Card):** Displays trusted contact, gentle muteable chime, local event log, and optional Webhook / Telegram Bot alert. Global **`Ctrl+Shift+S`** demo hotkey works from any tab.
 
-### 5. Accessible Glassmorphism UI
-- Daccord midnight-indigo glassmorphism with centered 3D voice-reactive sphere, live cyan–magenta audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, collapsible **"What can I say?"** guide, and 1-click Hardware Setup (`permissions.html`).
+### 5. Accessible Canva Black–Purple–Magenta UI
+- Deep black–purple–magenta gradient design (`#120326 → #0A0216 → #1A0533`, `#D90B7E → #7C0B9E` CTAs, vivid orchid `#DF36B0` accents) with centered 3D voice-reactive sphere, live magenta–lavender audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, collapsible **"What can I say?"** guide, and 1-click Hardware Setup (`permissions.html`).
 
 ---
 

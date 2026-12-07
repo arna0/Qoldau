@@ -1,5 +1,5 @@
 /* Qolqanat Accessible Webpage Overlays (Shadow-DOM Isolated)
- * Matches the Daccord Midnight-Indigo Glassmorphism theme while preserving ultra-high contrast
+ * Matches the Canva Black-Purple-Magenta theme while preserving ultra-high contrast
  * and large readable badges on both light (Wikipedia/Google) and dark (YouTube) websites.
  */
 
@@ -45,8 +45,8 @@
 .qolqanat-viewport-flash {
   position: fixed;
   inset: 0;
-  border: 6px solid #2ce6f5;
-  box-shadow: inset 0 0 26px rgba(75, 74, 239, 0.48);
+  border: 6px solid #df36b0;
+  box-shadow: inset 0 0 28px rgba(217, 11, 126, 0.48);
   opacity: 0;
   transition: opacity 180ms ease-out;
 }
@@ -61,12 +61,12 @@
   right: 16px;
   padding: 8px 16px;
   border-radius: 999px;
-  background: linear-gradient(110deg, #4b4aef 0%, #8e54e9 52%, #d959c9 100%);
+  background: linear-gradient(90deg, #d90b7e 0%, #b00b8c 52%, #7c0b9e 100%);
   border: 2px solid #ffffff;
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 700;
-  box-shadow: 0 8px 20px rgba(10, 12, 28, 0.42);
+  box-shadow: 0 8px 20px rgba(10, 2, 22, 0.5);
 }
 
 /* 2. Large High-Contrast Numbered Badges */
@@ -97,7 +97,7 @@
 }
 
 .qolqanat-num-badge.is-input {
-  background: #4b4aef;
+  background: #b00b8c;
   color: #ffffff;
   border-color: #ffffff;
 }
@@ -132,9 +132,9 @@
   top: 0;
   left: 0;
   border-radius: 10px;
-  border: 3px solid #2ce6f5;
-  background: rgba(75, 74, 239, 0.16);
-  box-shadow: 0 0 0 2px #1c1e33;
+  border: 3px solid #df36b0;
+  background: rgba(217, 11, 126, 0.16);
+  box-shadow: 0 0 0 2px #120326;
   opacity: 0;
   transition:
     transform 70ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -160,15 +160,15 @@
   max-width: 260px;
   padding: 5px 12px;
   border-radius: 9px;
-  background: #1c1e33;
-  border: 2px solid #2ce6f5;
+  background: #120326;
+  border: 2px solid #df36b0;
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 6px 18px rgba(10, 12, 28, 0.48);
+  box-shadow: 0 6px 18px rgba(10, 2, 22, 0.54);
 }
 
 /* 5. Sleek Precision Head/Pupil Pointer + Circular Dwell Arc */
@@ -304,12 +304,12 @@
   transform: translateX(-50%);
   padding: 7px 18px;
   border-radius: 999px;
-  background: linear-gradient(110deg, #4b4aef 0%, #8e54e9 52%, #d959c9 100%);
+  background: linear-gradient(90deg, #d90b7e 0%, #b00b8c 52%, #7c0b9e 100%);
   border: 2px solid #ffffff;
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 700;
-  box-shadow: 0 6px 18px rgba(10, 12, 28, 0.42);
+  box-shadow: 0 6px 18px rgba(10, 2, 22, 0.5);
   opacity: 0;
   transition: opacity 130ms ease;
 }
@@ -336,9 +336,9 @@
   margin-left: -22px;
   margin-top: -22px;
   border-radius: 50%;
-  background: rgba(28, 30, 51, 0.85);
-  border: 3.5px solid #2ce6f5;
-  box-shadow: 0 0 0 3px #ffffff, 0 0 24px rgba(232, 61, 255, 0.7);
+  background: rgba(18, 3, 38, 0.88);
+  border: 3.5px solid #df36b0;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 24px rgba(217, 11, 126, 0.78);
   display: grid;
   place-items: center;
   opacity: 0;
@@ -347,10 +347,10 @@
 
 @keyframes qolqanat-cal-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 3px #ffffff, 0 0 22px rgba(44, 230, 245, 0.85);
+    box-shadow: 0 0 0 3px #ffffff, 0 0 22px rgba(223, 54, 176, 0.88);
   }
   50% {
-    box-shadow: 0 0 0 5px #ffffff, 0 0 34px rgba(232, 61, 255, 0.92);
+    box-shadow: 0 0 0 5px #ffffff, 0 0 34px rgba(155, 140, 255, 0.92);
   }
 }
 
@@ -363,7 +363,7 @@
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: #e83dff;
+  background: #d90b7e;
   border: 2px solid #ffffff;
 }
 
@@ -375,12 +375,12 @@
   white-space: nowrap;
   padding: 5px 12px;
   border-radius: 999px;
-  background: #1c1e33;
-  border: 2px solid #2ce6f5;
+  background: #120326;
+  border: 2px solid #df36b0;
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 700;
-  box-shadow: 0 6px 18px rgba(10, 12, 28, 0.55);
+  box-shadow: 0 6px 18px rgba(10, 2, 22, 0.6);
 }
 
 .qolqanat-cal-dot.is-bottom-edge .qolqanat-cal-dot-label {
