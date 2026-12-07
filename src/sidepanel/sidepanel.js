@@ -18,6 +18,7 @@ const tabPanels = {
 
 const statusOrb = document.getElementById('status-orb');
 const sphereCanvas = document.getElementById('sphere-canvas');
+const voiceWaveformCanvas = document.getElementById('voice-waveform');
 const sphereCaption = document.getElementById('sphere-caption');
 const statusPill = document.getElementById('status-pill');
 const orbLabel = document.getElementById('orb-label');
@@ -40,7 +41,7 @@ const permissionBanner = document.getElementById('permission-banner');
 const permissionBannerBtn = document.getElementById('permission-banner-btn');
 const goBackBtn = document.getElementById('go-back-btn');
 
-const voiceSphere = new VoiceReactiveSphere(sphereCanvas);
+const voiceSphere = new VoiceReactiveSphere(sphereCanvas, voiceWaveformCanvas);
 voiceSphere.start();
 
 const cameraToggleBtn = document.getElementById('camera-toggle-btn');
@@ -780,9 +781,9 @@ function drawSparkline() {
   if (sparkHistory.length < 2) return;
   const stepX = w / (SPARK_MAX - 1);
 
-  // Raw noisy signal (crimson)
-  sparkCtx.strokeStyle = 'rgba(251, 113, 133, 0.8)';
-  sparkCtx.lineWidth = 1.4;
+  // Raw noisy signal (vivid orchid-coral)
+  sparkCtx.strokeStyle = 'rgba(255, 95, 86, 0.85)';
+  sparkCtx.lineWidth = 1.5;
   sparkCtx.beginPath();
   sparkHistory.forEach((pt, idx) => {
     const x = idx * stepX;
@@ -792,8 +793,8 @@ function drawSparkline() {
   });
   sparkCtx.stroke();
 
-  // Filtered smooth signal (signal emerald)
-  sparkCtx.strokeStyle = '#34d399';
+  // Filtered smooth signal (Daccord neon cyan)
+  sparkCtx.strokeStyle = '#2CE6F5';
   sparkCtx.lineWidth = 2.2;
   sparkCtx.beginPath();
   sparkHistory.forEach((pt, idx) => {

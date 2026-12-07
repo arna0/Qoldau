@@ -14,11 +14,12 @@
             <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
               <defs>
                 <linearGradient id="qBrandGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#9B8CFF" />
-                  <stop offset="100%" stop-color="#DF36B0" />
+                  <stop offset="0%" stop-color="#2CE6F5" />
+                  <stop offset="52%" stop-color="#8E54E9" />
+                  <stop offset="100%" stop-color="#E83DFF" />
                 </linearGradient>
               </defs>
-              <polygon points="14,2 24.4,8 24.4,20 14,26 3.6,20 3.6,8" stroke="url(#qBrandGrad)" stroke-width="2" fill="none" />
+              <polygon points="14,2 24.4,8 24.4,20 14,26 3.6,20 3.6,8" stroke="url(#qBrandGrad)" stroke-width="2" fill="rgba(75, 74, 239, 0.22)" />
               <polygon points="14,7.5 19.6,10.75 19.6,17.25 14,20.5 8.4,17.25 8.4,10.75" stroke="url(#qBrandGrad)" stroke-width="1.6" fill="none" />
             </svg>
           </span>
@@ -69,35 +70,44 @@
       <!-- ================================================================ -->
       <section id="panel-voice" class="tab-panel" role="tabpanel" aria-labelledby="tab-voice">
         <div class="hero-section">
-          <h1 class="hero-title">
-            <span class="hero-light">Hands-Free</span>
-            <span class="hero-bold">Assistant!</span>
-          </h1>
+          <!-- Daccord-Style Luminous Mesh Banner + Centered 3D Jarvis Sphere + Live Waveform Dock -->
+          <div class="daccord-hero-card">
+            <div class="hero-banner">
+              <h1 class="hero-title">Hands-Free Voice Assistant</h1>
 
-          <!-- Centered Voice-Reactive 3D Jarvis Sphere -->
-          <div class="sphere-stage">
-            <button
-              id="status-orb"
-              class="sphere-btn"
-              type="button"
-              data-state="idle"
-              data-hearing="false"
-              aria-label="Voice sphere button. Tap to start or stop voice control."
-              title="Tap sphere to start or stop voice control"
-            >
-              <canvas id="sphere-canvas" class="sphere-canvas" width="376" height="376"></canvas>
-              <span id="sphere-caption" class="sphere-caption">TAP TO SPEAK</span>
-            </button>
-
-            <p id="orb-label" class="orb-label">Tap the sphere or Start Voice below</p>
-
-            <div class="active-timer-track" aria-hidden="true">
-              <div id="active-timer-fill" class="active-timer-fill"></div>
+              <button
+                id="status-orb"
+                class="sphere-btn"
+                type="button"
+                data-state="idle"
+                data-hearing="false"
+                aria-label="Voice sphere button. Tap to start or stop voice control."
+                title="Tap sphere to start or stop voice control"
+              >
+                <canvas id="sphere-canvas" class="sphere-canvas" width="376" height="376"></canvas>
+                <span id="sphere-caption" class="sphere-caption">TAP TO SPEAK</span>
+              </button>
             </div>
 
-            <div class="status-chips">
-              <span id="voice-chip" class="mini-chip" data-state="off">Voice Off</span>
-              <span id="head-chip" class="mini-chip" data-state="off">Camera Off</span>
+            <div class="voice-wave-dock">
+              <canvas
+                id="voice-waveform"
+                class="voice-waveform"
+                width="340"
+                height="42"
+                aria-hidden="true"
+              ></canvas>
+
+              <p id="orb-label" class="orb-label">Tap the sphere or Start Voice below</p>
+
+              <div class="active-timer-track" aria-hidden="true">
+                <div id="active-timer-fill" class="active-timer-fill"></div>
+              </div>
+
+              <div class="status-chips">
+                <span id="voice-chip" class="mini-chip" data-state="off">Voice Off</span>
+                <span id="head-chip" class="mini-chip" data-state="off">Camera Off</span>
+              </div>
             </div>
           </div>
 
@@ -182,10 +192,7 @@
       <!-- ================================================================ -->
       <section id="panel-head" class="tab-panel" role="tabpanel" aria-labelledby="tab-head" hidden>
         <div class="section-title-block">
-          <h2 class="sub-hero-title">
-            <span class="hero-light">Head</span>
-            <span class="hero-bold">Cursor!</span>
-          </h2>
+          <h2 class="sub-hero-title">Head Cursor</h2>
           <span id="face-lock-badge" class="mini-chip" data-locked="false">No Face</span>
         </div>
 
@@ -274,10 +281,7 @@
       <!-- ================================================================ -->
       <section id="panel-safety" class="tab-panel" role="tabpanel" aria-labelledby="tab-safety" hidden>
         <div class="section-title-block">
-          <h2 class="sub-hero-title">
-            <span class="hero-light">Safety</span>
-            <span class="hero-bold">Check-In!</span>
-          </h2>
+          <h2 class="sub-hero-title">Safety Check-In</h2>
           <span class="mini-chip">Ctrl+Shift+S</span>
         </div>
 
