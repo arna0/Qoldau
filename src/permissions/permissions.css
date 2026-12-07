@@ -1,19 +1,20 @@
-/* Qolqanat Hardware Setup — Warm Matte Assistive Styling */
+/* Qolqanat Hardware Setup — Precision HUD Command Center Styling */
 
 :root {
-  --bg: #f6f5f1;
-  --card: #ffffff;
-  --subtle: #efede6;
-  --border: #e2dfd6;
-  --border-strong: #cdc9bc;
-  --ink: #161614;
-  --muted: #5c5a54;
-  --teal: #0f766e;
-  --teal-soft: #e6f4f1;
-  --amber: #b45309;
-  --amber-soft: #fef3c7;
-  --crimson: #b91c1c;
-  --crimson-soft: #fee2e2;
+  --bg-void: #03070e;
+  --bg-panel: #060e1a;
+  --bg-input: #040a14;
+  --line-dim: rgba(56, 189, 248, 0.2);
+  --line-mid: rgba(56, 189, 248, 0.45);
+  --cyan: #38bdf8;
+  --cyan-ice: #7dd3fc;
+  --emerald: #10b981;
+  --emerald-bright: #34d399;
+  --amber: #f59e0b;
+  --amber-soft: #fde68a;
+  --crimson: #fb7185;
+  --text-main: #edf6ff;
+  --text-sub: #8ba6c4;
 }
 
 * {
@@ -27,56 +28,85 @@ body {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(14, 74, 122, 0.26) 0%, transparent 55%),
+    linear-gradient(180deg, #03070e 0%, #051120 100%);
+  color: var(--text-main);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 
 .setup-shell {
+  position: relative;
   width: 100%;
   max-width: 720px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 28px;
-  border-radius: 20px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  box-shadow: 0 12px 36px rgba(20, 20, 19, 0.08);
+  gap: 18px;
+  padding: 26px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-dim);
+}
+
+.setup-shell::before,
+.setup-shell::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.setup-shell::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--cyan);
+  border-left: 2px solid var(--cyan);
+}
+
+.setup-shell::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--cyan);
+  border-right: 2px solid var(--cyan);
 }
 
 .setup-header {
   display: flex;
   align-items: center;
   gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-dim);
 }
 
 .logo-orb {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 50%;
   flex-shrink: 0;
-  background: var(--ink);
+  border: 1.5px dashed var(--cyan);
+  background: rgba(56, 189, 248, 0.08);
   position: relative;
 }
 
 .logo-orb::after {
   content: '';
   position: absolute;
-  inset: 14px;
+  inset: 11px;
   border-radius: 50%;
-  border: 2.5px solid #ffffff;
+  border: 2px solid var(--cyan-ice);
 }
 
 .setup-header h1 {
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.06em;
+  color: #f0f9ff;
 }
 
 .setup-header p {
-  font-size: 13.5px;
-  color: var(--muted);
+  font-size: 13px;
+  color: var(--text-sub);
   margin-top: 3px;
 }
 
@@ -96,10 +126,10 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
-  border-radius: 14px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--line-dim);
 }
 
 .card-top {
@@ -110,41 +140,48 @@ body {
 }
 
 .card-title {
-  font-size: 13.5px;
+  font-family: 'Cascadia Code', ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
   font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--cyan-ice);
 }
 
 .badge {
-  font-size: 11px;
+  font-family: 'Cascadia Code', ui-monospace, Consolas, monospace;
+  font-size: 10px;
   font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--subtle);
-  color: var(--muted);
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line-dim);
+  color: var(--text-sub);
 }
 
 .badge[data-state='granted'] {
-  color: var(--teal);
-  background: var(--teal-soft);
+  color: var(--emerald-bright);
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.14);
 }
 
 .badge[data-state='denied'] {
-  color: var(--crimson);
-  background: var(--crimson-soft);
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.55);
+  background: rgba(244, 63, 94, 0.14);
 }
 
 .badge[data-state='prompt'] {
-  color: var(--amber);
-  background: var(--amber-soft);
+  color: var(--amber-soft);
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.12);
 }
 
 .preview-box {
   position: relative;
   aspect-ratio: 16 / 10;
-  border-radius: 10px;
+  border-radius: 6px;
   overflow: hidden;
-  background: #161614;
-  border: 1px solid var(--border-strong);
+  background: #02050a;
+  border: 1px solid var(--line-mid);
   display: grid;
   place-items: center;
 }
@@ -159,7 +196,7 @@ body {
 .placeholder {
   position: absolute;
   font-size: 12px;
-  color: #a8a29e;
+  color: #556f8c;
   text-align: center;
   padding: 12px;
 }
@@ -175,29 +212,28 @@ body {
 
 .meter-hint {
   font-size: 12.5px;
-  color: var(--muted);
+  color: var(--text-sub);
 }
 
 .meter-track {
   width: 100%;
-  height: 12px;
-  border-radius: 999px;
-  background: var(--border);
+  height: 10px;
+  border-radius: 3px;
+  background: rgba(56, 189, 248, 0.14);
   overflow: hidden;
 }
 
 .meter-fill {
   width: 0%;
   height: 100%;
-  border-radius: 999px;
-  background: var(--teal);
+  background: linear-gradient(90deg, var(--cyan), var(--emerald-bright));
   transition: width 60ms linear;
 }
 
 .meter-db {
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 12px;
-  color: var(--teal);
+  font-family: 'Cascadia Code', ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--emerald-bright);
   font-weight: 700;
 }
 
@@ -212,8 +248,8 @@ body {
 .done-cta {
   min-height: 44px;
   padding: 10px 18px;
-  border-radius: 10px;
-  font-size: 14px;
+  border-radius: 6px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -221,22 +257,30 @@ body {
 .primary-cta {
   flex: 1;
   min-width: 220px;
-  border: 1px solid var(--ink);
-  background: var(--ink);
-  color: #ffffff;
+  border: 1px solid var(--cyan);
+  background: rgba(14, 165, 233, 0.22);
+  color: #f0f9ff;
+}
+
+.primary-cta:hover {
+  background: rgba(14, 165, 233, 0.34);
 }
 
 .secondary-cta {
-  border: 1px solid var(--border-strong);
-  background: var(--card);
-  color: var(--ink);
+  border: 1px solid var(--line-dim);
+  background: var(--bg-input);
+  color: var(--text-main);
+}
+
+.secondary-cta:hover {
+  border-color: var(--cyan);
 }
 
 .done-cta {
   width: 100%;
-  border: none;
-  background: var(--teal);
-  color: #ffffff;
+  border: 1px solid var(--emerald-bright);
+  background: rgba(16, 185, 129, 0.24);
+  color: #ecfdf5;
 }
 
 .done-cta[hidden] {
@@ -245,17 +289,20 @@ body {
 
 .diagnostic-box {
   padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--line-dim);
   font-size: 13px;
   line-height: 1.5;
-  color: var(--ink);
+  color: var(--text-sub);
+}
+
+.diagnostic-box strong {
+  color: var(--text-main);
 }
 
 .privacy-note {
   font-size: 12px;
-  color: var(--teal);
+  color: #a7f3d0;
   text-align: center;
-  font-weight: 600;
 }

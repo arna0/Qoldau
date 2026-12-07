@@ -721,8 +721,8 @@ function drawSparkline() {
   if (sparkHistory.length < 2) return;
   const stepX = w / (SPARK_MAX - 1);
 
-  // Raw noisy signal (editorial crimson)
-  sparkCtx.strokeStyle = 'rgba(220, 38, 38, 0.72)';
+  // Raw noisy signal (crimson)
+  sparkCtx.strokeStyle = 'rgba(251, 113, 133, 0.8)';
   sparkCtx.lineWidth = 1.4;
   sparkCtx.beginPath();
   sparkHistory.forEach((pt, idx) => {
@@ -733,8 +733,8 @@ function drawSparkline() {
   });
   sparkCtx.stroke();
 
-  // Filtered smooth signal (calm deep teal)
-  sparkCtx.strokeStyle = '#0f766e';
+  // Filtered smooth signal (signal emerald)
+  sparkCtx.strokeStyle = '#34d399';
   sparkCtx.lineWidth = 2.2;
   sparkCtx.beginPath();
   sparkHistory.forEach((pt, idx) => {
