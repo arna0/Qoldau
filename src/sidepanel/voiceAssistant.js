@@ -73,6 +73,9 @@ export class JarvisVoiceAssistant {
     onCriticalCancel = () => {},
     onPermissionNeeded = () => {},
     onAudioActivity = () => {},
+    interpretWithAI = null,
+    isAiFirst = () => false,
+    onThinking = () => {},
   } = {}) {
     this.lang = SUPPORTED_LANGUAGES[lang] ? lang : 'en-US';
     this.onStateChange = onStateChange;
@@ -84,6 +87,9 @@ export class JarvisVoiceAssistant {
     this.onCriticalCancel = onCriticalCancel;
     this.onPermissionNeeded = onPermissionNeeded;
     this.onAudioActivity = onAudioActivity;
+    this.interpretWithAI = interpretWithAI;
+    this.isAiFirst = isAiFirst;
+    this.onThinking = onThinking;
 
     this.enabled = false;
     this.micEnabled = false;
@@ -590,7 +596,7 @@ export class JarvisVoiceAssistant {
 
       // Chained command: e.g., "Jarvis, click three"
       if (wake.remainder) {
-        const chainedCmd = parseVoiceCommand(wake.remainder);
+        const chainedCmd = await this.resolveCommand(wake.remainder);
         if (chainedCmd) {
           return this.executeParsedCommand(chainedCmd);
         }
@@ -617,7 +623,7 @@ export class JarvisVoiceAssistant {
       return { woke: true, refreshed: true };
     }
 
-    const cmd = parseVoiceCommand(commandText);
+    const cmd = await this.resolveCommand(commandText);
     if (!cmd) {
       this.onTranscript({ text: commandText, isFinal: true, mode: this.mode, matchedAction: 'No match' });
       this.onLog('VOICE', `Heard "${commandText}" (no matching command)`);
@@ -627,24 +633,78 @@ export class JarvisVoiceAssistant {
     return this.executeParsedCommand(cmd);
   }
 
+  /**
+   * Resolves a phrase into a command: Gemini AI (dynamic, any wording) when configured,
+   * with the instant offline deterministic parser as a fast path and safety fallback.
+   */
+  async resolveCommand(text) {
+    const local = parseVoiceCommand(text);
+    // Sleep/stop must always work instantly, even offline
+    if (local?.type === 'SLEEP') return local;
+
+    const aiAvailable = typeof this.interpretWithAI === 'function';
+    if (aiAvailable && (!local || this.isAiFirst())) {
+      this.onThinking(true, text);
+      try {
+        const aiCmd = await this.interpretWithAI(text);
+        if (aiCmd) return aiCmd;
+      } catch (err) {
+        this.onLog('ERR', `AI unavailable, using offline commands: ${err?.message || err}`);
+      } finally {
+        this.onThinking(false, text);
+      }
+    }
+    return local;
+  }
+
+  /**
+   * Runs a typed or spoken phrase directly (no wake-word needed) — used by the
+   * "Ask Jarvis" text box so users without a microphone get the same AI brain.
+   */
+  async runCommandText(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return { matched: false };
+    this.onTranscript({ text, isFinal: true, mode: this.mode });
+    const wake = extractWakeWord(text);
+    const commandText = wake.matched && wake.remainder ? wake.remainder : text;
+    const cmd = await this.resolveCommand(commandText);
+    if (!cmd) {
+      this.onTranscript({ text: commandText, isFinal: true, mode: this.mode, matchedAction: 'No match' });
+      return { matched: false, transcript: commandText };
+    }
+    return this.executeParsedCommand(cmd);
+  }
+
   async executeParsedCommand(cmd) {
     const prompts = this.getLanguageConfig().prompts;
     const actionLabel =
       cmd.type === 'CLICK_NUMBER'
         ? `Click #${cmd.number}`
-        : cmd.type === 'TYPE_TEXT'
-          ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
-          : cmd.type === 'SCROLL'
-            ? `Scroll ${cmd.direction}`
-            : cmd.type;
-    this.onTranscript({ text: cmd.raw || cmd.type, isFinal: true, mode: this.mode, matchedAction: actionLabel });
+        : cmd.type === 'CLICK_ELEMENT'
+          ? `Click "${cmd.label}"`
+          : cmd.type === 'TYPE_TEXT'
+            ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
+            : cmd.type === 'SCROLL'
+              ? `Scroll ${cmd.direction}`
+              : cmd.type === 'OPEN_URL'
+                ? `Open ${cmd.url}`
+                : cmd.type === 'AI_ANSWER'
+                  ? 'Answer'
+                  : cmd.type;
+    this.onTranscript({
+      text: cmd.raw || cmd.type,
+      isFinal: true,
+      mode: this.mode,
+      matchedAction: cmd.viaAI ? `${actionLabel} · AI` : actionLabel,
+      reply: cmd.reply || '',
+    });
 
     if (cmd.type === 'SLEEP') {
       this.clearActiveWindow();
       this.directMode = false;
       this.onLog('VOICE', `Command: SLEEP ("${cmd.raw}")`);
       if (this.voiceRepliesEnabled) {
-        await this.speak(prompts.sleep, { returnToMode: 'standby' });
+        await this.speak(cmd.reply || prompts.sleep, { returnToMode: 'standby' });
       } else {
         this.setMode('standby', 'Standing by for wake-word');
       }
@@ -662,13 +722,13 @@ export class JarvisVoiceAssistant {
       if (!this.voiceRepliesEnabled) {
         this.playEarcon(880, 0.08);
       } else {
-        let reply = '';
-        if (cmd.type === 'SHOW_NUMBERS') reply = prompts.numbersShown;
-        else if (cmd.type === 'HIDE_NUMBERS') reply = prompts.numbersHidden;
-        else if (cmd.type === 'CLICK_NUMBER') reply = prompts.clicked(cmd.number);
-        else if (cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
-        else if (cmd.type === 'NAV_BACK') reply = prompts.back;
-        else if (cmd.type === 'TYPE_TEXT') reply = prompts.typed;
+        let reply = cmd.reply || '';
+        if (!reply && cmd.type === 'SHOW_NUMBERS') reply = prompts.numbersShown;
+        else if (!reply && cmd.type === 'HIDE_NUMBERS') reply = prompts.numbersHidden;
+        else if (!reply && cmd.type === 'CLICK_NUMBER') reply = prompts.clicked(cmd.number);
+        else if (!reply && cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
+        else if (!reply && cmd.type === 'NAV_BACK') reply = prompts.back;
+        else if (!reply && cmd.type === 'TYPE_TEXT') reply = prompts.typed;
 
         if (reply) {
           await this.speak(reply, { returnToMode: 'listening' });

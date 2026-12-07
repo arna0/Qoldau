@@ -9,9 +9,11 @@ import {
   DEFAULT_DWELL_MS,
   DEFAULT_EMA_ALPHA,
   DwellClickTracker,
+  GestureClickDetector,
   HeadCursorFilter,
   TOTAL_CALIBRATION_MS,
-  extractNosePoint,
+  extractBetweenEyesPoint,
+  readBlendshapeScores,
 } from './headFilter.js';
 
 const STREAM_INTERVAL_MS = 33; // ~30 Hz cursor updates to content.js
@@ -31,6 +33,7 @@ export class HeadTrackingController {
     onFilterSample = () => {},
     onSpeakCue = () => {},
     onCursorTelemetry = () => {},
+    onGesture = () => {},
   }) {
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
@@ -46,6 +49,11 @@ export class HeadTrackingController {
     this.onFilterSample = onFilterSample;
     this.onSpeakCue = onSpeakCue;
     this.onCursorTelemetry = onCursorTelemetry;
+    this.onGesture = onGesture;
+    this.gesture = new GestureClickDetector({ mode: 'blink' });
+    this.dwellEnabled = true;
+    this.lastGestureProgress = 0;
+    this.gestureClickInFlight = false;
 
     this.filter = new HeadCursorFilter({
       alpha: DEFAULT_EMA_ALPHA,
@@ -112,6 +120,7 @@ export class HeadTrackingController {
           },
           runningMode: 'VIDEO',
           numFaces: 1,
+          outputFaceBlendshapes: true,
           minFaceDetectionConfidence: 0.45,
           minFacePresenceConfidence: 0.45,
           minTrackingConfidence: 0.45,
@@ -152,8 +161,8 @@ export class HeadTrackingController {
     }
     const cx = this.lastNose.x;
     const cy = this.lastNose.y;
-    const halfSpanX = 0.085;
-    const halfSpanY = 0.07;
+    const halfSpanX = 0.07;
+    const halfSpanY = 0.055;
     const range = {
       minX: Math.max(0, cx - halfSpanX),
       maxX: Math.min(1, cx + halfSpanX),
@@ -169,6 +178,59 @@ export class HeadTrackingController {
 
   getCalibration() {
     return { ...this.filter.calibration };
+  }
+
+  setGestureMode(mode) {
+    this.gesture.setMode(mode);
+    this.lastGestureProgress = 0;
+    this.onLog('HEAD', `Click gesture set to: ${this.gesture.mode}`);
+  }
+
+  setDwellEnabled(enabled) {
+    this.dwellEnabled = Boolean(enabled);
+    this.dwell.reset();
+    this.lastDwellProgress = 0;
+  }
+
+  /**
+   * Runs one face-gesture frame. Returns true while a gesture is in progress so the
+   * cursor is frozen on its current target (eyelids/jaw shift landmarks slightly).
+   */
+  async processGestureScores(scores, nowMs = Date.now()) {
+    const g = this.gesture.update(scores, nowMs);
+    this.lastGestureProgress = g.progress;
+    this.onGesture({ mode: this.gesture.mode, ...g });
+
+    if (g.shouldClick && !this.gestureClickInFlight) {
+      this.gestureClickInFlight = true;
+      try {
+        if (this.lastTargetId === null || this.lastTargetId === undefined) {
+          this.onLog('HEAD', 'Gesture detected — point the cursor at a button first.');
+          return { ...g, clicked: false };
+        }
+        const clickOut = await this.sendToTab({ type: 'TRIGGER_MAGNET_CLICK' });
+        const res = clickOut?.response;
+        if (res?.clicked) {
+          this.dwell.reset();
+          this.lastDwellProgress = 0;
+          this.onLog('HEAD', `GESTURE CLICK (${this.gesture.mode}) -> <${res.tag}> "${res.label}"`);
+          this.onDwellClick(res);
+          return { ...g, clicked: true, click: res };
+        }
+        return { ...g, clicked: false };
+      } catch (err) {
+        this.onLog('ERR', `Gesture click failed: ${err?.message || err}`);
+        return { ...g, clicked: false };
+      } finally {
+        this.gestureClickInFlight = false;
+      }
+    }
+    return { ...g, clicked: false };
+  }
+
+  /** Test/demo hook: feed synthetic blendshape scores (blinkL, blinkR, jawOpen, smile). */
+  processSimulatedGesture(scores, nowMs = Date.now()) {
+    return this.processGestureScores(scores, nowMs);
   }
 
   async start() {
@@ -222,7 +284,7 @@ export class HeadTrackingController {
         detail: `Head-tracking active (${this.videoEl.videoWidth || 640}×${this.videoEl.videoHeight || 480})`,
         alpha: this.filter.alpha,
       });
-      this.onLog('SYS', 'Camera head-tracking started (nose tip + bridge, edge-scroll, 1.2s dwell-click).');
+      this.onLog('SYS', 'Camera head-tracking started (between-eyes point, edge-scroll, dwell + gesture click).');
 
       this.loop();
       return true;
@@ -359,15 +421,23 @@ export class HeadTrackingController {
 
     if (!nose) return;
 
-    // Draw tracked nose point
+    // Draw tracked between-eyes point with a small crosshair
     const px = nose.x * w;
     const py = nose.y * h;
+    this.ctx.strokeStyle = 'rgba(44, 230, 245, 0.85)';
+    this.ctx.lineWidth = 1.5;
     this.ctx.beginPath();
-    this.ctx.arc(px, py, 5, 0, Math.PI * 2);
-    this.ctx.fillStyle = '#34d399';
+    this.ctx.moveTo(px - 11, py);
+    this.ctx.lineTo(px + 11, py);
+    this.ctx.moveTo(px, py - 11);
+    this.ctx.lineTo(px, py + 11);
+    this.ctx.stroke();
+    this.ctx.beginPath();
+    this.ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+    this.ctx.fillStyle = this.gesture.engaged ? '#E83DFF' : '#34d399';
     this.ctx.fill();
     this.ctx.lineWidth = 2;
-    this.ctx.strokeStyle = '#070b14';
+    this.ctx.strokeStyle = '#1c1e33';
     this.ctx.stroke();
   }
 
@@ -394,8 +464,10 @@ export class HeadTrackingController {
       }
 
       const targetId = response.snapped ? response.targetId : null;
-      const dwellState = this.dwell.update(targetId, nowMs);
-      this.lastDwellProgress = dwellState.progress;
+      const dwellState = this.dwellEnabled
+        ? this.dwell.update(targetId, nowMs)
+        : { progress: 0, shouldClick: false, targetId };
+      this.lastDwellProgress = Math.max(dwellState.progress, this.lastGestureProgress || 0);
       this.lastTargetId = targetId;
       this.lastSnappedLabel = response.label || null;
 
@@ -463,6 +535,7 @@ export class HeadTrackingController {
 
     const nowPerf = performance.now();
     let nose = null;
+    let gestureScores = null;
 
     if (
       this.landmarker &&
@@ -476,7 +549,10 @@ export class HeadTrackingController {
       try {
         const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
         const landmarks = result?.faceLandmarks?.[0];
-        nose = extractNosePoint(landmarks);
+        nose = extractBetweenEyesPoint(landmarks);
+        if (nose && result?.faceBlendshapes?.[0]?.categories) {
+          gestureScores = readBlendshapeScores(result.faceBlendshapes[0].categories);
+        }
       } catch (err) {
         if (!this.loggedInferenceError) {
           this.loggedInferenceError = true;
@@ -498,16 +574,30 @@ export class HeadTrackingController {
         if (!this.hasAutoCentered) {
           this.recenterOnCurrentNose();
         }
-        const filtered = this.filter.update(nose.x, nose.y);
-        this.onFilterSample({
-          rawX: filtered.mappedX,
-          normX: filtered.normX,
-          suppressedByDeadzone: filtered.suppressedByDeadzone,
-          faceDetected: true,
-        });
-        if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
+
+        // Face-gesture click: freeze the cursor while the gesture is in progress
+        let freezeCursor = false;
+        if (gestureScores && this.gesture.mode !== 'off') {
+          this.processGestureScores(gestureScores, Date.now());
+          freezeCursor = this.gesture.engaged;
+        }
+
+        if (!freezeCursor) {
+          const filtered = this.filter.update(nose.x, nose.y);
+          this.onFilterSample({
+            rawX: filtered.mappedX,
+            normX: filtered.normX,
+            suppressedByDeadzone: filtered.suppressedByDeadzone,
+            faceDetected: true,
+          });
+          if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
+            this.lastSendTs = nowPerf;
+            this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
+          }
+        } else if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
+          // Keep the on-page ring showing gesture progress at the frozen position
           this.lastSendTs = nowPerf;
-          this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
+          this.streamPointToPage(this.filter.committedX, this.filter.committedY, Date.now());
         }
       } else if (!nose) {
         this.onFilterSample({ faceDetected: false });

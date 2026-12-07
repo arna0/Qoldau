@@ -54,6 +54,127 @@ export function extractNosePoint(landmarks) {
 }
 
 /**
+ * Extracts the stable point BETWEEN THE EYES (glabella / top of the nose bridge),
+ * horizontally mirrored, from MediaPipe's 478-point Face Landmarker output.
+ *
+ * Blends landmark 168 (mid-point between the eyes) with the midpoint of the two inner
+ * eye corners (133 + 362). This point is unaffected by mouth/jaw movement (talking,
+ * opening the mouth for a click gesture) and much less noisy than the nose tip, so the
+ * head cursor is noticeably more precise.
+ */
+export function extractBetweenEyesPoint(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 363) {
+    // Older/partial meshes: fall back to the nose bridge blend
+    return extractNosePoint(landmarks);
+  }
+  const glabella = landmarks[168];
+  const innerR = landmarks[133];
+  const innerL = landmarks[362];
+  if (!glabella || !innerR || !innerL) return extractNosePoint(landmarks);
+
+  const eyesMidX = (innerR.x + innerL.x) / 2;
+  const eyesMidY = (innerR.y + innerL.y) / 2;
+  const rawX = glabella.x * 0.5 + eyesMidX * 0.5;
+  const rawY = glabella.y * 0.5 + eyesMidY * 0.5;
+
+  return {
+    x: clamp01(1 - rawX),
+    y: clamp01(rawY),
+  };
+}
+
+/**
+ * Reads a MediaPipe blendshape category list into a compact score map.
+ */
+export function readBlendshapeScores(categories) {
+  const out = { blinkL: 0, blinkR: 0, jawOpen: 0, smile: 0 };
+  if (!Array.isArray(categories)) return out;
+  let smileL = 0;
+  let smileR = 0;
+  for (const c of categories) {
+    switch (c?.categoryName) {
+      case 'eyeBlinkLeft': out.blinkL = c.score; break;
+      case 'eyeBlinkRight': out.blinkR = c.score; break;
+      case 'jawOpen': out.jawOpen = c.score; break;
+      case 'mouthSmileLeft': smileL = c.score; break;
+      case 'mouthSmileRight': smileR = c.score; break;
+      default: break;
+    }
+  }
+  out.smile = (smileL + smileR) / 2;
+  return out;
+}
+
+export const GESTURE_MODES = Object.freeze(['off', 'blink', 'mouth', 'smile']);
+
+const GESTURE_CONFIG = Object.freeze({
+  // Long deliberate blink: natural blinks last ~100-150ms, so require 400ms hold
+  blink: { enter: 0.5, exit: 0.3, holdMs: 400, read: (s) => Math.min(s.blinkL, s.blinkR) },
+  mouth: { enter: 0.42, exit: 0.22, holdMs: 300, read: (s) => s.jawOpen },
+  smile: { enter: 0.55, exit: 0.3, holdMs: 350, read: (s) => s.smile },
+});
+
+/**
+ * Face-gesture click detector (blink-hold / open-mouth / smile) with hysteresis,
+ * minimum hold duration, single-fire per gesture and cooldown — so involuntary
+ * quick blinks or speech never trigger accidental clicks.
+ */
+export class GestureClickDetector {
+  constructor({ mode = 'blink', cooldownMs = 900 } = {}) {
+    this.cooldownMs = cooldownMs;
+    this.setMode(mode);
+  }
+
+  setMode(mode) {
+    this.mode = GESTURE_MODES.includes(mode) ? mode : 'off';
+    this.reset();
+  }
+
+  reset() {
+    this.engaged = false;
+    this.startTs = 0;
+    this.fired = false;
+    this.cooldownUntil = 0;
+  }
+
+  update(scores, nowMs = Date.now()) {
+    const cfg = GESTURE_CONFIG[this.mode];
+    if (!cfg || !scores) {
+      return { active: false, progress: 0, shouldClick: false, value: 0 };
+    }
+    const value = Number(cfg.read(scores)) || 0;
+
+    if (!this.engaged) {
+      if (value >= cfg.enter && nowMs >= this.cooldownUntil) {
+        this.engaged = true;
+        this.startTs = nowMs;
+        this.fired = false;
+        return { active: true, progress: 0, shouldClick: false, value };
+      }
+      return { active: false, progress: 0, shouldClick: false, value };
+    }
+
+    // Engaged: release when below exit threshold (hysteresis)
+    if (value < cfg.exit) {
+      this.engaged = false;
+      return { active: false, progress: 0, shouldClick: false, value, released: true };
+    }
+
+    if (this.fired) {
+      return { active: true, progress: 1, shouldClick: false, value };
+    }
+
+    const progress = Math.min(1, (nowMs - this.startTs) / cfg.holdMs);
+    if (progress >= 1) {
+      this.fired = true;
+      this.cooldownUntil = nowMs + this.cooldownMs;
+      return { active: true, progress: 1, shouldClick: true, value };
+    }
+    return { active: true, progress, shouldClick: false, value };
+  }
+}
+
+/**
  * Records raw nose points over the 5-second calibration sequence and computes a
  * personal [minX..maxX, minY..maxY] range using robust 5th/95th percentile trimming
  * so involuntary single-frame spikes do not shrink sensitivity.

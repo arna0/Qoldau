@@ -31,6 +31,13 @@ const STATE_PALETTES = {
     ring: 'rgba(181, 108, 245, 0.8)',
     glow: 'rgba(94, 107, 255, 0.48)',
   },
+  thinking: {
+    core: '#E0F7FF',
+    accent: '#2CE6F5',
+    mid: '#4B4AEF',
+    ring: 'rgba(44, 230, 245, 0.88)',
+    glow: 'rgba(75, 74, 239, 0.56)',
+  },
   pinging: {
     core: '#FDE68A',
     accent: '#FFBD2E',
@@ -139,6 +146,8 @@ export class VoiceReactiveSphere {
       this.targetEnergy = Math.max(this.targetEnergy, 0.28 + Math.abs(Math.sin(t * 4.5)) * 0.16);
     } else if (this.state === 'speaking') {
       this.targetEnergy = Math.max(this.targetEnergy, 0.42 + Math.abs(Math.sin(t * 7.2)) * 0.28);
+    } else if (this.state === 'thinking') {
+      this.targetEnergy = Math.max(this.targetEnergy, 0.36 + Math.abs(Math.sin(t * 5.6)) * 0.22);
     }
 
     this.energy += (this.targetEnergy - this.energy) * 0.16;

@@ -180,6 +180,12 @@ body {
   color: #a5f8ff;
 }
 
+.status-pill[data-state='thinking'] {
+  background: rgba(142, 84, 233, 0.28);
+  border-color: rgba(142, 84, 233, 0.65);
+  color: #e9d5ff;
+}
+
 .status-pill[data-state='speaking'],
 .status-pill[data-state='pinging'] {
   background: var(--amber-bg);
@@ -243,8 +249,8 @@ body {
 /* ========================================================================= */
 .tab-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
   padding: 5px;
   border-radius: 16px;
   background: var(--glass-rail);
@@ -254,13 +260,15 @@ body {
 
 .tab-btn {
   min-height: 44px;
+  padding: 6px 4px;
   border: 1px solid transparent;
   border-radius: 12px;
   background: transparent;
   color: var(--text-soft);
-  font-size: calc(14.5px * var(--scale));
+  font-size: calc(13.5px * var(--scale));
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
   transition: background 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
 
@@ -664,6 +672,90 @@ body {
   font-weight: 700;
 }
 
+.ai-reply-text {
+  font-size: calc(14.5px * var(--scale));
+  color: #dffaff;
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+.ask-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.ask-btn {
+  min-width: 72px;
+  background: var(--cta-gradient);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.ask-btn:hover:not(:disabled) {
+  background: var(--cta-hover);
+}
+
+/* Collapsible "What Can I Say?" Accessible Help Card */
+.help-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.help-summary {
+  list-style: none;
+  padding: 13px 15px;
+  font-size: calc(15px * var(--scale));
+  font-weight: 700;
+  color: var(--text-white);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.help-summary::-webkit-details-marker {
+  display: none;
+}
+
+.help-summary::after {
+  content: '▾';
+  color: var(--cyan);
+  font-size: 16px;
+}
+
+.help-card[open] .help-summary::after {
+  content: '▴';
+}
+
+.help-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 15px 15px;
+  border-top: 1px solid var(--border-glass);
+  font-size: calc(14px * var(--scale));
+  color: var(--text-soft);
+}
+
+.help-list strong {
+  color: #ffffff;
+}
+
+.help-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(44, 230, 245, 0.18);
+  border: 1px solid rgba(44, 230, 245, 0.48);
+  color: #a5f8ff;
+  font-size: calc(11.5px * var(--scale));
+  font-weight: 700;
+  vertical-align: middle;
+}
+
 /* ========================================================================= */
 /* Oversized Accessible Glass Buttons & Inputs                               */
 /* ========================================================================= */
@@ -735,6 +827,96 @@ body {
 .frosted-input:focus {
   border-color: var(--cyan);
   background: rgba(26, 30, 58, 0.9);
+}
+
+select.frosted-input option {
+  background: #1c1e33;
+  color: #ffffff;
+}
+
+.align-start {
+  align-self: flex-start;
+  text-align: left;
+}
+
+/* Click Gesture Controls (Head Mouse Tab) */
+.gesture-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.gesture-btn {
+  min-height: 46px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border-glass);
+  background: var(--glass-control);
+  color: var(--text-soft);
+  font-size: calc(14px * var(--scale));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.gesture-btn:hover {
+  color: #ffffff;
+  background: var(--glass-control-hover);
+}
+
+.gesture-btn[aria-pressed='true'] {
+  background: var(--glass-active-pill);
+  border-color: var(--cyan);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(44, 230, 245, 0.28);
+}
+
+.gesture-btn:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.gesture-meter {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.gesture-meter-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--wave-gradient);
+  transition: width 50ms linear;
+}
+
+.gesture-meter-fill[data-active='true'] {
+  box-shadow: 0 0 12px rgba(232, 61, 255, 0.65);
+}
+
+/* AI Tab Status & Privacy Note */
+.ai-test-result {
+  min-height: 20px;
+  font-size: calc(13.5px * var(--scale));
+  color: var(--text-soft);
+  line-height: 1.42;
+}
+
+.ai-test-result[data-state='ok'] {
+  color: var(--emerald);
+  font-weight: 600;
+}
+
+.ai-test-result[data-state='err'] {
+  color: #ffb4b0;
+  font-weight: 600;
+}
+
+.ai-privacy-card {
+  background: rgba(75, 74, 239, 0.16);
+  border-color: rgba(139, 132, 255, 0.34);
 }
 
 .input-num {
@@ -1041,6 +1223,16 @@ body {
 .log-tag[data-kind='VOICE'] {
   background: rgba(44, 230, 245, 0.2);
   color: #a5f8ff;
+}
+
+.log-tag[data-kind='AI'] {
+  background: rgba(142, 84, 233, 0.32);
+  color: #f3e8ff;
+}
+
+.log-tag[data-kind='HEAD'] {
+  background: rgba(39, 201, 63, 0.2);
+  color: #a7f3d0;
 }
 
 .log-tag[data-kind='ERR'] {

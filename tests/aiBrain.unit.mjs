@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import {
+  GeminiBrain,
+  buildSystemInstruction,
+  buildUserPrompt,
+  extractCandidateJson,
+  normalizeUrl,
+  sanitizeAiCommand,
+} from '../src/sidepanel/aiBrain.js';
+
+let passed = 0;
+let failed = 0;
+
+async function test(name, fn) {
+  try {
+    await fn();
+    passed += 1;
+    console.log(`  PASS  ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.error(`  FAIL  ${name}: ${err.message}`);
+  }
+}
+
+console.log('\n=== Qolqanat Gemini AI Brain — Prompt, Validation & API Unit Tests ===\n');
+
+await test('buildSystemInstruction localizes reply language for EN, RU, and KK', () => {
+  assert.ok(buildSystemInstruction('en-US').includes('English'));
+  assert.ok(buildSystemInstruction('ru-RU').includes('Russian'));
+  assert.ok(buildSystemInstruction('kk-KZ').includes('Kazakh'));
+});
+
+await test('buildUserPrompt includes page title, numbered elements, text excerpt, and recent history', () => {
+  const prompt = buildUserPrompt({
+    transcript: 'Press the play button',
+    page: {
+      title: 'Demo Page',
+      url: 'https://example.com',
+      numbersVisible: false,
+      items: [{ n: 1, tag: 'button', label: 'Play Video', isInput: false }],
+      text: 'Welcome to the accessibility demo.',
+    },
+    history: [{ role: 'user', text: 'Hi' }, { role: 'assistant', text: 'Hello!' }],
+  });
+  assert.ok(prompt.includes('Demo Page'));
+  assert.ok(prompt.includes('[1] button "Play Video"'));
+  assert.ok(prompt.includes('Welcome to the accessibility demo.'));
+  assert.ok(prompt.includes('Jarvis: Hello!'));
+});
+
+await test('normalizeUrl accepts https/bare domains and blocks javascript: or invalid URLs', () => {
+  assert.equal(normalizeUrl('youtube.com/results?search_query=cats'), 'https://youtube.com/results?search_query=cats');
+  assert.equal(normalizeUrl('https://wikipedia.org'), 'https://wikipedia.org/');
+  assert.equal(normalizeUrl('javascript:alert(1)'), null);
+  assert.equal(normalizeUrl('chrome://settings'), null);
+  assert.equal(normalizeUrl('not a url'), null);
+});
+
+await test('extractCandidateJson parses clean JSON and markdown-fenced JSON', () => {
+  const clean = extractCandidateJson({
+    candidates: [{ content: { parts: [{ text: '{"action":"SCROLL","direction":"down","reply":"Scrolling down."}' }] } }],
+  });
+  assert.equal(clean.action, 'SCROLL');
+
+  const fenced = extractCandidateJson({
+    candidates: [{ content: { parts: [{ text: '```json\n{"action":"ANSWER","reply":"This is Wikipedia."}\n```' }] } }],
+  });
+  assert.equal(fenced.action, 'ANSWER');
+  assert.equal(fenced.reply, 'This is Wikipedia.');
+});
+
+await test('sanitizeAiCommand validates element bounds and downgrades invalid element to AI_ANSWER', () => {
+  const items = [{ n: 1, label: 'Play Video' }, { n: 2, label: 'Search' }];
+  const valid = sanitizeAiCommand(
+    { action: 'CLICK_ELEMENT', element: 1, reply: 'Clicking Play Video now.' },
+    { transcript: 'play', items }
+  );
+  assert.equal(valid.type, 'CLICK_ELEMENT');
+  assert.equal(valid.number, 1);
+  assert.equal(valid.label, 'Play Video');
+  assert.equal(valid.viaAI, true);
+
+  const outOfRange = sanitizeAiCommand(
+    { action: 'CLICK_ELEMENT', element: 99, reply: 'I could not find that button.' },
+    { transcript: 'click 99', items }
+  );
+  assert.equal(outOfRange.type, 'AI_ANSWER');
+  assert.equal(outOfRange.reply, 'I could not find that button.');
+});
+
+await test('GeminiBrain.interpret calls Gemini generateContent with x-goog-api-key and tracks history', async () => {
+  const calls = [];
+  const brain = new GeminiBrain({
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      action: 'OPEN_URL',
+                      url: 'https://www.youtube.com/results?search_query=music',
+                      reply: 'Opening music search on YouTube.',
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  brain.setSettings({ enabled: true, apiKey: 'AIzaFakeTestKey12345', model: 'gemini-flash-lite-latest' });
+  assert.equal(brain.isReady(), true);
+
+  const cmd = await brain.interpret('Search music on YouTube', { lang: 'en-US' });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.includes('/models/gemini-flash-lite-latest:generateContent'));
+  assert.equal(calls[0].init.headers['x-goog-api-key'], 'AIzaFakeTestKey12345');
+  assert.equal(cmd.type, 'OPEN_URL');
+  assert.equal(cmd.url, 'https://www.youtube.com/results?search_query=music');
+  assert.equal(cmd.reply, 'Opening music search on YouTube.');
+  assert.equal(brain.history.length, 2);
+});
+
+await test('GeminiBrain.test returns friendly error on API rejection', async () => {
+  const brain = new GeminiBrain({
+    fetchImpl: async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: { message: 'API key not valid.' } }),
+    }),
+  });
+  brain.setSettings({ enabled: true, apiKey: 'AIzaInvalidKey999' });
+  const res = await brain.test('en-US');
+  assert.equal(res.ok, false);
+  assert.ok(res.error.includes('API key not valid'));
+});
+
+console.log(`\n=== Gemini AI Brain Unit Summary: ${passed} passed, ${failed} failed ===\n`);
+if (failed > 0) process.exit(1);

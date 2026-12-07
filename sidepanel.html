@@ -63,6 +63,9 @@
         <button id="tab-safety" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="safety">
           Safety
         </button>
+        <button id="tab-ai" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="ai">
+          AI
+        </button>
       </nav>
 
       <!-- ================================================================ -->
@@ -146,7 +149,22 @@
               <span class="transcript-label">Action</span>
               <span id="matched-action-text" class="matched-action">Waiting</span>
             </div>
+            <div class="transcript-line">
+              <span class="transcript-label">Jarvis says</span>
+              <span id="ai-reply-text" class="ai-reply-text">Hi! Tap the sphere and tell me what to do.</span>
+            </div>
           </div>
+
+          <form id="ask-form" class="ask-row" autocomplete="off">
+            <input
+              id="ask-input"
+              class="frosted-input"
+              type="text"
+              placeholder="Or type: open YouTube, read this page..."
+              aria-label="Type a request for Jarvis"
+            />
+            <button id="ask-btn" class="soft-btn compact-btn ask-btn" type="submit">Ask</button>
+          </form>
         </div>
 
         <!-- Big Easy-Tap Page Actions -->
@@ -185,6 +203,19 @@
             <button id="type-text-btn" class="soft-btn compact-btn" type="button">Type</button>
           </div>
         </div>
+
+        <details class="frosted-card help-card">
+          <summary class="help-summary">What can I say?</summary>
+          <ul class="help-list">
+            <li><strong>"Jarvis, show numbers"</strong> then <strong>"click 3"</strong></li>
+            <li><strong>"Scroll down"</strong> · <strong>"Go back"</strong> · <strong>"Refresh"</strong></li>
+            <li><strong>"Search cats on YouTube"</strong> <span class="help-tag">AI</span></li>
+            <li><strong>"Press the login button"</strong> <span class="help-tag">AI</span></li>
+            <li><strong>"What is this page about?"</strong> <span class="help-tag">AI</span></li>
+            <li><strong>"Покажи номера"</strong> · <strong>"Нөмірлерді көрсет"</strong></li>
+            <li><strong>"Sleep"</strong> — stop listening</li>
+          </ul>
+        </details>
       </section>
 
       <!-- ================================================================ -->
@@ -237,6 +268,29 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="frosted-card">
+          <div class="section-head">
+            <h2>Click Gesture</h2>
+            <span id="gesture-status-text" class="accent-val">Long Blink</span>
+          </div>
+          <p class="helper-text">
+            The cursor follows the point <strong>between your eyes</strong>. Point at a button, then make the gesture to click.
+          </p>
+          <div class="gesture-grid" role="group" aria-label="Click gesture">
+            <button class="gesture-btn" type="button" data-gesture="blink" aria-pressed="true">Long Blink</button>
+            <button class="gesture-btn" type="button" data-gesture="mouth" aria-pressed="false">Open Mouth</button>
+            <button class="gesture-btn" type="button" data-gesture="smile" aria-pressed="false">Smile</button>
+            <button class="gesture-btn" type="button" data-gesture="off" aria-pressed="false">Off</button>
+          </div>
+          <div class="gesture-meter" aria-hidden="true">
+            <div id="gesture-meter-fill" class="gesture-meter-fill"></div>
+          </div>
+          <label class="toggle-check">
+            <input id="dwell-enabled-check" type="checkbox" checked />
+            <span>Also click by holding still for 1.2 seconds</span>
+          </label>
         </div>
 
         <div class="frosted-card">
@@ -343,6 +397,69 @@
               Safety check-in helper only — does not diagnose medical conditions or replace caregivers.
             </p>
           </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- TAB 4: GEMINI AI BRAIN                                           -->
+      <!-- ================================================================ -->
+      <section id="panel-ai" class="tab-panel" role="tabpanel" aria-labelledby="tab-ai" hidden>
+        <div class="section-title-block">
+          <h2 class="sub-hero-title">AI Brain</h2>
+          <span id="ai-status-chip" class="mini-chip" data-state="off">Offline mode</span>
+        </div>
+
+        <div class="frosted-card">
+          <p class="helper-text">
+            Connect <strong>Google Gemini</strong> (free) so Jarvis understands any wording, finds buttons by meaning,
+            answers questions about the page and replies in your language.
+          </p>
+
+          <label class="toggle-check">
+            <input id="ai-enabled-check" type="checkbox" />
+            <span>Use Gemini AI</span>
+          </label>
+
+          <label class="field-label">
+            Gemini API key
+            <input
+              id="ai-key-input"
+              class="frosted-input"
+              type="password"
+              placeholder="Paste your free key (AIza...)"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <button id="ai-get-key-btn" class="link-btn align-start" type="button">Get a free key at Google AI Studio</button>
+
+          <label class="field-label">
+            Model
+            <select id="ai-model-select" class="frosted-input">
+              <option value="gemini-flash-lite-latest">Gemini Flash-Lite (fastest)</option>
+              <option value="gemini-flash-latest">Gemini Flash (smarter)</option>
+              <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite</option>
+              <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+            </select>
+          </label>
+
+          <label class="toggle-check">
+            <input id="ai-first-check" type="checkbox" checked />
+            <span>AI handles every request (off = AI only when simple commands don't match)</span>
+          </label>
+
+          <div class="two-col-row">
+            <button id="ai-save-btn" class="gradient-cta-btn" type="button">SAVE</button>
+            <button id="ai-test-btn" class="soft-btn" type="button">Test AI</button>
+          </div>
+          <p id="ai-test-result" class="ai-test-result" aria-live="polite"></p>
+        </div>
+
+        <div class="frosted-card ai-privacy-card">
+          <p class="helper-text">
+            AI mode sends only your words, the page title and visible button names/text to Google Gemini.
+            Your key stays on this device. Camera video is never sent. Without a key, all simple commands still work offline.
+          </p>
         </div>
       </section>
 

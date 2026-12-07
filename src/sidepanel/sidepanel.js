@@ -8,12 +8,14 @@ import { DEFAULT_EMA_ALPHA } from './headFilter.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
+import { GeminiBrain, DEFAULT_GEMINI_MODEL, GEMINI_KEY_URL } from './aiBrain.js';
 
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const tabPanels = {
   voice: document.getElementById('panel-voice'),
   head: document.getElementById('panel-head'),
   safety: document.getElementById('panel-safety'),
+  ai: document.getElementById('panel-ai'),
 };
 
 const statusOrb = document.getElementById('status-orb');
@@ -26,6 +28,10 @@ const activeTimerFill = document.getElementById('active-timer-fill');
 const transcriptBox = document.getElementById('transcript-box');
 const transcriptText = document.getElementById('transcript-text');
 const matchedActionText = document.getElementById('matched-action-text');
+const aiReplyText = document.getElementById('ai-reply-text');
+const askForm = document.getElementById('ask-form');
+const askInput = document.getElementById('ask-input');
+const askBtn = document.getElementById('ask-btn');
 const voiceChip = document.getElementById('voice-chip');
 const headChip = document.getElementById('head-chip');
 const voiceToggleBtn = document.getElementById('voice-toggle-btn');
@@ -64,6 +70,20 @@ const calibrationText = document.getElementById('calibration-text');
 const calibrationSec = document.getElementById('calibration-sec');
 const smoothingSlider = document.getElementById('smoothing-slider');
 const smoothingValue = document.getElementById('smoothing-value');
+const gestureButtons = Array.from(document.querySelectorAll('.gesture-btn'));
+const gestureStatusText = document.getElementById('gesture-status-text');
+const gestureMeterFill = document.getElementById('gesture-meter-fill');
+const dwellEnabledCheck = document.getElementById('dwell-enabled-check');
+
+const aiStatusChip = document.getElementById('ai-status-chip');
+const aiEnabledCheck = document.getElementById('ai-enabled-check');
+const aiKeyInput = document.getElementById('ai-key-input');
+const aiGetKeyBtn = document.getElementById('ai-get-key-btn');
+const aiModelSelect = document.getElementById('ai-model-select');
+const aiFirstCheck = document.getElementById('ai-first-check');
+const aiSaveBtn = document.getElementById('ai-save-btn');
+const aiTestBtn = document.getElementById('ai-test-btn');
+const aiTestResult = document.getElementById('ai-test-result');
 
 const safetySettingsToggle = document.getElementById('safety-settings-toggle');
 const safetyFormPanel = document.getElementById('safety-form-panel');
@@ -107,6 +127,7 @@ const STATE_PILL_TEXT = {
   standby: 'STANDBY',
   listening: 'LISTENING',
   speaking: 'SPEAKING',
+  thinking: 'THINKING',
   pinging: 'ACTIVE',
   connected: 'LINK OK',
   error: 'BLOCKED',
@@ -144,6 +165,7 @@ const SPHERE_CAPTIONS = {
   standby: 'SAY JARVIS',
   listening: 'LISTENING',
   speaking: 'SPEAKING',
+  thinking: 'THINKING',
   pinging: 'WORKING',
   connected: 'DONE',
   error: 'CHECK TAB',
@@ -395,6 +417,43 @@ async function handleVoiceCommand(cmd) {
         }
       );
 
+    case 'CLICK_ELEMENT':
+      return runTabCommand(
+        { type: 'CLICK_CONTEXT_ELEMENT', number: cmd.number },
+        `CLICK_ELEMENT(#${cmd.number} "${cmd.label || ''}") (AI)`,
+        ({ response }) => {
+          setUIState('connected', `Clicked: ${response.label}`, 1800);
+          appendLog('RX', `CLICK_ELEMENT(#${cmd.number}) OK -> <${response.tag}> "${response.label}"`);
+        }
+      );
+
+    case 'OPEN_URL': {
+      try {
+        const activeTab = await getTargetActiveTab();
+        appendLog('TX', `OPEN_URL(${cmd.url}) (AI)`);
+        if (activeTab && typeof activeTab.id === 'number' && !activeTab.url?.startsWith('chrome-extension://')) {
+          await chrome.tabs.update(activeTab.id, { url: cmd.url });
+        } else {
+          await chrome.tabs.create({ url: cmd.url });
+        }
+        setUIState('connected', `Opening ${new URL(cmd.url).hostname}`, 2000);
+        appendLog('RX', `OPEN_URL OK -> ${cmd.url}`);
+        return { ok: true };
+      } catch (err) {
+        setUIState('error', 'Could not open that website', 2200);
+        appendLog('ERR', String(err));
+        return { ok: false, error: err };
+      }
+    }
+
+    case 'AI_ANSWER': {
+      if (aiReplyText && cmd.reply) {
+        aiReplyText.textContent = cmd.reply;
+      }
+      setUIState('connected', 'Answered by Gemini AI', 2200);
+      return { ok: true };
+    }
+
     case 'TRIGGER_MAGNET_CLICK':
       return runTabCommand({ type: 'TRIGGER_MAGNET_CLICK' }, 'TRIGGER_MAGNET_CLICK (voice)', ({ response }) => {
         setUIState('connected', `Magnet clicked: ${response.label}`, 1600);
@@ -406,8 +465,80 @@ async function handleVoiceCommand(cmd) {
   }
 }
 
+// =========================================================================
+// Google Gemini AI Brain (Dynamic Commands + Replies)
+// =========================================================================
+
+const aiBrain = new GeminiBrain({
+  onLog: (kind, msg) => appendLog(kind, msg),
+});
+
+function updateAiStatusUI() {
+  const ready = aiBrain.isReady();
+  if (aiStatusChip) {
+    aiStatusChip.dataset.state = ready ? 'tracking' : 'off';
+    aiStatusChip.textContent = ready ? 'Gemini Active' : 'Offline mode';
+  }
+}
+
+async function getPageContextForAI() {
+  try {
+    const { response } = await sendToActiveTab({ type: 'GET_PAGE_CONTEXT' });
+    if (response?.status === 'OK') return response;
+  } catch {
+    // Restricted chrome:// page or no normal tab — Gemini can still answer or open URLs
+  }
+  return null;
+}
+
+function saveAiSettingsFromUI() {
+  const next = {
+    enabled: Boolean(aiEnabledCheck?.checked),
+    apiKey: String(aiKeyInput?.value || '').trim(),
+    model: String(aiModelSelect?.value || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL,
+    aiFirst: Boolean(aiFirstCheck?.checked),
+  };
+  aiBrain.setSettings(next);
+  updateAiStatusUI();
+  try {
+    chrome.storage.local.set({ qolqanatAiSettings: next });
+  } catch {
+    // Optional storage failure
+  }
+  return next;
+}
+
+async function restoreAiSettings() {
+  try {
+    const stored = await chrome.storage.local.get('qolqanatAiSettings');
+    const saved = stored?.qolqanatAiSettings;
+    if (saved) {
+      if (aiEnabledCheck) aiEnabledCheck.checked = Boolean(saved.enabled);
+      if (aiKeyInput && saved.apiKey) aiKeyInput.value = saved.apiKey;
+      if (aiModelSelect && saved.model) aiModelSelect.value = saved.model;
+      if (aiFirstCheck && typeof saved.aiFirst === 'boolean') aiFirstCheck.checked = saved.aiFirst;
+      aiBrain.setSettings(saved);
+    }
+  } catch {
+    // Ignore storage lookup errors
+  }
+  updateAiStatusUI();
+}
+
 const voiceAssistant = new JarvisVoiceAssistant({
   lang: 'en-US',
+  interpretWithAI: async (text) => {
+    if (!aiBrain.isReady()) return null;
+    const page = await getPageContextForAI();
+    return aiBrain.interpret(text, { lang: voiceAssistant.lang, page });
+  },
+  isAiFirst: () => Boolean(aiBrain.isReady() && aiBrain.settings.aiFirst),
+  onThinking: (active) => {
+    if (active) {
+      setUIState('thinking', 'Asking Gemini AI...', 0);
+      if (matchedActionText) matchedActionText.textContent = 'Thinking with Gemini...';
+    }
+  },
   onStateChange: ({ mode, enabled, lang, detail }) => {
     voiceToggleBtn.dataset.active = String(enabled);
     voiceToggleLabel.textContent = enabled ? 'STOP VOICE' : 'START VOICE';
@@ -423,7 +554,7 @@ const voiceAssistant = new JarvisVoiceAssistant({
     const orbState = mode === 'off' ? 'idle' : mode;
     setUIState(orbState, detail || orbLabel.textContent, 0);
   },
-  onTranscript: ({ text, isFinal, matchedAction }) => {
+  onTranscript: ({ text, isFinal, matchedAction, reply }) => {
     transcriptBox.classList.toggle('is-interim', !isFinal);
     transcriptText.textContent = `"${text}"`;
     // React visually on the 3D Jarvis Sphere with every spoken syllable / phrase!
@@ -432,6 +563,9 @@ const voiceAssistant = new JarvisVoiceAssistant({
       if (!isFinal) matchedActionText.textContent = 'Listening...';
       else if (matchedAction) matchedActionText.textContent = matchedAction;
       else matchedActionText.textContent = voiceAssistant.directMode ? 'Not recognized — try again' : 'Waiting for wake-word';
+    }
+    if (aiReplyText && reply) {
+      aiReplyText.textContent = reply;
     }
   },
   onCommand: handleVoiceCommand,
@@ -835,6 +969,35 @@ function updateCursorTelemetry({ normX, normY, snapped, label, dwellProgress, ed
   }
 }
 
+const GESTURE_LABELS = {
+  blink: 'Long Blink',
+  mouth: 'Open Mouth',
+  smile: 'Smile',
+  off: 'Off',
+};
+
+function updateGestureUI(mode) {
+  gestureButtons.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.gesture === mode));
+  });
+  if (gestureStatusText) {
+    gestureStatusText.textContent = GESTURE_LABELS[mode] || 'Off';
+  }
+}
+
+function handleGestureUpdate({ mode, active, progress, shouldClick }) {
+  if (gestureMeterFill) {
+    const pct = Math.round(Math.max(0, Math.min(1, Number(progress) || 0)) * 100);
+    gestureMeterFill.style.width = `${pct}%`;
+    gestureMeterFill.dataset.active = String(Boolean(active));
+  }
+  if (gestureStatusText) {
+    if (shouldClick) gestureStatusText.textContent = 'Clicked!';
+    else if (active) gestureStatusText.textContent = `Holding ${GESTURE_LABELS[mode] || ''}...`;
+    else gestureStatusText.textContent = GESTURE_LABELS[mode] || 'Off';
+  }
+}
+
 const headTracker = new HeadTrackingController({
   videoEl: headVideo,
   canvasEl: headCanvas,
@@ -848,6 +1011,7 @@ const headTracker = new HeadTrackingController({
   },
   onFilterSample: pushSparklineSample,
   onCursorTelemetry: updateCursorTelemetry,
+  onGesture: handleGestureUpdate,
   onSpeakCue: (text) => {
     if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
       try {
@@ -920,6 +1084,8 @@ async function restoreHeadSettings() {
     const stored = await chrome.storage.local.get([
       'qolqanatSmoothingAlpha',
       'qolqanatHeadCalibration',
+      'qolqanatGestureMode',
+      'qolqanatDwellEnabled',
     ]);
     if (typeof stored?.qolqanatSmoothingAlpha === 'number') {
       smoothingSlider.value = String(stored.qolqanatSmoothingAlpha);
@@ -930,6 +1096,16 @@ async function restoreHeadSettings() {
     }
     if (stored?.qolqanatHeadCalibration) {
       headTracker.setCalibration(stored.qolqanatHeadCalibration);
+    }
+    if (typeof stored?.qolqanatGestureMode === 'string') {
+      headTracker.setGestureMode(stored.qolqanatGestureMode);
+      updateGestureUI(stored.qolqanatGestureMode);
+    } else {
+      updateGestureUI(headTracker.gesture.mode);
+    }
+    if (typeof stored?.qolqanatDwellEnabled === 'boolean') {
+      headTracker.setDwellEnabled(stored.qolqanatDwellEnabled);
+      if (dwellEnabledCheck) dwellEnabledCheck.checked = stored.qolqanatDwellEnabled;
     }
   } catch {
     updateSmoothingLabel(DEFAULT_EMA_ALPHA);
@@ -968,6 +1144,85 @@ voiceRepliesCheck?.addEventListener('change', () => {
 cameraToggleBtn.addEventListener('click', toggleCameraTracking);
 recenterBtn?.addEventListener('click', () => headTracker.recenterOnCurrentNose());
 calibrateBtn.addEventListener('click', () => headTracker.startCalibration());
+gestureButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.gesture || 'off';
+    headTracker.setGestureMode(mode);
+    updateGestureUI(mode);
+    try {
+      chrome.storage.local.set({ qolqanatGestureMode: mode });
+    } catch {
+      // Optional storage
+    }
+  });
+});
+dwellEnabledCheck?.addEventListener('change', () => {
+  const on = Boolean(dwellEnabledCheck.checked);
+  headTracker.setDwellEnabled(on);
+  try {
+    chrome.storage.local.set({ qolqanatDwellEnabled: on });
+  } catch {
+    // Optional storage
+  }
+});
+
+// Ask Jarvis text bar (same AI + offline command pipeline without needing a mic)
+askForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = String(askInput?.value || '').trim();
+  if (!text) return;
+  if (askBtn) askBtn.disabled = true;
+  try {
+    await voiceAssistant.runCommandText(text);
+    askInput.value = '';
+  } finally {
+    if (askBtn) askBtn.disabled = false;
+  }
+});
+
+// Gemini AI tab controls
+aiGetKeyBtn?.addEventListener('click', () => {
+  chrome.tabs.create({ url: GEMINI_KEY_URL });
+});
+
+aiSaveBtn?.addEventListener('click', () => {
+  if (aiKeyInput?.value.trim() && aiEnabledCheck && !aiEnabledCheck.checked) {
+    aiEnabledCheck.checked = true;
+  }
+  const saved = saveAiSettingsFromUI();
+  if (aiTestResult) {
+    aiTestResult.dataset.state = saved.enabled && saved.apiKey ? 'ok' : 'idle';
+    aiTestResult.textContent =
+      saved.enabled && saved.apiKey
+        ? `Saved (${saved.model}). Tap "Test AI" to verify connection.`
+        : 'Saved (Offline mode — paste a free Gemini API key to enable AI).';
+  }
+  appendLog('AI', saved.enabled && saved.apiKey ? `Gemini AI enabled (${saved.model}).` : 'Gemini AI set to Offline mode.');
+});
+
+aiEnabledCheck?.addEventListener('change', saveAiSettingsFromUI);
+aiFirstCheck?.addEventListener('change', saveAiSettingsFromUI);
+aiModelSelect?.addEventListener('change', saveAiSettingsFromUI);
+
+aiTestBtn?.addEventListener('click', async () => {
+  saveAiSettingsFromUI();
+  aiTestBtn.disabled = true;
+  if (aiTestResult) {
+    aiTestResult.dataset.state = 'idle';
+    aiTestResult.textContent = 'Contacting Gemini...';
+  }
+  const res = await aiBrain.test(voiceAssistant.lang);
+  if (aiTestResult) {
+    aiTestResult.dataset.state = res.ok ? 'ok' : 'err';
+    aiTestResult.textContent = res.ok
+      ? `Connected (${res.latencyMs} ms): "${res.reply}"`
+      : `Error: ${res.error}`;
+  }
+  if (res.ok && aiReplyText && res.reply) {
+    aiReplyText.textContent = res.reply;
+  }
+  aiTestBtn.disabled = false;
+});
 smoothingSlider.addEventListener('input', () => {
   const alpha = Number(smoothingSlider.value);
   updateSmoothingLabel(alpha);
@@ -1042,7 +1297,35 @@ window.QolqanatHead = {
   },
   setCalibration: (cal) => headTracker.setCalibration(cal),
   getCalibration: () => headTracker.getCalibration(),
+  setGestureMode: (mode) => {
+    headTracker.setGestureMode(mode);
+    updateGestureUI(mode);
+  },
+  setDwellEnabled: (on) => {
+    headTracker.setDwellEnabled(on);
+    if (dwellEnabledCheck) dwellEnabledCheck.checked = Boolean(on);
+  },
   processSimulatedNose: (x, y, nowMs) => headTracker.processSimulatedNose(x, y, nowMs),
+  processSimulatedGesture: (scores, nowMs) => headTracker.processSimulatedGesture(scores, nowMs),
+};
+window.QolqanatAI = {
+  brain: aiBrain,
+  configure: (opts) => {
+    aiBrain.setSettings(opts);
+    if (aiEnabledCheck && typeof opts.enabled === 'boolean') aiEnabledCheck.checked = opts.enabled;
+    if (aiKeyInput && typeof opts.apiKey === 'string') aiKeyInput.value = opts.apiKey;
+    if (aiModelSelect && typeof opts.model === 'string') aiModelSelect.value = opts.model;
+    if (aiFirstCheck && typeof opts.aiFirst === 'boolean') aiFirstCheck.checked = opts.aiFirst;
+    updateAiStatusUI();
+  },
+  ask: (text) => voiceAssistant.runCommandText(text),
+  test: () => aiBrain.test(voiceAssistant.lang),
+  getState: () => ({
+    ready: aiBrain.isReady(),
+    model: aiBrain.settings.model,
+    aiFirst: aiBrain.settings.aiFirst,
+    historyLength: aiBrain.history.length,
+  }),
 };
 window.QolqanatSafety = {
   monitor: safetyMonitor,
@@ -1121,7 +1404,8 @@ chrome.tabs.onUpdated?.addListener((_tabId, changeInfo) => {
 restoreSavedLanguage();
 restoreHeadSettings();
 restoreSafetySettings();
+restoreAiSettings();
 restoreLargeText();
 checkHardwarePermissionsBanner();
 drawSparkline();
-appendLog('SYS', 'Qolqanat 1.0 ready — Voice (EN/RU/KZ), Local MediaPipe Head-Tracking & Critical Mode.');
+appendLog('SYS', 'Qolqanat 2.0 ready — Gemini AI Voice (EN/RU/KZ), Between-Eyes Head Mouse + Gesture Click & Safety Mode.');

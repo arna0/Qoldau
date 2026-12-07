@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import {
   CalibrationRecorder,
   DwellClickTracker,
+  GestureClickDetector,
   HeadCursorFilter,
+  extractBetweenEyesPoint,
   extractNosePoint,
+  readBlendshapeScores,
 } from '../src/sidepanel/headFilter.js';
 
 let passed = 0;
@@ -111,6 +114,61 @@ test('DwellClickTracker progresses smoothly to 1.2s, clicks once, and enforces c
   // Moving off target resets cleanly
   const tOff = dwell.update(null, 2600);
   assert.equal(tOff.progress, 0);
+});
+
+test('extractBetweenEyesPoint blends glabella (168) + inner eye corners (133, 362) and mirrors X', () => {
+  const mesh = Array.from({ length: 400 }, () => ({ x: 0.5, y: 0.5 }));
+  mesh[168] = { x: 0.4, y: 0.35 };
+  mesh[133] = { x: 0.35, y: 0.37 };
+  mesh[362] = { x: 0.45, y: 0.37 };
+  // Midpoint of inner corners = (0.40, 0.37), blended 50/50 with (0.40, 0.35) -> raw (0.40, 0.36) -> mirrored X=0.60
+  const pt = extractBetweenEyesPoint(mesh);
+  assert.ok(Math.abs(pt.x - 0.6) < 1e-6, `Expected mirrored X=0.6, got ${pt.x}`);
+  assert.ok(Math.abs(pt.y - 0.36) < 1e-6, `Expected Y=0.36, got ${pt.y}`);
+});
+
+test('readBlendshapeScores extracts blink, jawOpen and averaged smile scores cleanly', () => {
+  const scores = readBlendshapeScores([
+    { categoryName: 'eyeBlinkLeft', score: 0.8 },
+    { categoryName: 'eyeBlinkRight', score: 0.72 },
+    { categoryName: 'jawOpen', score: 0.55 },
+    { categoryName: 'mouthSmileLeft', score: 0.6 },
+    { categoryName: 'mouthSmileRight', score: 0.8 },
+  ]);
+  assert.equal(scores.blinkL, 0.8);
+  assert.equal(scores.blinkR, 0.72);
+  assert.equal(scores.jawOpen, 0.55);
+  assert.ok(Math.abs(scores.smile - 0.7) < 1e-6);
+});
+
+test('GestureClickDetector ignores quick 150ms natural blink and fires once on 400ms deliberate blink', () => {
+  const det = new GestureClickDetector({ mode: 'blink', cooldownMs: 900 });
+  // Natural quick blink (150ms): must NOT trigger
+  assert.equal(det.update({ blinkL: 0.7, blinkR: 0.7 }, 1000).shouldClick, false);
+  assert.equal(det.update({ blinkL: 0.7, blinkR: 0.7 }, 1150).shouldClick, false);
+  assert.equal(det.update({ blinkL: 0.1, blinkR: 0.1 }, 1200).released, true);
+
+  // Deliberate 400ms blink: triggers once at 400ms, ignores held frame, enforces cooldown
+  assert.equal(det.update({ blinkL: 0.75, blinkR: 0.75 }, 2000).active, true);
+  const mid = det.update({ blinkL: 0.75, blinkR: 0.75 }, 2200);
+  assert.ok(mid.progress >= 0.45 && mid.progress < 1 && !mid.shouldClick);
+  const fire = det.update({ blinkL: 0.75, blinkR: 0.75 }, 2420);
+  assert.equal(fire.shouldClick, true);
+  // Still holding eyes closed -> must not fire twice
+  assert.equal(det.update({ blinkL: 0.75, blinkR: 0.75 }, 2550).shouldClick, false);
+  // Release
+  det.update({ blinkL: 0.05, blinkR: 0.05 }, 2600);
+  // During cooldown -> must not re-engage
+  assert.equal(det.update({ blinkL: 0.8, blinkR: 0.8 }, 3000).active, false);
+});
+
+test('GestureClickDetector supports open-mouth and off modes cleanly', () => {
+  const det = new GestureClickDetector({ mode: 'mouth', cooldownMs: 800 });
+  assert.equal(det.update({ jawOpen: 0.6 }, 1000).active, true);
+  assert.equal(det.update({ jawOpen: 0.6 }, 1320).shouldClick, true);
+
+  det.setMode('off');
+  assert.equal(det.update({ jawOpen: 0.9, blinkL: 0.9, blinkR: 0.9 }, 5000).active, false);
 });
 
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);

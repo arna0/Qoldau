@@ -200,6 +200,52 @@ function startLocalDemoServer() {
         });
         return;
       }
+      if (req.method === 'POST' && req.url.startsWith('/gemini/models/')) {
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+        });
+        req.on('end', () => {
+          let parsed = {};
+          try {
+            parsed = JSON.parse(body);
+          } catch {
+            parsed = {};
+          }
+          const userText = parsed?.contents?.[0]?.parts?.[0]?.text || '';
+          const saidMatch = userText.match(/USER SAID: "([^"]*)"/);
+          const said = (saidMatch ? saidMatch[1] : '').toLowerCase();
+
+          let aiJson;
+          if (said.includes('play') || said.includes('video')) {
+            const playMatch = userText.match(/\[(\d+)\]\s+button\s+"Play Video"/i);
+            const elNum = playMatch ? Number(playMatch[1]) : 1;
+            aiJson = {
+              action: 'CLICK_ELEMENT',
+              element: elNum,
+              reply: 'Sure, pressing the Play Video button for you now.',
+            };
+          } else if (said.includes('what is this page') || said.includes('about')) {
+            aiJson = {
+              action: 'ANSWER',
+              reply: 'This is the Qolqanat test page with interactive buttons and a search form.',
+            };
+          } else {
+            aiJson = {
+              action: 'ANSWER',
+              reply: 'Hello! I am connected to Gemini and ready to help you browse.',
+            };
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              candidates: [{ content: { parts: [{ text: JSON.stringify(aiJson) }] } }],
+            })
+          );
+        });
+        return;
+      }
       if (req.url === '/page2') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end('<!DOCTYPE html><html><head><title>Qolqanat Page 2</title></head><body style="font-family:sans-serif;padding:48px;"><h1>Page 2 — Testing Jarvis Back Command</h1></body></html>');
@@ -210,7 +256,13 @@ function startLocalDemoServer() {
     });
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address();
-      resolve({ server, url: `http://127.0.0.1:${port}/`, webhookUrl: `http://127.0.0.1:${port}/webhook`, webhookPayloads });
+      resolve({
+        server,
+        url: `http://127.0.0.1:${port}/`,
+        webhookUrl: `http://127.0.0.1:${port}/webhook`,
+        geminiEndpoint: `http://127.0.0.1:${port}/gemini`,
+        webhookPayloads,
+      });
     });
   });
 }
@@ -236,6 +288,16 @@ async function sendCommand(sidepanelPage, payload) {
     const res = await window.QolqanatBridge.sendToActiveTab(msg);
     return res.response;
   }, payload);
+}
+
+async function clickInPanel(page, selector) {
+  await page.waitForSelector(selector, { timeout: 5000 });
+  await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }, selector);
+  await sleep(60);
+  await page.click(selector);
 }
 
 async function main() {
@@ -272,7 +334,7 @@ async function main() {
   });
 
   const chromePath = findChromeExecutable();
-  const { server, url: demoUrl, webhookUrl, webhookPayloads } = await startLocalDemoServer();
+  const { server, url: demoUrl, webhookUrl, geminiEndpoint, webhookPayloads } = await startLocalDemoServer();
   let browser;
 
   try {
@@ -817,31 +879,40 @@ async function main() {
     });
 
     await runTest('20. Real getUserMedia fake webcam starts, un-hides video before play, and decodes frames', async () => {
-      await sidepanelPage.click('#tab-head');
-      await sidepanelPage.evaluate(() => {
-        document.getElementById('camera-toggle-btn')?.scrollIntoView({ block: 'center' });
-      });
-      await sidepanelPage.click('#camera-toggle-btn');
+      await clickInPanel(sidepanelPage, '#tab-head');
+      await clickInPanel(sidepanelPage, '#camera-toggle-btn');
 
-      await sidepanelPage.waitForFunction(
-        () => {
-          const vid = document.getElementById('head-video');
-          const wrap = document.getElementById('camera-preview-wrap');
-          return Boolean(
-            window.QolqanatHead?.tracker?.running &&
-              wrap &&
-              !wrap.hidden &&
-              vid &&
-              vid.videoWidth > 0 &&
-              vid.videoHeight > 0
-          );
-        },
-        { timeout: 15000 }
-      );
+      try {
+        await sidepanelPage.waitForFunction(
+          () => {
+            const vid = document.getElementById('head-video');
+            const wrap = document.getElementById('camera-preview-wrap');
+            return Boolean(
+              window.QolqanatHead?.tracker?.running &&
+                wrap &&
+                !wrap.hidden &&
+                vid &&
+                vid.videoWidth > 0 &&
+                vid.videoHeight > 0
+            );
+          },
+          { timeout: 15000 }
+        );
+      } catch (err) {
+        const diag = await sidepanelPage.evaluate(() => ({
+          tabHeadSelected: document.getElementById('tab-head')?.getAttribute('aria-selected'),
+          running: window.QolqanatHead?.tracker?.running,
+          wrapHidden: document.getElementById('camera-preview-wrap')?.hidden,
+          vw: document.getElementById('head-video')?.videoWidth,
+          vh: document.getElementById('head-video')?.videoHeight,
+          logTail: document.getElementById('command-log')?.textContent?.slice(-300),
+        }));
+        throw new Error(`${err.message} | diag=${JSON.stringify(diag)}`);
+      }
 
       await sleep(500);
       // Stop camera cleanly
-      await sidepanelPage.click('#camera-toggle-btn');
+      await clickInPanel(sidepanelPage, '#camera-toggle-btn');
       await sidepanelPage.waitForFunction(
         () => !window.QolqanatHead?.tracker?.running,
         { timeout: 3000 }
@@ -859,7 +930,7 @@ async function main() {
     });
 
     await runTest('21b. Centered Voice-Reactive Sphere canvas & A+ Large Text mode work cleanly', async () => {
-      await sidepanelPage.click('#tab-voice');
+      await clickInPanel(sidepanelPage, '#tab-voice');
       const sphereInfo = await sidepanelPage.evaluate(() => {
         const canvas = document.getElementById('sphere-canvas');
         const rect = canvas?.getBoundingClientRect();
@@ -867,20 +938,125 @@ async function main() {
       });
       assert.ok(sphereInfo.width >= 150 && sphereInfo.height >= 150, 'Centered Jarvis Sphere should be prominently sized');
 
-      await sidepanelPage.click('#large-text-btn');
+      await clickInPanel(sidepanelPage, '#large-text-btn');
       const largeOn = await sidepanelPage.evaluate(() => document.body.classList.contains('large-text'));
       assert.equal(largeOn, true, 'A+ button should activate Large Text accessibility mode');
-      await sidepanelPage.click('#large-text-btn');
+      await clickInPanel(sidepanelPage, '#large-text-btn');
+    });
+
+    await runTest('21c. Gemini AI Brain: Test AI, dynamic semantic click by meaning, Ask Jarvis & dynamic reply', async () => {
+      await clickInPanel(sidepanelPage, '#tab-ai');
+      await sidepanelPage.evaluate((endpoint) => {
+        window.QolqanatAI.configure({
+          enabled: true,
+          apiKey: 'AIzaLiveE2ETestKey12345',
+          model: 'gemini-flash-lite-latest',
+          endpoint,
+          aiFirst: true,
+        });
+      }, geminiEndpoint);
+
+      // Verify AI status chip switched to Gemini Active and Test AI button succeeds
+      const chipText = await sidepanelPage.evaluate(
+        () => document.getElementById('ai-status-chip')?.textContent?.trim() || ''
+      );
+      assert.equal(chipText, 'Gemini Active');
+
+      await clickInPanel(sidepanelPage, '#ai-test-btn');
+      await sidepanelPage.waitForFunction(
+        () => document.getElementById('ai-test-result')?.dataset.state === 'ok',
+        { timeout: 4000 }
+      );
+
+      // Switch back to Voice tab and use the "Ask Jarvis" text input to click by meaning (not number!)
+      await clickInPanel(sidepanelPage, '#tab-voice');
+      const beforePlayClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
+
+      await sidepanelPage.evaluate(() => {
+        const inp = document.getElementById('ask-input');
+        inp.value = 'Could you please press the video play button?';
+      });
+      await clickInPanel(sidepanelPage, '#ask-btn');
+
+      await demoPage.waitForFunction(
+        (prev) => window.__TEST_EVENTS__.playClicks === prev + 1,
+        { timeout: 4000 },
+        beforePlayClicks
+      );
+
+      const dynamicReply = await sidepanelPage.evaluate(
+        () => document.getElementById('ai-reply-text')?.textContent?.trim() || ''
+      );
+      assert.ok(
+        dynamicReply.includes('Play Video'),
+        `Expected dynamic Gemini reply in #ai-reply-text, got: "${dynamicReply}"`
+      );
+
+      // Ask a free-form question about the current page (AI_ANSWER)
+      const qRes = await sidepanelPage.evaluate(() => window.QolqanatAI.ask('What is this page about?'));
+      assert.equal(qRes.command?.type, 'AI_ANSWER');
+      assert.ok(qRes.command?.reply?.includes('Qolqanat test page'));
+
+      // Disable AI again so remaining tests run cleanly offline
+      await sidepanelPage.evaluate(() => window.QolqanatAI.configure({ enabled: false }));
+    });
+
+    await runTest('21d. Between-Eyes Head Mouse + Face Click Gesture (short blink ignored, 400ms blink clicks)', async () => {
+      await clickInPanel(sidepanelPage, '#tab-head');
+      // Select Long Blink gesture via UI button & disable dwell so ONLY the gesture clicks
+      await clickInPanel(sidepanelPage, '.gesture-btn[data-gesture="blink"]');
+      await sidepanelPage.evaluate(() => {
+        window.QolqanatHead.setDwellEnabled(false);
+        window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.QolqanatHead.setAlpha(0.5);
+      });
+
+      const targetCoords = await demoPage.evaluate(() => {
+        const rect = document.getElementById('magnet-target-btn').getBoundingClientRect();
+        return {
+          normX: (rect.left + rect.width / 2) / window.innerWidth,
+          normY: (rect.top + rect.height / 2) / window.innerHeight,
+          beforeClicks: window.__TEST_EVENTS__.magnetClicks,
+        };
+      });
+
+      // Aim cursor onto Magnet Action button
+      await sidepanelPage.evaluate(async ({ normX, normY }) => {
+        for (let i = 0; i < 4; i += 1) {
+          await window.QolqanatHead.processSimulatedNose(normX, normY, 1000 + i * 50);
+        }
+      }, targetCoords);
+
+      // Quick 140ms natural blink -> must NOT click
+      await sidepanelPage.evaluate(async () => {
+        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 2000);
+        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 2140);
+        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.05, blinkR: 0.05 }, 2180);
+      });
+      const afterShortBlink = await demoPage.evaluate(() => window.__TEST_EVENTS__.magnetClicks);
+      assert.equal(afterShortBlink, targetCoords.beforeClicks, 'Short natural blink must not click');
+
+      // Deliberate 420ms blink -> MUST trigger magnet click!
+      const gestureOut = await sidepanelPage.evaluate(async () => {
+        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3000);
+        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3220);
+        return window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3430);
+      });
+      assert.equal(gestureOut.clicked, true, 'Deliberate 400ms blink should trigger click');
+
+      const afterLongBlink = await demoPage.evaluate(() => window.__TEST_EVENTS__.magnetClicks);
+      assert.equal(afterLongBlink, targetCoords.beforeClicks + 1, 'Magnet Action button should be clicked by blink gesture');
+
+      // Restore dwell enabled and hide cursor cleanly
+      await sidepanelPage.evaluate(() => window.QolqanatHead.setDwellEnabled(true));
+      await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
     });
 
     await runTest('22. Graceful safety guard on restricted chrome:// page', async () => {
-      await sidepanelPage.click('#tab-voice');
+      await clickInPanel(sidepanelPage, '#tab-voice');
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
       await sleep(250);
-      await sidepanelPage.evaluate(() => {
-        document.getElementById('test-connection-btn')?.scrollIntoView({ block: 'center' });
-      });
-      await sidepanelPage.click('#test-connection-btn');
+      await clickInPanel(sidepanelPage, '#test-connection-btn');
 
       await sidepanelPage.waitForFunction(
         () => document.getElementById('status-orb')?.dataset.state === 'error',

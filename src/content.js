@@ -596,6 +596,64 @@ import overlayStyles from './content.css';
   }
 
   // =========================================================================
+  // AI page context: compact snapshot of visible controls + readable text for Gemini
+  // =========================================================================
+
+  const contextElements = new Map(); // n -> HTMLElement (same numbering as badges when shown)
+
+  function getPageContext() {
+    contextElements.clear();
+    const items = [];
+    if (numbersVisible && numberedElements.size > 0) {
+      numberedElements.forEach((el, n) => {
+        if (!el.isConnected) return;
+        contextElements.set(n, el);
+        items.push({ n, tag: el.tagName.toLowerCase(), label: getAccessibleLabel(el), isInput: isEditableElement(el) });
+      });
+    } else {
+      scanVisibleInteractiveElements().forEach(({ el }, index) => {
+        const n = index + 1;
+        contextElements.set(n, el);
+        items.push({ n, tag: el.tagName.toLowerCase(), label: getAccessibleLabel(el), isInput: isEditableElement(el) });
+      });
+    }
+
+    let text = '';
+    try {
+      text = String(document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 2500);
+    } catch {
+      text = '';
+    }
+
+    return {
+      status: 'OK',
+      title: document.title || '',
+      url: window.location.href,
+      numbersVisible,
+      items: items.slice(0, 60),
+      text,
+    };
+  }
+
+  async function clickContextElement(rawNum) {
+    const n = Number(rawNum);
+    const target = contextElements.get(n) || (numbersVisible ? numberedElements.get(n) : null);
+    if (!target || !target.isConnected) {
+      return { status: 'ERROR', error: `Element #${rawNum} is no longer on screen.` };
+    }
+    const rect = target.getBoundingClientRect();
+    const editable = isEditableElement(target);
+    const label = getAccessibleLabel(target);
+    if (editable) activeInput = target;
+
+    showActionHighlight(rect, CLICK_HIGHLIGHT_MS);
+    await new Promise((resolve) => window.setTimeout(resolve, CLICK_HIGHLIGHT_MS));
+    if (target.isConnected) triggerRealisticClick(target);
+
+    return { status: 'OK', clickedNumber: n, tag: target.tagName.toLowerCase(), label, isInput: editable };
+  }
+
+  // =========================================================================
   // Feature 3: CLICK_NUMBER(n)
   // =========================================================================
 
@@ -1099,6 +1157,18 @@ import overlayStyles from './content.css';
           .then((res) => sendResponse(res))
           .catch((err) => sendResponse({ status: 'ERROR', error: String(err) }));
         return true; // Keep message channel open for 300ms highlight + click
+      }
+
+      case 'GET_PAGE_CONTEXT': {
+        sendResponse(getPageContext());
+        return false;
+      }
+
+      case 'CLICK_CONTEXT_ELEMENT': {
+        clickContextElement(message.number)
+          .then((res) => sendResponse(res))
+          .catch((err) => sendResponse({ status: 'ERROR', error: String(err) }));
+        return true;
       }
 
       case 'SCROLL': {

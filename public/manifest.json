@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Qolqanat — Hands-Free Web Assistant",
-  "version": "1.0.0",
-  "description": "Hands-free web browsing assistant using multilingual voice commands and 100% local head-tracking from Chrome's Side Panel for children with motor impairments.",
+  "version": "2.0.0",
+  "description": "Hands-free web assistant with dynamic Gemini AI voice control (EN/RU/KZ), between-eyes local head-tracking with blink/mouth click gestures, tremor smoothing, and non-medical safety check-in.",
   "permissions": [
     "sidePanel",
     "activeTab",

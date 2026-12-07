@@ -1,57 +1,55 @@
-# Qolqanat — Hands-Free Web Assistant (Chrome Extension MV3)
+# Qolqanat 2.0 — Hands-Free Web Assistant (Chrome Extension MV3)
 
-A Manifest V3 Chrome Extension designed for children with motor impairments (cerebral palsy, tremors) to enable hands-free web browsing via voice commands and head-tracking from Chrome's Side Panel.
+**Qolqanat** is a Manifest V3 Chrome Extension designed specifically for people and children with motor, tremor, or speech limitations to browse any website hands-free from Chrome's Side Panel.
 
-## Implemented Capabilities
+## Key Features
 
-### Step 1 — Extension Skeleton (MV3 + Side Panel + Tab Messaging)
-- Manifest V3 with `sidePanel`, `activeTab`, `scripting`, `storage`, `tabs`, and `'wasm-unsafe-eval'` CSP (zero external CDNs).
-- Background Service Worker (`src/background.js`) opening the Side Panel on extension icon click.
-- Minimalist Jarvis-style Side Panel (`sidepanel.html`, `src/sidepanel/`) with pulsing status orb, command log, and auto-injection recovery.
+### 1. Dynamic Google Gemini AI Voice Brain (`EN` / `RU` / `KZ`)
+- **Zero Hardcoding with Free Gemini API:** Connect a free Google AI Studio API key (`gemini-flash-lite-latest`, `gemini-flash-latest`, `gemini-2.5-flash-lite`, or `gemini-2.5-flash`) in the **AI** tab.
+- **Page-Aware Actions & Live Spoken Replies:** Gemini inspects the current page title, visible interactive buttons/inputs, and readable page text (`GET_PAGE_CONTEXT`) to:
+  - Click any button by meaning or synonym (*"Press the login button"*, *"Нажми воспроизвести"*).
+  - Open websites or search directly (*"Search jazz on YouTube"*, *"Open Wikipedia"*).
+  - Summarize or answer questions about the current page aloud in **English**, **Russian**, or **Kazakh**.
+  - Support both **Wake-Word** (`"Jarvis"`, `"Assistant"`, `"Джарвис"`, `"Көмек"`) and **Direct** listening modes, plus an **"Ask Jarvis"** text bar for microphone-free use.
+- **Instant Offline Fallback:** Works out of the box even without an API key using the fast deterministic multilingual parser (`Show numbers`, `Click 3`, `Scroll down`, `Go back`, `Type ...`, `Sleep`) and dual-layer TTS self-echo muting.
 
-### Step 2 — Universal Webpage Interaction Engine (`src/content.js` & `src/content.css`)
-- **Shadow DOM CSS Isolation:** All overlays render inside an isolated `#qolqanat-overlay-host` Shadow Root (`z-index: 2147483647`, `pointer-events: none`) so host styles never interfere and host layouts never shift.
-- **Smart Element Detection & Numbering (`SHOW_NUMBERS` / `HIDE_NUMBERS`):** Scans visible, non-occluded interactive elements (`a`, `button`, `input`, `textarea`, `select`, `[role="button"]`, `[onclick]`, etc.), renders high-contrast color-coded badges (`1, 2, 3...`), and smoothly updates positions via `requestAnimationFrame` on scroll/resize.
-- **Action Handlers:**
-  - `CLICK_NUMBER(n)`: Highlights target for 300 ms, triggers realistic `.focus()` + `.click()`, and tracks active editable inputs.
-  - `SCROLL(direction, amount)`: Smooth vertical scrolling (`up`, `down`, `top`, `bottom`) with SPA scroll-container fallback.
-  - `TYPE_TEXT(text, submit)`: React/YouTube/Google-compatible native value setter + `input` & `change` events + optional `Enter` form submission.
-  - `HIGHLIGHT_NEAREST(normX, normY)` & `TRIGGER_MAGNET_CLICK`: Smooth custom cursor with 80 px magnetic snapping, target label pill, and click ripple.
+### 2. Accurate Between-Eyes Head Mouse + Face Click Gestures (100% Local)
+- **Between-Eyes Tracking Point:** Tracks the stable midpoint between the eyes (glabella landmark `168` + inner eye corners `133` & `362`) via 100% bundled offline `@mediapipe/tasks-vision` WASM & `face_landmarker.task` (0 external CDN requests). Because this anchor stays steady during jaw/mouth movement, cursor accuracy stays locked even while talking or gesturing.
+- **Hands-Free Click Gestures:** Uses MediaPipe face blendshapes with hysteresis, hold duration, and cooldown (freezing cursor drift while holding) so you can click instantly without waiting:
+  - **Long Blink** (400 ms deliberate blink — ignores natural 100–150 ms blinks)
+  - **Open Mouth** (300 ms jaw open)
+  - **Smile** (350 ms smile)
+  - **1.2-Second Dwell-Click** (optional toggle with circular SVG progress ring)
+- **Tremor Smoothing, Calibration & Edge-Scroll:** 5-second audio-guided personal range calibration (`Center → Left → Right → Up → Down`), live **EMA (`α = 0.15`) + Deadzone** tremor filter with Raw vs. Smooth sparkline, 80 px magnetic snapping, and top/bottom 8% edge-scrolling.
 
-### Step 3 — "Jarvis" Voice Assistant (`src/sidepanel/voiceParser.js` & `src/sidepanel/voiceAssistant.js`)
-- **Continuous Speech Recognition:** Runs `SpeechRecognition` / `webkitSpeechRecognition` with `continuous = true`, `interimResults = true`, automatic restart on `onend`/recoverable errors, and live switching between **English (`en-US`)**, **Russian (`ru-RU`)**, and **Kazakh (`kk-KZ`)** (persisted via `chrome.storage.local`).
-- **Wake-Word Activation & Chained Commands:** Standby mode listens for `"Jarvis"`, `"Assistant"`, `"Джарвис"`, and `"Көмек"`, animates the orb, speaks a localized TTS confirmation, and opens an 8-second active command window with a live countdown bar (also executes chained phrases like `"Jarvis, click three"` or `"Көмек, бірді бас"`).
-- **Deterministic Multilingual Command Parser:** Instant zero-LLM mapping for `Show numbers`, `Hide numbers`, `Click / Open [number]` (digits + EN/RU/KK spoken words up to 99), `Scroll up / down`, `Back` (`chrome.tabs.goBack`), `Type / Search [text]`, and `Sleep / Stop`.
-- **Dual-Layer TTS Self-Echo Guard:** Mutes/pauses recognition while `speechSynthesis` is speaking plus a 400 ms acoustic tail cooldown and watchdog cleanup (preventing Chrome's stuck-`speaking` deadlock).
+### 3. Universal Shadow DOM Webpage Interaction Engine
+- All overlays (numbered badges, magnetic cursor, 1.2s circular dwell ring, edge-scroll pill, calm check-in veil) render inside an isolated `#qolqanat-overlay-host` Shadow Root (`z-index: 2147483647`, `pointer-events: none`).
+- Traverses open Shadow DOM trees (YouTube/Polymer, modern SPAs) with a 300 ms spatial bounding-box cache and React/Vue-safe native value setters.
 
-### Step 4 — Local MediaPipe Head-Tracking + Tremor Smoothing + 1.2s Dwell-Click (`src/sidepanel/headFilter.js` & `src/sidepanel/headTracker.js`)
-- **100% Local Offline Execution (0 CDN Requests):** Bundles `@mediapipe/tasks-vision` `.wasm` runtimes in `public/wasm/` and `face_landmarker.task` in `public/models/` directly into `dist/`.
-- **Real-Time Nose Tracking:** Captures webcam video inside the Side Panel (`getUserMedia({ video: true })`), blends nose tip (landmark `1`) + nose bridge (landmark `6`) with natural horizontal mirroring, and renders a live mirrored preview + calibration guide canvas.
-- **5-Second Guided Calibration:** Center → Left → Right → Up → Down (`minX, maxX, minY, maxY` trimmed at 5th/95th percentile) maps small 3–5 cm head movements to the full `0..1` screen and persists to `chrome.storage.local`.
-- **Tremor & Spasticity Filter:** Configurable Exponential Moving Average (EMA, default `α = 0.15`) + adaptive deadzone threshold controlled live via the **Tremor Smoothing** slider.
-- **1.2-Second Dwell-Click + Circular SVG Ring:** Streams smoothed coordinates via `HIGHLIGHT_NEAREST`, fills a smooth circular SVG progress ring around the magnetized cursor on the webpage over 1.2s, triggers `TRIGGER_MAGNET_CLICK`, and enforces post-click cooldown.
-
-### Step 5 — "Critical Mode" (Non-Medical Safety & Support Mode) (`src/sidepanel/safetyMonitor.js` & `src/sidepanel/criticalMode.js`)
-- **Configurable Ergonomic Anomaly Triggers (No Medical Diagnosis):**
-  - **Trigger A:** Face drops below calibrated lower bound or disappears from frame for `4+ seconds`.
-  - **Trigger B:** High-amplitude erratic spikes lasting `3+ seconds` followed by prolonged freeze / unresponsiveness.
+### 4. Non-Medical Critical Mode (Calm Safety Check-In)
+- **Ergonomic Anomaly Detection:** Detects prolonged out-of-frame/drop (`4+ s`) or sustained erratic spikes + unresponsiveness (`3+ s`). *Strictly a non-medical accessibility helper — makes no medical diagnosis.*
 - **Two-Phase Calm Flow:**
-  - **Phase 1 (6-Second Soft Check-In):** Gently dims both the Side Panel and active webpage (calm non-flashing Shadow DOM veil), speaks calmly via TTS (*"Are you okay? Say 'Cancel' or look at the screen if you don't need help."*), shows a large 6-second countdown and a giant **"I'm Okay (Cancel)"** button, and supports instant wake-word-free voice cancel (`Cancel` / `Отмена` / `Тоқта`) or steady look-at-screen auto-recovery.
-  - **Phase 2 (SOS Support Card):** Displays trusted contact from test settings, plays a gentle sensory-safe Web Audio chime (with **Mute Chime** toggle), triggers an optional configurable **Webhook URL** or **Telegram Bot API** notification, and saves a timestamped local event log (`chrome.storage.local`).
-- **Live Pitch Safety Net & Privacy:** Discreet **`Ctrl+Shift+S`** hotkey + **Simulate Critical Mode** button for reliable stage demos, plus an always-visible Privacy Badge confirming 100% local in-browser camera processing.
+  - **Phase 1 (6s Soft Check-In):** Gently dims Side Panel and webpage (non-flashing), asks *"Are you okay?"* via TTS, and supports giant **I'm Okay (Cancel)** button, wake-word-free voice `"Cancel"`, or steady look-at-screen recovery.
+  - **Phase 2 (Support Card):** Displays trusted contact, gentle muteable Web Audio chime, local `chrome.storage.local` event log, and optional Webhook / Telegram Bot notification.
+- **Live Demo Hotkey:** Global **`Ctrl+Shift+S`** shortcut works even when a webpage has focus.
 
-### v1.0.0 — 10/10 Production Hardening & Design Polish
-- **1-Click Hardware Setup (`permissions.html`):** Dedicated extension onboarding tab with live webcam preview + microphone level meter that permanently unlocks Chrome Side Panel Camera & Microphone permissions (plus `headTracker.js` unhide-before-play video decoding fix).
-- **High-FPS YouTube / SPA Engine:** 300 ms spatial bounding-box cache + `MutationObserver` invalidation, open Shadow DOM traversal (`querySelectorAllDeep` + `deepElementFromPoint`), and smart SPA search submit button fallback.
-- **Head-Only Hands-Free Edge-Scroll + Live Tremor Sparkline:** Top/bottom 8% edge-scroll zones let non-speaking users scroll webpages with head movement alone, while a real-time dual-line sparkline compares Raw vs Smoothed coordinates live.
-- **Global `Ctrl+Shift+S` Hotkey & Tab-Sync:** Registered via MV3 `commands` so Critical Mode triggers even when a webpage has focus, plus automatic `Show Numbers` sync on tab switch/navigation, extended voice commands (`New tab`, `Close tab`, `Refresh`, `Calibrate`), audio-guided calibration cues, and webhook URL validation + **Test Alert**.
+### 5. Accessible Glassmorphism UI & 1-Click Hardware Setup
+- **Daccord Midnight-Indigo Glassmorphism:** High-contrast translucent surfaces, centered 3D voice-reactive Jarvis sphere, live cyan–magenta horizontal audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, and collapsible `"What can I say?"` guide.
+- **1-Click Setup (`permissions.html`):** Dedicated setup tab with live camera preview and microphone meter permanently unlocks Chrome Side Panel permissions.
 
-## Quick Start & Live Tests
+## Quick Start
 
 ```bash
 npm install
-npm run build      # Builds ready-to-load MV3 extension into dist/ (with local WASM & model)
-npm test           # Runs 21 unit tests + build + 23 live visible Chrome E2E tests (44 total)
+npm run build      # Builds ready-to-load MV3 extension into dist/
+npm test           # Runs all unit tests, builds dist/, and runs live Chrome E2E tests
 ```
 
-Load `dist/` via `chrome://extensions` → **Developer mode** → **Load unpacked**, then click **Setup** (or the **Allow** banner) in the Side Panel to grant Camera & Microphone permissions in 1 click.
+1. Open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked** → select `dist/`.
+2. Click the **Qolqanat** toolbar icon to open the Side Panel.
+3. Click **Setup** (or **Allow**) once to grant Camera & Microphone permissions.
+4. *(Optional, Free)* Open the **AI** tab, click **Get a free key at Google AI Studio**, paste your key (`AIza...`), click **SAVE**, and tap **Test AI**.
+
+## Privacy
+- **Camera video is processed 100% locally in your browser and never leaves your device.**
+- When Gemini AI is enabled with your own key, only your spoken/typed request, the current page title/URL, and visible button names/text are sent to Google's Gemini API. Without a key, Qolqanat runs 100% offline.
