@@ -224,7 +224,7 @@
 
         <div class="two-col-row">
           <button id="recenter-btn" class="soft-btn" type="button" disabled>Center Cursor</button>
-          <button id="calibrate-btn" class="soft-btn" type="button" disabled>Calibrate Gaze (5 Dots)</button>
+          <button id="calibrate-btn" class="soft-btn" type="button" disabled>Calibrate 5 Edges</button>
         </div>
 
         <div id="camera-preview-wrap" class="camera-preview-wrap" hidden>
@@ -276,6 +276,10 @@
           <label class="toggle-check">
             <input id="hybrid-precision-check" type="checkbox" checked />
             <span>Hybrid Precision Mode (65% head / 35% iris)</span>
+          </label>
+          <label class="toggle-check">
+            <input id="flip-x-check" type="checkbox" />
+            <span>Flip Left / Right direction (if webcam is inverted)</span>
           </label>
           <button id="verify-pupils-btn" class="soft-btn" type="button" disabled>
             Verify Pupils (Close-Up)

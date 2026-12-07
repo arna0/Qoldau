@@ -504,5 +504,77 @@ test('Hybrid Precision Mode blends 65% head pose / 35% iris and 5-point calibrat
   assert.ok(predTL.x < 0.16 && predTL.y < 0.18, `Median fit should ignore outliers; got ${JSON.stringify(predTL)}`);
 });
 
+test('5-Edge calibration covers all 4 webpage edges, moves WITH head (never reversed), and rejects stale v1 models', () => {
+  const ids = CALIBRATION_STEPS.map((s) => s.id);
+  assert.deepEqual(ids, ['center', 'left', 'right', 'top', 'bottom']);
+
+  // Verify physically moving head LEFT/RIGHT/UP/DOWN moves cursor WITH head (never reversed!)
+  const makeShiftedHead = (shiftX = 0, shiftY = 0) => {
+    const m = Array.from({ length: 478 }, () => ({ x: 0.5 + shiftX, y: 0.5 + shiftY }));
+    m[151] = { x: 0.50 + shiftX, y: 0.25 + shiftY };
+    m[9] = { x: 0.50 + shiftX, y: 0.30 + shiftY };
+    m[107] = { x: 0.45 + shiftX, y: 0.28 + shiftY };
+    m[336] = { x: 0.55 + shiftX, y: 0.28 + shiftY };
+    m[234] = { x: 0.35 + shiftX, y: 0.50 + shiftY };
+    m[454] = { x: 0.65 + shiftX, y: 0.50 + shiftY };
+    m[10] = { x: 0.50 + shiftX, y: 0.25 + shiftY };
+    m[152] = { x: 0.50 + shiftX, y: 0.75 + shiftY };
+    m[1] = { x: 0.50 + shiftX, y: 0.50 + shiftY };
+    m[33] = { x: 0.36 + shiftX, y: 0.40 + shiftY };
+    m[133] = { x: 0.44 + shiftX, y: 0.40 + shiftY };
+    m[159] = { x: 0.40 + shiftX, y: 0.388 + shiftY };
+    m[145] = { x: 0.40 + shiftX, y: 0.412 + shiftY };
+    m[468] = { x: 0.40 + shiftX, y: 0.40 + shiftY };
+    m[362] = { x: 0.56 + shiftX, y: 0.40 + shiftY };
+    m[263] = { x: 0.64 + shiftX, y: 0.40 + shiftY };
+    m[386] = { x: 0.60 + shiftX, y: 0.388 + shiftY };
+    m[374] = { x: 0.60 + shiftX, y: 0.412 + shiftY };
+    m[473] = { x: 0.60 + shiftX, y: 0.40 + shiftY };
+    return m;
+  };
+  const center = extractGazeFeatures(makeShiftedHead(0, 0));
+  // Moving head LEFT = +x in raw unmirrored webcam -> cursor MUST move LEFT (< center.x)
+  const headMovedLeft = extractGazeFeatures(makeShiftedHead(+0.12, 0));
+  // Moving head RIGHT = -x in raw unmirrored webcam -> cursor MUST move RIGHT (> center.x)
+  const headMovedRight = extractGazeFeatures(makeShiftedHead(-0.12, 0));
+  const headMovedUp = extractGazeFeatures(makeShiftedHead(0, -0.10));
+  const headMovedDown = extractGazeFeatures(makeShiftedHead(0, +0.10));
+  assert.ok(headMovedLeft.x < center.x - 0.04, `Moving head left must move cursor left (${headMovedLeft.x} vs ${center.x})`);
+  assert.ok(headMovedRight.x > center.x + 0.04, `Moving head right must move cursor right (${headMovedRight.x} vs ${center.x})`);
+  assert.ok(headMovedUp.y < center.y - 0.03, 'Moving head up must move cursor up');
+  assert.ok(headMovedDown.y > center.y + 0.03, 'Moving head down must move cursor down');
+
+  // 5-Edge calibration automatically maps asymmetric edges AND even inverted webcam signals accurately!
+  const reg = new GazeRegressor();
+  // Simulate an INVERTED webcam where looking Left produces HIGHER x (0.72) and looking Right produces LOWER x (0.36)!
+  const edgeData = [
+    { id: 'center', gx: 0.52, gy: 0.55, tx: 0.5, ty: 0.5 },
+    { id: 'left', gx: 0.72, gy: 0.55, tx: 0.03, ty: 0.5 },
+    { id: 'right', gx: 0.36, gy: 0.55, tx: 0.97, ty: 0.5 },
+    { id: 'top', gx: 0.52, gy: 0.44, tx: 0.5, ty: 0.04 },
+    { id: 'bottom', gx: 0.52, gy: 0.71, tx: 0.5, ty: 0.96 },
+  ];
+  for (const e of edgeData) {
+    for (let k = 0; k < 5; k += 1) reg.addEdgeSample(e.id, e.gx, e.gy, e.tx, e.ty);
+    reg.addEdgeSample(e.id, 9.9, -9.9, e.tx, e.ty); // extreme outlier ignored by median!
+  }
+  assert.equal(reg.fit(), true);
+  assert.equal(reg.mode, 'edge5');
+
+  const pLeft = reg.predict({ rawGazeX: 0.72, rawGazeY: 0.55 });
+  const pRight = reg.predict({ rawGazeX: 0.36, rawGazeY: 0.55 });
+  const pTop = reg.predict({ rawGazeX: 0.52, rawGazeY: 0.44 });
+  const pBottom = reg.predict({ rawGazeX: 0.52, rawGazeY: 0.71 });
+  assert.ok(Math.abs(pLeft.x - 0.03) < 0.02, `Left edge off: ${JSON.stringify(pLeft)}`);
+  assert.ok(Math.abs(pRight.x - 0.97) < 0.02, `Right edge off: ${JSON.stringify(pRight)}`);
+  assert.ok(Math.abs(pTop.y - 0.04) < 0.02, `Top edge off: ${JSON.stringify(pTop)}`);
+  assert.ok(Math.abs(pBottom.y - 0.96) < 0.02, `Bottom edge off: ${JSON.stringify(pBottom)}`);
+
+  // Legacy unversioned v1 JSON must be rejected cleanly so stale inverted weights are auto-cleared
+  const stale = new GazeRegressor();
+  assert.equal(stale.fromJSON({ weightsX: [0, 1, 0, -5, 0, 0, 0], weightsY: [0, 0, 1, 0, -5, 0, 0] }), false);
+  assert.equal(stale.fromJSON(reg.toJSON()), true);
+});
+
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exit(1);

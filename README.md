@@ -35,7 +35,7 @@
 ### 1. 3D Eye-Gaze, Hybrid Precision & One Euro Filter (100% Local)
 - **Hybrid Precision & Iris Tracking (Default):** Captures `1280×720` HD video locally via bundled offline `@mediapipe/tasks-vision` WASM & `face_landmarker.task` (**0 external CDN requests**). Computes normalized iris position relative to bone-anchored eye corners (`33/133/468` & `362/263/473`, averaged across both eyes with 5-landmark iris centroids) and combines it with subtle 3D head pose in toggleable **Hybrid Precision Mode (`65%` head / `35%` iris)**.
 - **Blink Gate (150 ms Freeze) & One Euro Filter (`minCutoff=0.8, beta=0.05`):** Monitors Eye Aspect Ratio (`159/145` & `386/374`) to freeze cursor updates for `150 ms` on every blink so the cursor never jumps downward. Replaces basic EMA with a **One Euro Filter** + 60–120 FPS `requestAnimationFrame` glide + **110 px sticky magnetic hysteresis** (`138 px` release / `24 px` switch margin) to eliminate highlight flicker between adjacent buttons.
-- **5-Point Median On-Page Calibration (1.5 s per point):** Tap **Calibrate Gaze (5 Dots)** on any webpage and look directly at the 5 glowing bullseye targets (Center + 4 corners, `1.5 s` each). Stores the exact per-point **median** sample vector to reject blink/saccade outliers and fits a personalized 7-D Ridge Regression gaze model saved locally. Includes **Verify Pupils (Close-Up)** with live magnified dual-eye loupes and 1-tap **Forehead (Lobe)** mode.
+- **5-Edge Median On-Page Calibration (1.5 s per edge):** Tap **Calibrate 5 Edges** on any webpage and look directly at the 5 glowing bullseye targets right on **Center + Left Edge + Right Edge + Top Edge + Bottom Edge** (`1.5 s` each). Stores the exact per-edge **median** sample to ignore outliers, automatically learns your camera's exact direction (never reversed!), and maps every edge of the visible webpage accurately. Includes **Verify Pupils (Close-Up)** with live magnified dual-eye loupes, a **Flip Left/Right** toggle, and 1-tap **Forehead (Lobe)** mode.
 - **Hands-Free Click Gestures:** Choose **Long Blink** (400 ms deliberate blink), **Open Mouth** (300 ms), **Smile** (350 ms), or **Off** (disables all auto-clicking). Optional **Auto-click by holding still** (`1.5s` / `2.2s` / `3.0s`, Off by default) + top/bottom 8% edge-scroll.
 
 ### 2. "Mila" Multilingual Voice Assistant + Point & Speak (`EN` / `RU` / `KZ`)
@@ -62,7 +62,7 @@
 ```bash
 npm install
 npm run build      # Builds unpacked MV3 extension into dist/
-npm test           # Runs 46 unit tests + production build + 27 live Chrome E2E tests (73 total)
+npm test           # Runs 47 unit tests + production build + 27 live Chrome E2E tests (74 total)
 ```
 
 ## Privacy

@@ -80,6 +80,7 @@ const sensitivityValue = document.getElementById('sensitivity-value');
 const sensitivityPresetButtons = Array.from(document.querySelectorAll('.preset-btn[data-sensitivity]'));
 const trackModeButtons = Array.from(document.querySelectorAll('.track-mode-btn[data-track-mode]'));
 const hybridPrecisionCheck = document.getElementById('hybrid-precision-check');
+const flipXCheck = document.getElementById('flip-x-check');
 const pupilQualityBadge = document.getElementById('pupil-quality-badge');
 const verifyPupilsBtn = document.getElementById('verify-pupils-btn');
 const pupilVerifyHint = document.getElementById('pupil-verify-hint');
@@ -1318,6 +1319,7 @@ async function restoreHeadSettings() {
       'qolqanatHeadSensitivity',
       'qolqanatTrackingMode',
       'qolqanatHybridPrecision',
+      'qolqanatFlipX',
       'qolqanatHeadCalibration',
       'qolqanatGazeModel',
       'qolqanatPupilBaseline',
@@ -1344,11 +1346,18 @@ async function restoreHeadSettings() {
       typeof stored?.qolqanatHybridPrecision === 'boolean' ? stored.qolqanatHybridPrecision : true;
     headTracker.setHybridPrecision(hybridOn);
     if (hybridPrecisionCheck) hybridPrecisionCheck.checked = hybridOn;
+    const flipXOn = Boolean(stored?.qolqanatFlipX);
+    headTracker.setFlipX(flipXOn);
+    if (flipXCheck) flipXCheck.checked = flipXOn;
     if (stored?.qolqanatHeadCalibration) {
       headTracker.setCalibration(stored.qolqanatHeadCalibration);
     }
     if (stored?.qolqanatGazeModel) {
-      headTracker.setGazeModel(stored.qolqanatGazeModel);
+      const ok = headTracker.setGazeModel(stored.qolqanatGazeModel);
+      if (!ok) {
+        // Auto-clear legacy v1 gaze models that could have inverted yaw weights
+        chrome.storage.local.remove('qolqanatGazeModel').catch(() => {});
+      }
     }
     if (stored?.qolqanatPupilBaseline) {
       headTracker.setPupilNeutral(stored.qolqanatPupilBaseline);
@@ -1419,6 +1428,14 @@ hybridPrecisionCheck?.addEventListener('change', () => {
   const on = headTracker.setHybridPrecision(hybridPrecisionCheck.checked);
   try {
     chrome.storage.local.set({ qolqanatHybridPrecision: on });
+  } catch {
+    // Optional storage
+  }
+});
+flipXCheck?.addEventListener('change', () => {
+  const on = headTracker.setFlipX(flipXCheck.checked);
+  try {
+    chrome.storage.local.set({ qolqanatFlipX: on });
   } catch {
     // Optional storage
   }

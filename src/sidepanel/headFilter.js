@@ -14,10 +14,10 @@ export const DEFAULT_CALIBRATION = Object.freeze({
 
 export const CALIBRATION_STEPS = Object.freeze([
   { id: 'center', label: 'Look Center', arrow: '●', x: 0.5, y: 0.5, durationMs: 1500 },
-  { id: 'tl', label: 'Look Top-Left', arrow: '↖', x: 0.08, y: 0.1, durationMs: 1500 },
-  { id: 'tr', label: 'Look Top-Right', arrow: '↗', x: 0.92, y: 0.1, durationMs: 1500 },
-  { id: 'br', label: 'Look Bottom-Right', arrow: '↘', x: 0.92, y: 0.9, durationMs: 1500 },
-  { id: 'bl', label: 'Look Bottom-Left', arrow: '↙', x: 0.08, y: 0.9, durationMs: 1500 },
+  { id: 'left', label: 'Look Left Edge', arrow: '←', x: 0.03, y: 0.5, durationMs: 1500 },
+  { id: 'right', label: 'Look Right Edge', arrow: '→', x: 0.97, y: 0.5, durationMs: 1500 },
+  { id: 'top', label: 'Look Top Edge', arrow: '↑', x: 0.5, y: 0.04, durationMs: 1500 },
+  { id: 'bottom', label: 'Look Bottom Edge', arrow: '↓', x: 0.5, y: 0.96, durationMs: 1500 },
 ]);
 
 export const TOTAL_CALIBRATION_MS = CALIBRATION_STEPS.reduce((sum, s) => sum + s.durationMs, 0);
@@ -651,11 +651,12 @@ export class OneEuroFilter1D {
 export function extractGazeFeatures(
   landmarks,
   blendScores = null,
-  { aspect = 1, baseline = null, hybridPrecision = true } = {}
+  { aspect = 1, baseline = null, hybridPrecision = true, flipX = false } = {}
 ) {
   if (!Array.isArray(landmarks) || landmarks.length < 455) return null;
 
   const safeAspect = Number.isFinite(aspect) && aspect > 0.3 && aspect < 4 ? aspect : 1;
+  const xSign = flipX ? -1 : 1;
   const nose = landmarks[1];
   const cheekR = landmarks[234];
   const cheekL = landmarks[454];
@@ -663,16 +664,22 @@ export function extractGazeFeatures(
   const chin = landmarks[152];
   if (!nose || !cheekR || !cheekL || !topHead || !chin) return null;
 
-  // 1. Translation-invariant 3D Head Yaw & Pitch in aspect-corrected space
+  // 1. 3D Head Yaw & Pitch + Mirrored Head Position (both share exact same sign so moving OR turning head
+  //    ALWAYS moves the cursor WITH your head — never reversed by camera perspective!)
   const faceW = Math.max(0.04, Math.hypot((cheekL.x - cheekR.x) * safeAspect, cheekL.y - cheekR.y));
   const faceH = Math.max(0.05, Math.hypot((chin.x - topHead.x) * safeAspect, chin.y - topHead.y));
   const midCheekX = (cheekR.x + cheekL.x) / 2;
   const midCheekY = (cheekR.y + cheekL.y) / 2;
 
-  // Looking LEFT turns nose toward +x in unmirrored camera frame -> negate so LEFT is negative
+  // Looking LEFT turns nose toward +x in unmirrored camera frame -> negate so LEFT is negative, RIGHT is positive
   const yaw = -(((nose.x - midCheekX) * safeAspect) / faceW);
   // Tilting head DOWN drops nose below cheek/ear midpoint -> positive = DOWN
   const pitch = (nose.y - midCheekY) / faceH;
+
+  // Mirrored head position centered at 0 (moving head LEFT -> negative, RIGHT -> positive; UP -> negative, DOWN -> positive)
+  const headPt = extractForeheadPoint(landmarks) || { x: clamp01(1 - nose.x), y: clamp01(nose.y) };
+  const headPosX = headPt.x - 0.5;
+  const headPosY = headPt.y - 0.5;
 
   // 2. Neural Eye-Gaze Blendshapes from MediaPipe FaceLandmarker (super smooth 3D eyeball rotation)
   const b = blendScores || {};
@@ -694,36 +701,55 @@ export function extractGazeFeatures(
   const relEyeLookY = eyeLookY - (Number(base.eyeLookY) || 0);
   const relYaw = yaw - (Number(base.yaw) || 0);
   const relPitch = pitch - (Number(base.pitch) || 0);
+  const relHeadPosX = headPosX - (Number(base.headPosX) || 0);
+  const relHeadPosY = headPosY - (Number(base.headPosY) || 0);
 
   const hasNeuralBlink = typeof b.blinkL === 'number' && typeof b.blinkR === 'number' && blendScores !== null;
   const blinking = hasNeuralBlink
     ? b.blinkL > 0.62 && b.blinkR > 0.62
     : Boolean(pupil?.blinking || ear < 0.14);
 
-  // Hybrid Precision Mode: 65% head-pose orientation + 35% normalized iris-in-eye-corner gaze
+  // Hybrid Precision Mode: 65% Head (head movement + head turn) / 35% Normalized Dual-Eye Iris
   // Pure Iris Mode (toggle off): primarily iris + neural eyeLook
-  const headPoseX = clamp01(0.5 + relYaw * 1.45);
-  const headPoseY = clamp01(0.5 + relPitch * 1.65);
-  const irisGazeX = clamp01(0.5 + pupilOffsetX * 1.65 + relEyeLookX * 0.75);
-  const irisGazeY = clamp01(0.5 + pupilOffsetY * 1.65 + relEyeLookY * 0.75);
+  const headSignalX = xSign * (relHeadPosX * 0.85 + relYaw * 0.95);
+  const headSignalY = relHeadPosY * 0.85 + relPitch * 1.1;
+  const irisSignalX = xSign * (pupilOffsetX * 1.45 + relEyeLookX * 0.75);
+  const irisSignalY = pupilOffsetY * 1.45 + relEyeLookY * 0.75;
+
+  const headPoseX = clamp01(0.5 + headSignalX);
+  const headPoseY = clamp01(0.5 + headSignalY);
+  const irisGazeX = clamp01(0.5 + irisSignalX);
+  const irisGazeY = clamp01(0.5 + irisSignalY);
+
+  // Unclamped continuous gaze coordinates used by 5-edge calibration (prevents edge saturation!)
+  const rawGazeX = hybridPrecision
+    ? 0.5 + headSignalX * DEFAULT_HYBRID_HEAD_WEIGHT + irisSignalX * DEFAULT_HYBRID_IRIS_WEIGHT
+    : 0.5 + irisSignalX * 0.85 + headSignalX * 0.15;
+  const rawGazeY = hybridPrecision
+    ? 0.5 + headSignalY * DEFAULT_HYBRID_HEAD_WEIGHT + irisSignalY * DEFAULT_HYBRID_IRIS_WEIGHT
+    : 0.5 + irisSignalY * 0.85 + headSignalY * 0.15;
 
   const estX = hybridPrecision
     ? clamp01(headPoseX * DEFAULT_HYBRID_HEAD_WEIGHT + irisGazeX * DEFAULT_HYBRID_IRIS_WEIGHT)
-    : clamp01(0.5 + relEyeLookX * 0.55 + pupilOffsetX * 1.4 + relYaw * 0.15);
+    : clamp01(rawGazeX);
   const estY = hybridPrecision
     ? clamp01(headPoseY * DEFAULT_HYBRID_HEAD_WEIGHT + irisGazeY * DEFAULT_HYBRID_IRIS_WEIGHT)
-    : clamp01(0.5 + relEyeLookY * 0.55 + pupilOffsetY * 1.4 + relPitch * 0.15);
+    : clamp01(rawGazeY);
 
   // Feature vector respects Hybrid Precision toggle (pure iris mode zeros head yaw/pitch terms)
   const vector = hybridPrecision
-    ? [1, eyeLookX, eyeLookY, yaw, pitch, rawPupilOffsetX, rawPupilOffsetY]
-    : [1, eyeLookX, eyeLookY, 0, 0, rawPupilOffsetX, rawPupilOffsetY];
+    ? [1, xSign * eyeLookX, eyeLookY, xSign * yaw, pitch, xSign * rawPupilOffsetX, rawPupilOffsetY]
+    : [1, xSign * eyeLookX, eyeLookY, 0, 0, xSign * rawPupilOffsetX, rawPupilOffsetY];
 
   return {
     x: estX,
     y: estY,
+    rawGazeX,
+    rawGazeY,
     yaw,
     pitch,
+    headPosX,
+    headPosY,
     eyeLookX,
     eyeLookY,
     pupilOffsetX: rawPupilOffsetX,
@@ -778,40 +804,54 @@ function medianOf(arr) {
   return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+export const GAZE_MODEL_VERSION = 2;
+
 /**
- * Maps a 7-D gaze feature vector [1, eyeLookX, eyeLookY, yaw, pitch, pupilOffsetX, pupilOffsetY]
- * directly onto the visible webpage viewport (0..1, 0..1) via Ridge Linear Regression fitted on
- * the 5 on-page calibration bullseye points (Center + 4 corners, 1.5s each), using the exact
- * per-point MEDIAN sample vector to reject blinks, saccades, and outlier spikes.
+ * Maps calibrated gaze onto the visible webpage viewport (0..1, 0..1).
  *
- * Automatically compensates for webcam mounting offset, monitor aspect ratio, and the Chrome Side Panel!
+ * Primary mode ('edge5'): Piecewise 5-Edge Median Mapper fitted on the 5 webpage edges
+ * (Center, Left Edge, Right Edge, Top Edge, Bottom Edge — 1.5s each). Uses the exact median
+ * sample per edge to ignore outliers, compensates for asymmetric Side Panel & top-bezel
+ * offsets, and automatically locks the exact direction so head movement is NEVER reversed!
+ *
+ * Also supports general 7-D Ridge Regression for backward compatibility.
  */
 export class GazeRegressor {
   constructor({ lambda = 0.02 } = {}) {
     this.lambda = lambda;
+    this.mode = null; // 'edge5' | 'ridge'
+    this.edgeModel = null;
     this.weightsX = null;
     this.weightsY = null;
     this.samples = [];
     this.pointBuckets = new Map();
+    this.edgeBuckets = new Map();
     this.pointMedians = [];
   }
 
   reset() {
     this.samples = [];
     this.pointBuckets = new Map();
+    this.edgeBuckets = new Map();
     this.pointMedians = [];
   }
 
   clearModel() {
+    this.mode = null;
+    this.edgeModel = null;
     this.weightsX = null;
     this.weightsY = null;
     this.samples = [];
     this.pointBuckets = new Map();
+    this.edgeBuckets = new Map();
     this.pointMedians = [];
   }
 
   get isFitted() {
-    return Array.isArray(this.weightsX) && Array.isArray(this.weightsY);
+    return (
+      (this.mode === 'edge5' && Boolean(this.edgeModel)) ||
+      (Array.isArray(this.weightsX) && Array.isArray(this.weightsY))
+    );
   }
 
   addSample(featureVec, targetX, targetY) {
@@ -821,7 +861,28 @@ export class GazeRegressor {
   }
 
   /**
-   * Records a sample belonging to one of the 5 named calibration points ('center','tl','tr','br','bl').
+   * Records a scalar (gazeX, gazeY) sample for one of the 5 webpage edge calibration dots
+   * ('center', 'left', 'right', 'top', 'bottom'). Exact per-edge medians are computed on fit().
+   */
+  addEdgeSample(pointId, gazeX, gazeY, targetX, targetY) {
+    if (!pointId || !Number.isFinite(gazeX) || !Number.isFinite(gazeY)) return;
+    if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) return;
+    if (!this.edgeBuckets.has(pointId)) {
+      this.edgeBuckets.set(pointId, {
+        id: pointId,
+        tx: clamp01(targetX),
+        ty: clamp01(targetY),
+        xs: [],
+        ys: [],
+      });
+    }
+    const b = this.edgeBuckets.get(pointId);
+    b.xs.push(gazeX);
+    b.ys.push(gazeY);
+  }
+
+  /**
+   * Records a sample belonging to one of the 5 named calibration points.
    * During fit(), each point is reduced to its exact coordinate-wise MEDIAN vector so outliers are ignored.
    */
   addPointSample(pointId, featureVec, targetX, targetY) {
@@ -852,8 +913,71 @@ export class GazeRegressor {
     return out;
   }
 
+  fitEdge5() {
+    const req = ['center', 'left', 'right', 'top', 'bottom'];
+    if (!req.every((id) => this.edgeBuckets.has(id) && this.edgeBuckets.get(id).xs.length >= 1)) {
+      return false;
+    }
+    const med = {};
+    this.pointMedians = [];
+    for (const id of req) {
+      const b = this.edgeBuckets.get(id);
+      const mx = medianOf(b.xs);
+      const my = medianOf(b.ys);
+      med[id] = { x: mx, y: my, tx: b.tx, ty: b.ty, count: b.xs.length };
+      this.pointMedians.push({ id, x: mx, y: my, tx: b.tx, ty: b.ty, count: b.xs.length });
+    }
+
+    const cx = med.center.x;
+    const cy = med.center.y;
+    const totalDx = med.right.x - med.left.x;
+    const totalDy = med.bottom.y - med.top.y;
+
+    // Preserve learned sign automatically (even if a user has a hardware-mirrored webcam!),
+    // while enforcing a safe minimum span so division never explodes.
+    const xDir = Math.abs(totalDx) >= 0.015 ? Math.sign(totalDx) : 1;
+    const yDir = Math.abs(totalDy) >= 0.015 ? Math.sign(totalDy) : 1;
+    const MIN_HALF_SPAN = 0.035;
+
+    const rawLeftSpan = (cx - med.left.x) * xDir;
+    const rawRightSpan = (med.right.x - cx) * xDir;
+    const fallbackX = Math.max(MIN_HALF_SPAN, Math.abs(totalDx) / 2);
+    const leftSpan = Math.max(MIN_HALF_SPAN, rawLeftSpan > 0.015 ? rawLeftSpan : fallbackX);
+    const rightSpan = Math.max(MIN_HALF_SPAN, rawRightSpan > 0.015 ? rawRightSpan : fallbackX);
+
+    const rawTopSpan = (cy - med.top.y) * yDir;
+    const rawBottomSpan = (med.bottom.y - cy) * yDir;
+    const fallbackY = Math.max(MIN_HALF_SPAN, Math.abs(totalDy) / 2);
+    const topSpan = Math.max(MIN_HALF_SPAN, rawTopSpan > 0.015 ? rawTopSpan : fallbackY);
+    const bottomSpan = Math.max(MIN_HALF_SPAN, rawBottomSpan > 0.015 ? rawBottomSpan : fallbackY);
+
+    this.mode = 'edge5';
+    this.weightsX = null;
+    this.weightsY = null;
+    this.edgeModel = {
+      cx,
+      cy,
+      xDir,
+      yDir,
+      leftSpan,
+      rightSpan,
+      topSpan,
+      bottomSpan,
+      leftTarget: med.left.tx,
+      rightTarget: med.right.tx,
+      topTarget: med.top.ty,
+      bottomTarget: med.bottom.ty,
+    };
+    return true;
+  }
+
   fit() {
-    // Prefer exact per-point MEDIAN vectors (5 clean points, completely immune to single-frame outliers!)
+    // 1. Prefer exact 5-Edge Piecewise Median Model (immune to negative-weight inversion & outliers!)
+    if (this.fitEdge5()) {
+      return true;
+    }
+
+    // 2. General 7-D Ridge Regression fallback (for legacy 5-corner point sets & unit tests)
     let fitRows = this.samples;
     if (this.pointBuckets.size >= 5) {
       this.pointMedians = this.computePointMedians();
@@ -877,7 +1001,6 @@ export class GazeRegressor {
       }
     }
 
-    // Scale Ridge penalty gently by row count so 5 median rows & N raw rows regularize consistently
     const effLambda = this.lambda * (fitRows.length / 5);
     for (let i = 1; i < d; i += 1) {
       AtA[i][i] += effLambda;
@@ -888,13 +1011,52 @@ export class GazeRegressor {
     if (!wx || !wy || wx.some((v) => !Number.isFinite(v)) || wy.some((v) => !Number.isFinite(v))) {
       return false;
     }
+    this.mode = 'ridge';
+    this.edgeModel = null;
     this.weightsX = wx;
     this.weightsY = wy;
     return true;
   }
 
-  predict(featureVec) {
-    if (!this.isFitted || !Array.isArray(featureVec) || featureVec.length !== 7) return null;
+  predictEdge(gazeX, gazeY) {
+    if (this.mode !== 'edge5' || !this.edgeModel) return null;
+    if (!Number.isFinite(gazeX) || !Number.isFinite(gazeY)) return null;
+    const m = this.edgeModel;
+    const dx = (gazeX - m.cx) * m.xDir;
+    const dy = (gazeY - m.cy) * m.yDir;
+
+    const screenX =
+      dx < 0
+        ? 0.5 + (dx / m.leftSpan) * (0.5 - m.leftTarget)
+        : 0.5 + (dx / m.rightSpan) * (m.rightTarget - 0.5);
+    const screenY =
+      dy < 0
+        ? 0.5 + (dy / m.topSpan) * (0.5 - m.topTarget)
+        : 0.5 + (dy / m.bottomSpan) * (m.bottomTarget - 0.5);
+
+    return { x: clamp01(screenX), y: clamp01(screenY) };
+  }
+
+  recenterEdge(currentGazeX, currentGazeY) {
+    if (this.mode !== 'edge5' || !this.edgeModel) return false;
+    if (!Number.isFinite(currentGazeX) || !Number.isFinite(currentGazeY)) return false;
+    this.edgeModel.cx = currentGazeX;
+    this.edgeModel.cy = currentGazeY;
+    return true;
+  }
+
+  predict(input) {
+    if (!this.isFitted) return null;
+    if (this.mode === 'edge5' && this.edgeModel) {
+      if (input && typeof input === 'object' && !Array.isArray(input)) {
+        const gx = typeof input.rawGazeX === 'number' ? input.rawGazeX : input.x;
+        const gy = typeof input.rawGazeY === 'number' ? input.rawGazeY : input.y;
+        return this.predictEdge(gx, gy);
+      }
+      return null;
+    }
+    const featureVec = Array.isArray(input) ? input : input?.vector;
+    if (!Array.isArray(featureVec) || featureVec.length !== 7 || !this.weightsX || !this.weightsY) return null;
     let x = 0;
     let y = 0;
     for (let i = 0; i < 7; i += 1) {
@@ -906,17 +1068,37 @@ export class GazeRegressor {
 
   toJSON() {
     if (!this.isFitted) return null;
-    return { weightsX: [...this.weightsX], weightsY: [...this.weightsY] };
+    if (this.mode === 'edge5' && this.edgeModel) {
+      return { version: GAZE_MODEL_VERSION, mode: 'edge5', edgeModel: { ...this.edgeModel } };
+    }
+    return {
+      version: GAZE_MODEL_VERSION,
+      mode: 'ridge',
+      weightsX: [...this.weightsX],
+      weightsY: [...this.weightsY],
+    };
   }
 
   fromJSON(data) {
+    // Reject legacy unversioned v1 models (which could hold inverted yaw weights from underdetermined 5-pt fits!)
+    if (!data || data.version !== GAZE_MODEL_VERSION) {
+      return false;
+    }
+    if (data.mode === 'edge5' && data.edgeModel && Number.isFinite(data.edgeModel.cx)) {
+      this.mode = 'edge5';
+      this.edgeModel = { ...data.edgeModel };
+      this.weightsX = null;
+      this.weightsY = null;
+      return true;
+    }
     if (
-      data &&
       Array.isArray(data.weightsX) &&
       data.weightsX.length === 7 &&
       Array.isArray(data.weightsY) &&
       data.weightsY.length === 7
     ) {
+      this.mode = 'ridge';
+      this.edgeModel = null;
       this.weightsX = [...data.weightsX];
       this.weightsY = [...data.weightsY];
       return true;

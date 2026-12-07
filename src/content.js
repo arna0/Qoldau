@@ -1523,12 +1523,13 @@ import overlayStyles from './content.css';
 
   function handleShowCalibrationDot({ normX = 0.5, normY = 0.5, label = 'Look here', stepText = '' } = {}) {
     ensureOverlay();
-    const px = Math.max(26, Math.min(window.innerWidth - 26, Math.round(normX * window.innerWidth)));
-    const py = Math.max(26, Math.min(window.innerHeight - 26, Math.round(normY * window.innerHeight)));
+    const px = Math.max(24, Math.min(window.innerWidth - 24, Math.round(normX * window.innerWidth)));
+    const py = Math.max(24, Math.min(window.innerHeight - 24, Math.round(normY * window.innerHeight)));
     calDotEl.style.transform = `translate3d(${px}px, ${py}px, 0)`;
     calDotLabelEl.textContent = stepText ? `${stepText} · ${label}` : label;
-    // Flip label neatly so it never clips off bottom or right edges
+    // Flip label cleanly inward from whichever edge the dot sits on so it never clips offscreen
     calDotEl.classList.toggle('is-bottom-edge', normY > 0.78);
+    calDotEl.classList.toggle('is-top-edge', normY < 0.22);
     calDotEl.classList.toggle('is-right-edge', normX > 0.75);
     calDotEl.classList.toggle('is-left-edge', normX < 0.25);
     calDotEl.classList.add('is-visible');
