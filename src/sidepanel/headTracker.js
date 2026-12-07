@@ -352,6 +352,14 @@ export class HeadTrackingController {
     this.lastDwellProgress = 0;
   }
 
+  setEdgeScrollEnabled(enabled) {
+    const next = Boolean(enabled);
+    if (this.edgeScrollEnabled === next) return next;
+    this.edgeScrollEnabled = next;
+    this.onLog('HEAD', `Look up/down edge-scroll ${next ? 'ON' : 'OFF'}.`);
+    return next;
+  }
+
   /**
    * Runs one face-gesture frame. Returns true while a gesture is in progress so the
    * cursor is frozen on its current target (eyelids/jaw shift landmarks slightly).

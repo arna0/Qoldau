@@ -64,7 +64,9 @@ const headVideo = document.getElementById('head-video');
 const headCanvas = document.getElementById('head-canvas');
 const faceLockBadge = document.getElementById('face-lock-badge');
 const headTargetLabel = document.getElementById('head-target-label');
+const screenMapPad = document.getElementById('screen-map-pad');
 const screenMapDot = document.getElementById('screen-map-dot');
+const edgeScrollCheck = document.getElementById('edge-scroll-check');
 const dwellPctLabel = document.getElementById('dwell-pct-label');
 const dwellBarFill = document.getElementById('dwell-bar-fill');
 const headTabWarning = document.getElementById('head-tab-warning');
@@ -1300,6 +1302,14 @@ function applyDwellEnabledUI(enabled) {
   return on;
 }
 
+function applyEdgeScrollUI(enabled) {
+  const on = Boolean(enabled);
+  headTracker.setEdgeScrollEnabled(on);
+  if (edgeScrollCheck) edgeScrollCheck.checked = on;
+  if (screenMapPad) screenMapPad.classList.toggle('is-no-scroll', !on);
+  return on;
+}
+
 function applyTrackingModeUI(mode) {
   const next = headTracker.setTrackingMode(mode);
   trackModeButtons.forEach((btn) => {
@@ -1326,6 +1336,7 @@ async function restoreHeadSettings() {
       'qolqanatGestureMode',
       'qolqanatDwellEnabled',
       'qolqanatDwellMs',
+      'qolqanatEdgeScrollEnabled',
     ]);
     if (typeof stored?.qolqanatSmoothingAlpha === 'number') {
       smoothingSlider.value = String(stored.qolqanatSmoothingAlpha);
@@ -1375,11 +1386,15 @@ async function restoreHeadSettings() {
     applyDwellEnabledUI(
       typeof stored?.qolqanatDwellEnabled === 'boolean' ? stored.qolqanatDwellEnabled : false
     );
+    applyEdgeScrollUI(
+      typeof stored?.qolqanatEdgeScrollEnabled === 'boolean' ? stored.qolqanatEdgeScrollEnabled : true
+    );
   } catch {
     headTracker.setSmoothingAlpha(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
     updateSmoothingLabel(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
     applyDwellTimeUI(DEFAULT_UI_DWELL_MS);
     applyDwellEnabledUI(false);
+    applyEdgeScrollUI(true);
   }
 }
 
@@ -1462,6 +1477,14 @@ dwellEnabledCheck?.addEventListener('change', () => {
   const on = applyDwellEnabledUI(dwellEnabledCheck.checked);
   try {
     chrome.storage.local.set({ qolqanatDwellEnabled: on });
+  } catch {
+    // Optional storage
+  }
+});
+edgeScrollCheck?.addEventListener('change', () => {
+  const on = applyEdgeScrollUI(edgeScrollCheck.checked);
+  try {
+    chrome.storage.local.set({ qolqanatEdgeScrollEnabled: on });
   } catch {
     // Optional storage
   }
@@ -1649,6 +1672,7 @@ window.QolqanatHead = {
   },
   setDwellEnabled: (on) => applyDwellEnabledUI(on),
   setDwellMs: (ms) => applyDwellTimeUI(ms),
+  setEdgeScrollEnabled: (on) => applyEdgeScrollUI(on),
   processSimulatedNose: (x, y, nowMs) => headTracker.processSimulatedNose(x, y, nowMs),
   processSimulatedGesture: (scores, nowMs) => headTracker.processSimulatedGesture(scores, nowMs),
 };

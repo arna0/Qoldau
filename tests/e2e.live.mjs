@@ -925,6 +925,23 @@ async function main() {
       await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
       await sendCommand(sidepanelPage, { type: 'SCROLL', direction: 'top' });
       await sleep(300);
+
+      // Verify turning look-up/down edge-scroll OFF disables page scrolling completely
+      await sidepanelPage.evaluate(async () => {
+        window.QolqanatHead.setEdgeScrollEnabled(false);
+        window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.QolqanatHead.setSensitivity(1.0);
+        window.QolqanatHead.setAlpha(0.6);
+        for (let i = 0; i < 4; i += 1) {
+          await window.QolqanatHead.processSimulatedNose(0.5, 0.97, 8000 + i * 220);
+        }
+      });
+      await sleep(250);
+      const scrollAfterDisabled = await demoPage.evaluate(() => window.scrollY);
+      assert.equal(scrollAfterDisabled, 0, `Edge-scroll OFF must not scroll page, got scrollY=${scrollAfterDisabled}`);
+      await sidepanelPage.evaluate(() => window.QolqanatHead.setEdgeScrollEnabled(true));
+      await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
+      await sleep(200);
     });
 
     await runTest('20. Real getUserMedia fake webcam starts, un-hides video before play, and decodes frames', async () => {
