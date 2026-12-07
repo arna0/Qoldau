@@ -26,6 +26,10 @@ export class HeadTrackingController {
     onLog = () => {},
     onDwellClick = () => {},
     onFrameSample = () => {},
+    onBeforeVideoPlay = () => {},
+    onPermissionNeeded = () => {},
+    onFilterSample = () => {},
+    onSpeakCue = () => {},
   }) {
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
@@ -36,6 +40,10 @@ export class HeadTrackingController {
     this.onLog = onLog;
     this.onDwellClick = onDwellClick;
     this.onFrameSample = onFrameSample;
+    this.onBeforeVideoPlay = onBeforeVideoPlay;
+    this.onPermissionNeeded = onPermissionNeeded;
+    this.onFilterSample = onFilterSample;
+    this.onSpeakCue = onSpeakCue;
 
     this.filter = new HeadCursorFilter({
       alpha: DEFAULT_EMA_ALPHA,
@@ -50,6 +58,7 @@ export class HeadTrackingController {
     this.running = false;
     this.calibrating = false;
     this.calibrationStartTs = 0;
+    this.lastCalibrationStepId = null;
 
     this.rafId = null;
     this.lastVideoTime = -1;
@@ -58,6 +67,8 @@ export class HeadTrackingController {
     this.lastDwellProgress = 0;
     this.lastTargetId = null;
     this.lastSnappedLabel = null;
+    this.loggedInferenceError = false;
+    this.edgeScrollEnabled = true;
   }
 
   getAssetUrls() {
@@ -144,11 +155,29 @@ export class HeadTrackingController {
         audio: false,
       });
 
+      // CRITICAL CHROME FIX: Unhide video container BEFORE calling play()
+      // so Chrome actually decodes frames instead of staying at 0x0!
+      this.onBeforeVideoPlay();
       this.videoEl.srcObject = this.stream;
+
+      await new Promise((resolve) => {
+        if (this.videoEl.readyState >= 1 && this.videoEl.videoWidth > 0) {
+          resolve();
+          return;
+        }
+        const onReady = () => {
+          this.videoEl.removeEventListener('loadedmetadata', onReady);
+          resolve();
+        };
+        this.videoEl.addEventListener('loadedmetadata', onReady);
+        window.setTimeout(resolve, 1500);
+      });
+
       await this.videoEl.play();
 
       this.running = true;
       this.lastVideoTime = -1;
+      this.loggedInferenceError = false;
       this.filter.reset();
       this.dwell.reset();
       this.lastDwellProgress = 0;
@@ -156,18 +185,22 @@ export class HeadTrackingController {
       this.onStateChange({
         running: true,
         status: 'tracking',
-        detail: 'Head-tracking active (move head to steer cursor)',
+        detail: `Head-tracking active (${this.videoEl.videoWidth || 640}×${this.videoEl.videoHeight || 480})`,
         alpha: this.filter.alpha,
       });
-      this.onLog('SYS', 'Camera head-tracking started (nose tip + bridge, 1.2s dwell-click).');
+      this.onLog('SYS', 'Camera head-tracking started (nose tip + bridge, edge-scroll, 1.2s dwell-click).');
 
       this.loop();
       return true;
     } catch (error) {
       this.stop({ silent: true });
+      const errName = error?.name || 'Error';
       const msg = error instanceof Error ? error.message : String(error);
-      this.onStateChange({ running: false, status: 'error', detail: `Camera error: ${msg}` });
-      this.onLog('ERR', `Head-tracking failed to start: ${msg}`);
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        this.onPermissionNeeded('camera');
+      }
+      this.onStateChange({ running: false, status: 'error', detail: `Camera error (${errName}): ${msg}` });
+      this.onLog('ERR', `Head-tracking failed to start (${errName}): ${msg}`);
       return false;
     }
   }
@@ -214,13 +247,14 @@ export class HeadTrackingController {
     this.calibrator.reset();
     this.calibrating = true;
     this.calibrationStartTs = performance.now();
+    this.lastCalibrationStepId = null;
     this.dwell.reset();
     this.onStateChange({
       running: true,
       status: 'calibrating',
       detail: 'Calibration (5s): Look Center',
     });
-    this.onLog('SYS', 'Started 5-second head calibration: Center -> Left -> Right -> Up -> Down.');
+    this.onLog('SYS', 'Started 5-second audio-guided head calibration: Center -> Left -> Right -> Up -> Down.');
     return true;
   }
 
@@ -233,9 +267,11 @@ export class HeadTrackingController {
     if (elapsed >= TOTAL_CALIBRATION_MS) {
       const range = this.calibrator.computeRange();
       this.calibrating = false;
+      this.lastCalibrationStepId = null;
       this.filter.setCalibration(range);
       this.filter.reset();
 
+      this.onSpeakCue('Calibration complete');
       this.onCalibrationTick({ active: false, progress: 1, step: null, range });
       this.onStateChange({
         running: true,
@@ -258,6 +294,11 @@ export class HeadTrackingController {
         currentStep = step;
         break;
       }
+    }
+
+    if (currentStep.id !== this.lastCalibrationStepId) {
+      this.lastCalibrationStepId = currentStep.id;
+      this.onSpeakCue(currentStep.label);
     }
 
     this.onCalibrationTick({
@@ -306,6 +347,7 @@ export class HeadTrackingController {
         normX,
         normY,
         dwellProgress: this.lastDwellProgress,
+        edgeScroll: this.edgeScrollEnabled,
       });
 
       if (!response || response.status !== 'OK') {
@@ -346,6 +388,12 @@ export class HeadTrackingController {
    */
   async processSimulatedNose(rawX, rawY, nowMs = Date.now()) {
     const filtered = this.filter.update(rawX, rawY);
+    this.onFilterSample({
+      rawX: filtered.mappedX,
+      normX: filtered.normX,
+      suppressedByDeadzone: filtered.suppressedByDeadzone,
+      faceDetected: true,
+    });
     const streamRes = await this.streamPointToPage(filtered.normX, filtered.normY, nowMs);
     return { filtered, streamRes };
   }
@@ -360,6 +408,8 @@ export class HeadTrackingController {
       this.landmarker &&
       this.videoEl &&
       this.videoEl.readyState >= 2 &&
+      this.videoEl.videoWidth > 0 &&
+      this.videoEl.videoHeight > 0 &&
       this.videoEl.currentTime !== this.lastVideoTime
     ) {
       this.lastVideoTime = this.videoEl.currentTime;
@@ -367,8 +417,11 @@ export class HeadTrackingController {
         const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
         const landmarks = result?.faceLandmarks?.[0];
         nose = extractNosePoint(landmarks);
-      } catch {
-        // Skip single dropped video frame
+      } catch (err) {
+        if (!this.loggedInferenceError) {
+          this.loggedInferenceError = true;
+          this.onLog('ERR', `FaceLandmarker inference frame error: ${err?.message || err}`);
+        }
       }
     }
 
@@ -382,10 +435,18 @@ export class HeadTrackingController {
 
       if (nose && !suppressCursor) {
         const filtered = this.filter.update(nose.x, nose.y);
+        this.onFilterSample({
+          rawX: filtered.mappedX,
+          normX: filtered.normX,
+          suppressedByDeadzone: filtered.suppressedByDeadzone,
+          faceDetected: true,
+        });
         if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
           this.lastSendTs = nowPerf;
           this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
         }
+      } else if (!nose) {
+        this.onFilterSample({ faceDetected: false });
       }
     }
 

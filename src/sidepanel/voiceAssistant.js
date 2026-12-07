@@ -71,6 +71,8 @@ export class JarvisVoiceAssistant {
     onActiveTimerTick = () => {},
     isInCriticalCheckin = () => false,
     onCriticalCancel = () => {},
+    onPermissionNeeded = () => {},
+    onAudioActivity = () => {},
   } = {}) {
     this.lang = SUPPORTED_LANGUAGES[lang] ? lang : 'en-US';
     this.onStateChange = onStateChange;
@@ -80,6 +82,8 @@ export class JarvisVoiceAssistant {
     this.onActiveTimerTick = onActiveTimerTick;
     this.isInCriticalCheckin = isInCriticalCheckin;
     this.onCriticalCancel = onCriticalCancel;
+    this.onPermissionNeeded = onPermissionNeeded;
+    this.onAudioActivity = onAudioActivity;
 
     this.enabled = false;
     this.micEnabled = false;
@@ -168,7 +172,8 @@ export class JarvisVoiceAssistant {
     if (!skipPermissionCheck) {
       const hasMic = await this.ensureMicrophonePermission();
       if (!hasMic) {
-        this.setMode('error', 'Microphone permission required');
+        this.onPermissionNeeded('microphone');
+        this.setMode('error', 'Microphone setup needed — click Setup Mic & Camera');
         return false;
       }
     }
@@ -251,6 +256,11 @@ export class JarvisVoiceAssistant {
       this.intentionalStop = false;
     };
 
+    recognition.onsoundstart = () => this.onAudioActivity(true);
+    recognition.onspeechstart = () => this.onAudioActivity(true);
+    recognition.onsoundend = () => this.onAudioActivity(false);
+    recognition.onspeechend = () => this.onAudioActivity(false);
+
     recognition.onresult = (event) => {
       // CRUCIAL ECHO GUARD: Ignore any speech captured while Jarvis is speaking or during echo tail
       if (this.shouldIgnoreInput()) {
@@ -288,9 +298,11 @@ export class JarvisVoiceAssistant {
 
       if (FATAL_ERRORS.has(code)) {
         this.enabled = false;
+        this.micEnabled = false;
         this.clearActiveWindow();
-        this.setMode('error', `Mic error: ${code}`);
-        this.onLog('ERR', `SpeechRecognition stopped (${code}). Check Chrome microphone permissions.`);
+        this.onPermissionNeeded('microphone');
+        this.setMode('error', `Mic blocked (${code}) — click Setup Mic & Camera`);
+        this.onLog('ERR', `SpeechRecognition stopped (${code}). Use "Setup Mic & Camera" to grant permission in a Chrome tab.`);
         return;
       }
 

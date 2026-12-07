@@ -233,9 +233,22 @@ export class CriticalModeController {
     return eventRecord;
   }
 
+  isSafeHttpUrl(rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }
+
   async sendWebhookNotification(eventRecord) {
     const url = String(this.settings.webhookUrl || '').trim();
     if (!url) return 'not_configured';
+    if (!this.isSafeHttpUrl(url)) {
+      this.onLog('ERR', 'Webhook URL rejected: only http:// or https:// URLs are allowed.');
+      return 'invalid_url';
+    }
 
     try {
       const res = await fetch(url, {
@@ -256,6 +269,21 @@ export class CriticalModeController {
       this.onLog('ERR', `Webhook delivery error: ${msg}`);
       return msg;
     }
+  }
+
+  async sendTestAlert() {
+    const testEvent = {
+      id: `test-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      triggerType: 'TEST_PING',
+      summary: 'Qolqanat Test Alert — Webhook / Telegram connection check',
+      trustedContact: this.settings.contactName || 'Trusted Caregiver (Demo)',
+    };
+    const [webhookStatus, telegramStatus] = await Promise.all([
+      this.sendWebhookNotification(testEvent),
+      this.sendTelegramNotification(testEvent),
+    ]);
+    return { webhookStatus, telegramStatus };
   }
 
   async sendTelegramNotification(eventRecord) {

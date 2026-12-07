@@ -117,6 +117,8 @@ function startLocalDemoServer() {
     <div class="magnet-zone">
       <button id="magnet-target-btn" type="button">Magnet Action</button>
     </div>
+
+    <div id="shadow-host-widget" style="margin-top: 16px;"></div>
   </div>
 
   <div class="spacer"></div>
@@ -130,11 +132,23 @@ function startLocalDemoServer() {
     window.__TEST_EVENTS__ = {
       playClicks: 0,
       magnetClicks: 0,
+      shadowClicks: 0,
       inputEvents: 0,
       changeEvents: 0,
       formSubmits: 0,
       lastInputValue: '',
     };
+
+    // Mount an open Shadow DOM component (like YouTube Polymer / Reddit widgets)
+    const widgetHost = document.getElementById('shadow-host-widget');
+    const widgetRoot = widgetHost.attachShadow({ mode: 'open' });
+    const shadowBtn = document.createElement('button');
+    shadowBtn.textContent = 'Shadow Widget Action';
+    shadowBtn.style.cssText = 'padding:10px 16px;border-radius:8px;background:#334155;color:#fff;border:none;font-weight:600;cursor:pointer;';
+    shadowBtn.addEventListener('click', () => {
+      window.__TEST_EVENTS__.shadowClicks += 1;
+    });
+    widgetRoot.appendChild(shadowBtn);
 
     const statusEl = document.getElementById('event-status');
 
@@ -225,9 +239,9 @@ async function sendCommand(sidepanelPage, payload) {
 }
 
 async function main() {
-  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (Steps 1–5) ===\n');
+  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (10/10 Release) ===\n');
 
-  await runTest('1. Manifest V3 schema, permissions, content.css & wasm-unsafe-eval CSP', async () => {
+  await runTest('1. Manifest V3 schema, permissions, global commands, content.css & wasm-unsafe-eval CSP', async () => {
     const manifestPath = path.join(DIST, 'manifest.json');
     assert.ok(fs.existsSync(manifestPath), 'dist/manifest.json missing');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -237,20 +251,24 @@ async function main() {
       assert.ok(manifest.permissions.includes(perm), `Missing permission: ${perm}`);
     }
     assert.equal(manifest.side_panel?.default_path, 'sidepanel.html');
+    assert.ok(manifest.commands?.['trigger-critical-mode'], 'Global Ctrl+Shift+S command missing');
     assert.ok(manifest.content_scripts?.[0]?.css?.includes('content.css'), 'content.css not declared');
     const csp = manifest.content_security_policy?.extension_pages || '';
     assert.ok(csp.includes("'wasm-unsafe-eval'"), 'CSP missing wasm-unsafe-eval');
     assert.ok(!csp.includes('http://') && !csp.includes('https://'), 'CSP must not reference external CDNs');
   });
 
-  await runTest('2. Self-contained IIFE content.js, dist/content.css & zero inline sidepanel scripts', async () => {
+  await runTest('2. Self-contained IIFE content.js, dist/content.css, permissions.html & zero inline scripts', async () => {
     assert.ok(fs.existsSync(path.join(DIST, 'content.css')), 'dist/content.css missing');
+    assert.ok(fs.existsSync(path.join(DIST, 'permissions.html')), 'dist/permissions.html missing');
     const contentJs = fs.readFileSync(path.join(DIST, 'content.js'), 'utf8');
     assert.ok(!/^\s*import\s+/m.test(contentJs), 'dist/content.js must not contain top-level ES imports');
 
-    const sidepanelHtml = fs.readFileSync(path.join(DIST, 'sidepanel.html'), 'utf8');
-    const inlineScripts = [...sidepanelHtml.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>/gi)];
-    assert.equal(inlineScripts.length, 0, 'dist/sidepanel.html must not contain inline scripts');
+    for (const htmlFile of ['sidepanel.html', 'permissions.html']) {
+      const htmlContent = fs.readFileSync(path.join(DIST, htmlFile), 'utf8');
+      const inlineScripts = [...htmlContent.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>/gi)];
+      assert.equal(inlineScripts.length, 0, `dist/${htmlFile} must not contain inline scripts`);
+    }
   });
 
   const chromePath = findChromeExecutable();
@@ -266,6 +284,8 @@ async function main() {
       ignoreDefaultArgs: ['--disable-extensions'],
       args: [
         '--enable-unsafe-extension-debugging',
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
         '--window-size=920,780',
         '--window-position=40,50',
         '--no-first-run',
@@ -447,8 +467,8 @@ async function main() {
         return {
           nearNormX: Math.max(0, (rect.left - 45) / window.innerWidth),
           nearNormY: (rect.top + rect.height / 2) / window.innerHeight,
-          farNormX: 0.02,
-          farNormY: 0.96,
+          farNormX: 0.98,
+          farNormY: 0.04,
         };
       });
 
@@ -762,7 +782,81 @@ async function main() {
       );
     });
 
-    await runTest('18. Graceful safety guard on restricted chrome:// page', async () => {
+    await runTest('18. Deep Shadow DOM walker detects & clicks buttons inside open Shadow Roots', async () => {
+      const res = await sendCommand(sidepanelPage, { type: 'SHOW_NUMBERS' });
+      const shadowItem = res.items.find((i) => i.label.includes('Shadow Widget Action'));
+      assert.ok(shadowItem, 'Open Shadow DOM button should be detected and numbered');
+
+      await sendCommand(sidepanelPage, { type: 'CLICK_NUMBER', number: shadowItem.n });
+      const shadowClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.shadowClicks);
+      assert.equal(shadowClicks, 1, 'Shadow DOM widget button should have been clicked');
+      await sendCommand(sidepanelPage, { type: 'HIDE_NUMBERS' });
+    });
+
+    await runTest('19. Hands-free Head Edge-Scroll zone smoothly scrolls page without voice', async () => {
+      await sendCommand(sidepanelPage, { type: 'SCROLL', direction: 'top' });
+      await sleep(300);
+
+      for (let i = 0; i < 4; i += 1) {
+        const res = await sendCommand(sidepanelPage, {
+          type: 'HIGHLIGHT_NEAREST',
+          normX: 0.5,
+          normY: 0.96,
+          edgeScroll: true,
+        });
+        assert.equal(res.edgeScrolling, 'down');
+        await sleep(220);
+      }
+
+      const scrolledY = await demoPage.evaluate(() => window.scrollY);
+      assert.ok(scrolledY > 80, `Edge-scroll should have scrolled page down, got scrollY=${scrolledY}`);
+      await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
+      await sendCommand(sidepanelPage, { type: 'SCROLL', direction: 'top' });
+      await sleep(300);
+    });
+
+    await runTest('20. Real getUserMedia fake webcam starts, un-hides video before play, and decodes frames', async () => {
+      await sidepanelPage.evaluate(() => {
+        document.getElementById('camera-toggle-btn')?.scrollIntoView({ block: 'center' });
+      });
+      await sidepanelPage.click('#camera-toggle-btn');
+
+      await sidepanelPage.waitForFunction(
+        () => {
+          const vid = document.getElementById('head-video');
+          const wrap = document.getElementById('camera-preview-wrap');
+          return Boolean(
+            window.QolqanatHead?.tracker?.running &&
+              wrap &&
+              !wrap.hidden &&
+              vid &&
+              vid.videoWidth > 0 &&
+              vid.videoHeight > 0
+          );
+        },
+        { timeout: 8000 }
+      );
+
+      await sleep(500);
+      // Stop camera cleanly
+      await sidepanelPage.click('#camera-toggle-btn');
+      await sidepanelPage.waitForFunction(
+        () => !window.QolqanatHead?.tracker?.running,
+        { timeout: 3000 }
+      );
+    });
+
+    await runTest('21. Dedicated permissions.html setup tab loads cleanly', async () => {
+      const permPage = await browser.newPage();
+      await permPage.goto(`chrome-extension://${extensionId}/permissions.html`, {
+        waitUntil: 'domcontentloaded',
+      });
+      const heading = await permPage.evaluate(() => document.querySelector('h1')?.textContent?.trim());
+      assert.equal(heading, 'Qolqanat Hardware Setup');
+      await permPage.close();
+    });
+
+    await runTest('22. Graceful safety guard on restricted chrome:// page', async () => {
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
       await sleep(250);
       await sidepanelPage.click('#test-connection-btn');

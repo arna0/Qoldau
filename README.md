@@ -40,12 +40,18 @@ A Manifest V3 Chrome Extension designed for children with motor impairments (cer
   - **Phase 2 (SOS Support Card):** Displays trusted contact from test settings, plays a gentle sensory-safe Web Audio chime (with **Mute Chime** toggle), triggers an optional configurable **Webhook URL** or **Telegram Bot API** notification, and saves a timestamped local event log (`chrome.storage.local`).
 - **Live Pitch Safety Net & Privacy:** Discreet **`Ctrl+Shift+S`** hotkey + **Simulate Critical Mode** button for reliable stage demos, plus an always-visible Privacy Badge confirming 100% local in-browser camera processing.
 
+### v1.0.0 — 10/10 Production Hardening & Design Polish
+- **1-Click Hardware Setup (`permissions.html`):** Dedicated extension onboarding tab with live webcam preview + microphone level meter that permanently unlocks Chrome Side Panel Camera & Microphone permissions (plus `headTracker.js` unhide-before-play video decoding fix).
+- **High-FPS YouTube / SPA Engine:** 300 ms spatial bounding-box cache + `MutationObserver` invalidation, open Shadow DOM traversal (`querySelectorAllDeep` + `deepElementFromPoint`), and smart SPA search submit button fallback.
+- **Head-Only Hands-Free Edge-Scroll + Live Tremor Sparkline:** Top/bottom 8% edge-scroll zones let non-speaking users scroll webpages with head movement alone, while a real-time dual-line sparkline compares Raw vs Smoothed coordinates live.
+- **Global `Ctrl+Shift+S` Hotkey & Tab-Sync:** Registered via MV3 `commands` so Critical Mode triggers even when a webpage has focus, plus automatic `Show Numbers` sync on tab switch/navigation, extended voice commands (`New tab`, `Close tab`, `Refresh`, `Calibrate`), audio-guided calibration cues, and webhook URL validation + **Test Alert**.
+
 ## Quick Start & Live Tests
 
 ```bash
 npm install
 npm run build      # Builds ready-to-load MV3 extension into dist/ (with local WASM & model)
-npm test           # Runs 20 unit tests + build + 19 live visible Chrome E2E tests (39 total)
+npm test           # Runs 21 unit tests + build + 23 live visible Chrome E2E tests (44 total)
 ```
 
-Load `dist/` via `chrome://extensions` → **Developer mode** → **Load unpacked**.
+Load `dist/` via `chrome://extensions` → **Developer mode** → **Load unpacked**, then click **Setup** (or the **Allow** banner) in the Side Panel to grant Camera & Microphone permissions in 1 click.

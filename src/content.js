@@ -49,6 +49,41 @@ import overlayStyles from './content.css';
   let criticalVeilEl = null;
   let criticalTitleEl = null;
   let criticalSubEl = null;
+  let edgeScrollEl = null;
+
+  // Spatial cache (300ms TTL, invalidated on scroll/resize/DOM mutations) for <0.1ms 60fps cursor snapping
+  const SPATIAL_CACHE_TTL_MS = 300;
+  const EDGE_SCROLL_THRESHOLD = 0.08;
+  const EDGE_SCROLL_INTERVAL_MS = 180;
+  let cachedInteractiveItems = null;
+  let cachedInteractiveTs = 0;
+  let lastEdgeScrollTs = 0;
+  let cacheInvalidationObserver = null;
+
+  function invalidateSpatialCache() {
+    cachedInteractiveItems = null;
+    cachedInteractiveTs = 0;
+  }
+
+  function ensureCacheListeners() {
+    if (cacheInvalidationObserver) return;
+    window.addEventListener('scroll', invalidateSpatialCache, { capture: true, passive: true });
+    window.addEventListener('resize', invalidateSpatialCache, { passive: true });
+
+    if (typeof MutationObserver === 'function' && document.documentElement) {
+      cacheInvalidationObserver = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          if (m.target && m.target.id === HOST_ID) continue;
+          invalidateSpatialCache();
+          break;
+        }
+      });
+      cacheInvalidationObserver.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+      });
+    }
+  }
 
   const DWELL_RADIUS = 22;
   const DWELL_CIRCUMFERENCE = 2 * Math.PI * DWELL_RADIUS;
@@ -176,16 +211,22 @@ import overlayStyles from './content.css';
     criticalBanner.append(criticalTitleEl, criticalSubEl);
     criticalVeilEl.appendChild(criticalBanner);
 
+    // 7. Hands-free Head Edge-Scroll indicator
+    edgeScrollEl = document.createElement('div');
+    edgeScrollEl.className = 'qolqanat-edge-scroll';
+
     rootLayer.append(
       viewportFlashEl,
       badgesLayerEl,
       actionHighlightEl,
       magnetBoxEl,
       cursorEl,
-      criticalVeilEl
+      criticalVeilEl,
+      edgeScrollEl
     );
 
     shadowRoot.append(styleEl, rootLayer);
+    ensureCacheListeners();
   }
 
   // =========================================================================
@@ -218,6 +259,16 @@ import overlayStyles from './content.css';
     return String(raw).replace(/\s+/g, ' ').trim().slice(0, 48) || el.tagName.toLowerCase();
   }
 
+  function deepElementFromPoint(x, y) {
+    let el = document.elementFromPoint(x, y);
+    while (el && el.shadowRoot) {
+      const inner = el.shadowRoot.elementFromPoint(x, y);
+      if (!inner || inner === el) break;
+      el = inner;
+    }
+    return el;
+  }
+
   function isElementVisibleInViewport(el) {
     if (!el || !el.isConnected) return false;
     if (el.id === HOST_ID || el.closest(`#${HOST_ID}`)) return false;
@@ -244,7 +295,7 @@ import overlayStyles from './content.css';
       return false;
     }
 
-    // Check visible clipped center point isn't fully occluded by a modal/overlay
+    // Check visible clipped center point isn't fully occluded (piercing open Shadow Roots)
     const visLeft = Math.max(0, rect.left);
     const visRight = Math.min(vw, rect.right);
     const visTop = Math.max(0, rect.top);
@@ -253,9 +304,8 @@ import overlayStyles from './content.css';
 
     const cx = Math.min(vw - 1, Math.max(1, (visLeft + visRight) / 2));
     const cy = Math.min(vh - 1, Math.max(1, (visTop + visBottom) / 2));
-    const topEl = document.elementFromPoint(cx, cy);
+    const topEl = deepElementFromPoint(cx, cy);
     if (topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el)) {
-      // Allow labels wrapping/associated with inputs
       const isAssociatedLabel =
         topEl.tagName === 'LABEL' &&
         ((el.id && topEl.htmlFor === el.id) || topEl.contains(el));
@@ -267,8 +317,44 @@ import overlayStyles from './content.css';
     return true;
   }
 
-  function scanVisibleInteractiveElements() {
-    const candidates = Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR));
+  /**
+   * Deep selector walker that also traverses open Shadow Roots (YouTube Polymer,
+   * Reddit, modern Web Components) while skipping Qolqanat's own overlay host.
+   */
+  function querySelectorAllDeep(selector, root = document, results = [], visited = new Set()) {
+    if (!root || visited.has(root)) return results;
+    visited.add(root);
+
+    let matched;
+    try {
+      matched = root.querySelectorAll(selector);
+    } catch {
+      matched = [];
+    }
+    for (const el of matched) {
+      if (el.id === HOST_ID) continue;
+      results.push(el);
+    }
+
+    // Walk elements that own an open shadowRoot
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    let node = walker.nextNode();
+    while (node) {
+      if (node.id !== HOST_ID && node.shadowRoot) {
+        querySelectorAllDeep(selector, node.shadowRoot, results, visited);
+      }
+      node = walker.nextNode();
+    }
+    return results;
+  }
+
+  function scanVisibleInteractiveElements({ useCache = false } = {}) {
+    const now = performance.now();
+    if (useCache && cachedInteractiveItems && now - cachedInteractiveTs < SPATIAL_CACHE_TTL_MS) {
+      return cachedInteractiveItems;
+    }
+
+    const candidates = querySelectorAllDeep(INTERACTIVE_SELECTOR);
     const visible = [];
 
     for (const el of candidates) {
@@ -300,6 +386,8 @@ import overlayStyles from './content.css';
       return a.rect.left - b.rect.left;
     });
 
+    cachedInteractiveItems = deduped;
+    cachedInteractiveTs = now;
     return deduped;
   }
 
@@ -719,6 +807,15 @@ import overlayStyles from './content.css';
         } else {
           inputEl.form.submit();
         }
+      } else if (keydownNotCanceled) {
+        // SPA fallback (e.g., YouTube/Google custom search widgets without native form submit)
+        const container = inputEl.closest('form, [role="search"], header, div') || document;
+        const submitBtn = container.querySelector(
+          'button[type="submit"], button[aria-label*="Search" i], button[aria-label*="Поиск" i], button[aria-label*="Іздеу" i]'
+        );
+        if (submitBtn && submitBtn !== inputEl && isElementVisibleInViewport(submitBtn)) {
+          triggerRealisticClick(submitBtn);
+        }
       }
       submitted = true;
     }
@@ -743,7 +840,7 @@ import overlayStyles from './content.css';
   }
 
   function findNearestInteractive(px, py, radiusPx = MAGNET_RADIUS_PX) {
-    const items = scanVisibleInteractiveElements();
+    const items = scanVisibleInteractiveElements({ useCache: true });
     let best = null;
     let bestEdgeDist = Infinity;
     let bestCenterDist = Infinity;
@@ -784,7 +881,40 @@ import overlayStyles from './content.css';
     }
   }
 
-  function handleHighlightNearest(normX, normY, dwellProgress = 0) {
+  function handleEdgeScrollZone(clampedY, enabled) {
+    if (!edgeScrollEl) return null;
+    if (!enabled) {
+      edgeScrollEl.classList.remove('is-visible', 'is-top', 'is-bottom');
+      return null;
+    }
+
+    const now = performance.now();
+    if (clampedY <= EDGE_SCROLL_THRESHOLD) {
+      edgeScrollEl.textContent = '▲ Scrolling Up';
+      edgeScrollEl.classList.remove('is-bottom');
+      edgeScrollEl.classList.add('is-top', 'is-visible');
+      if (now - lastEdgeScrollTs >= EDGE_SCROLL_INTERVAL_MS) {
+        lastEdgeScrollTs = now;
+        handleScroll('up', 140);
+      }
+      return 'up';
+    }
+    if (clampedY >= 1 - EDGE_SCROLL_THRESHOLD) {
+      edgeScrollEl.textContent = '▼ Scrolling Down';
+      edgeScrollEl.classList.remove('is-top');
+      edgeScrollEl.classList.add('is-bottom', 'is-visible');
+      if (now - lastEdgeScrollTs >= EDGE_SCROLL_INTERVAL_MS) {
+        lastEdgeScrollTs = now;
+        handleScroll('down', 140);
+      }
+      return 'down';
+    }
+
+    edgeScrollEl.classList.remove('is-visible', 'is-top', 'is-bottom');
+    return null;
+  }
+
+  function handleHighlightNearest(normX, normY, dwellProgress = 0, edgeScroll = false) {
     ensureOverlay();
 
     const clampedX = Math.max(0, Math.min(1, Number(normX) || 0));
@@ -792,6 +922,7 @@ import overlayStyles from './content.css';
     const rawX = clampedX * window.innerWidth;
     const rawY = clampedY * window.innerHeight;
 
+    const edgeScrolling = handleEdgeScrollZone(clampedY, Boolean(edgeScroll));
     const nearest = findNearestInteractive(rawX, rawY, MAGNET_RADIUS_PX);
 
     if (nearest) {
@@ -828,6 +959,7 @@ import overlayStyles from './content.css';
         label,
         x: Math.round(cx),
         y: Math.round(cy),
+        edgeScrolling,
       };
     }
 
@@ -848,6 +980,7 @@ import overlayStyles from './content.css';
       label: null,
       x: Math.round(rawX),
       y: Math.round(rawY),
+      edgeScrolling,
     };
   }
 
@@ -894,6 +1027,9 @@ import overlayStyles from './content.css';
   function handleHideCursor() {
     magnetTarget = null;
     updateDwellRing(0);
+    if (edgeScrollEl) {
+      edgeScrollEl.classList.remove('is-visible', 'is-top', 'is-bottom');
+    }
     if (cursorEl) {
       cursorEl.classList.remove('is-visible', 'is-snapped', 'is-clicking');
     }
@@ -976,7 +1112,14 @@ import overlayStyles from './content.css';
       }
 
       case 'HIGHLIGHT_NEAREST': {
-        sendResponse(handleHighlightNearest(message.normX, message.normY, message.dwellProgress));
+        sendResponse(
+          handleHighlightNearest(
+            message.normX,
+            message.normY,
+            message.dwellProgress,
+            Boolean(message.edgeScroll)
+          )
+        );
         return false;
       }
 

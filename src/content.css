@@ -331,3 +331,33 @@
   font-size: 13px;
   color: #cbd5e1;
 }
+
+/* 7. Hands-Free Head Edge-Scroll Zone Indicators (Top / Bottom 8%) */
+.qolqanat-edge-scroll {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.88);
+  border: 1.5px solid rgba(34, 211, 238, 0.75);
+  color: #67e8f9;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.qolqanat-edge-scroll.is-top {
+  top: 10px;
+}
+
+.qolqanat-edge-scroll.is-bottom {
+  bottom: 10px;
+}
+
+.qolqanat-edge-scroll.is-visible {
+  opacity: 1;
+}

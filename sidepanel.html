@@ -13,11 +13,31 @@
           <span class="brand-dot" aria-hidden="true"></span>
           <div>
             <h1>QOLQANAT</h1>
-            <p class="subtitle">Voice, Head-Track &amp; Safety</p>
+            <p class="subtitle">Hands-Free Voice &amp; Vision</p>
           </div>
         </div>
-        <span id="status-pill" class="status-pill" data-state="idle">READY</span>
+        <div class="topbar-right">
+          <button
+            id="open-setup-btn"
+            class="icon-pill-btn"
+            type="button"
+            title="Open Camera & Microphone Setup Tab"
+            aria-label="Setup Camera and Microphone"
+          >
+            Setup
+          </button>
+          <span id="status-pill" class="status-pill" data-state="idle">READY</span>
+        </div>
       </header>
+
+      <!-- 1-Click Hardware Permission Banner (fixes Chrome Side Panel getUserMedia block) -->
+      <section id="permission-banner" class="permission-banner" hidden aria-live="polite">
+        <div class="perm-copy">
+          <strong>Enable Camera &amp; Mic</strong>
+          <span>Chrome needs a 1-click approval in a setup tab for Side Panel audio/video.</span>
+        </div>
+        <button id="permission-banner-btn" class="perm-cta" type="button">Allow</button>
+      </section>
 
       <section class="orb-stage" aria-live="polite">
         <button
@@ -25,9 +45,11 @@
           class="orb-wrapper"
           type="button"
           data-state="idle"
+          data-hearing="false"
           aria-label="Assistant status orb. Activate to toggle Jarvis Voice."
           title="Click to toggle Jarvis Voice Assistant"
         >
+          <span class="orb-ambient" aria-hidden="true"></span>
           <span class="orb-ring orb-ring-outer" aria-hidden="true"></span>
           <span class="orb-ring orb-ring-dashed" aria-hidden="true"></span>
           <span class="orb-core" aria-hidden="true">
@@ -42,7 +64,7 @@
         </div>
 
         <div id="transcript-box" class="transcript-box" aria-live="polite">
-          <span class="transcript-caption">Wake-words:</span>
+          <span class="transcript-caption">Wake:</span>
           <span id="transcript-text" class="transcript-text">Jarvis · Assistant · Джарвис · Көмек</span>
         </div>
 
@@ -79,11 +101,23 @@
         <div id="camera-preview-wrap" class="camera-preview-wrap" hidden>
           <video id="head-video" class="head-video" autoplay playsinline muted></video>
           <canvas id="head-canvas" class="head-canvas" width="240" height="135"></canvas>
+          <span id="face-lock-badge" class="face-lock-badge" data-locked="false">No Face</span>
           <div id="calibration-banner" class="calibration-banner" hidden>
             <span id="calibration-arrow" class="cal-arrow">●</span>
             <span id="calibration-text">Look Center</span>
             <span id="calibration-sec" class="cal-sec">5.0s</span>
           </div>
+        </div>
+
+        <div class="sparkline-box" aria-label="Live tremor smoothing visualizer">
+          <div class="sparkline-legend">
+            <span>Signal Filter</span>
+            <span class="legend-items">
+              <i class="dot-raw"></i>Raw
+              <i class="dot-smooth"></i>Smoothed
+            </span>
+          </div>
+          <canvas id="tremor-sparkline" class="tremor-sparkline" width="280" height="36"></canvas>
         </div>
 
         <div class="slider-row">
@@ -161,7 +195,7 @@
             id="simulate-critical-btn"
             class="demo-trigger-btn"
             type="button"
-            title="Trigger Critical Mode check-in (Shortcut: Ctrl+Shift+S)"
+            title="Trigger Critical Mode check-in (Global Shortcut: Ctrl+Shift+S)"
           >
             Simulate Critical Mode
           </button>
@@ -179,7 +213,7 @@
             />
           </label>
           <label class="safety-label">
-            Optional Webhook URL
+            Optional Webhook URL (http:// or https://)
             <input
               id="webhook-url-input"
               class="field-input"
@@ -203,8 +237,11 @@
               aria-label="Optional Telegram Chat ID"
             />
           </div>
+          <button id="test-alert-btn" class="secondary-btn" type="button">
+            Test Webhook / Telegram Alert
+          </button>
           <p class="safety-disclaimer">
-            Non-medical accessibility check-in only. Does not diagnose conditions or replace care professionals. Hotkey: <code>Ctrl+Shift+S</code>.
+            Non-medical accessibility check-in only. Does not diagnose conditions or replace care professionals. Global hotkey: <code>Ctrl+Shift+S</code>.
           </p>
         </div>
       </section>
@@ -225,7 +262,6 @@
 
     <!-- Calm Non-Flashing Critical Mode Overlay (Phase 1 Check-In & Phase 2 SOS Card) -->
     <div id="critical-overlay" class="critical-overlay" data-phase="normal" hidden role="dialog" aria-modal="true" aria-labelledby="critical-heading">
-      <!-- Phase 1: 6-Second Soft Check-In -->
       <div id="critical-checkin-card" class="critical-card checkin-card">
         <span class="critical-pill">SAFETY CHECK-IN · NON-MEDICAL</span>
         <h2 id="critical-heading">Are you okay?</h2>
@@ -249,7 +285,6 @@
         </button>
       </div>
 
-      <!-- Phase 2: SOS Support Card -->
       <div id="critical-sos-card" class="critical-card sos-card" hidden>
         <span class="critical-pill sos-pill">SUPPORT ALERT ACTIVE · NON-MEDICAL</span>
         <h2>Emergency Support Card</h2>

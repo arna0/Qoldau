@@ -20,12 +20,18 @@ const voiceToggleBtn = document.getElementById('voice-toggle-btn');
 const voiceToggleLabel = document.getElementById('voice-toggle-label');
 const langButtons = Array.from(document.querySelectorAll('.lang-btn'));
 
+const openSetupBtn = document.getElementById('open-setup-btn');
+const permissionBanner = document.getElementById('permission-banner');
+const permissionBannerBtn = document.getElementById('permission-banner-btn');
+
 const cameraToggleBtn = document.getElementById('camera-toggle-btn');
 const cameraToggleLabel = document.getElementById('camera-toggle-label');
 const calibrateBtn = document.getElementById('calibrate-btn');
 const cameraPreviewWrap = document.getElementById('camera-preview-wrap');
 const headVideo = document.getElementById('head-video');
 const headCanvas = document.getElementById('head-canvas');
+const faceLockBadge = document.getElementById('face-lock-badge');
+const tremorSparkline = document.getElementById('tremor-sparkline');
 const calibrationBanner = document.getElementById('calibration-banner');
 const calibrationArrow = document.getElementById('calibration-arrow');
 const calibrationText = document.getElementById('calibration-text');
@@ -36,6 +42,7 @@ const smoothingValue = document.getElementById('smoothing-value');
 const safetySettingsToggle = document.getElementById('safety-settings-toggle');
 const safetyFormPanel = document.getElementById('safety-form-panel');
 const simulateCriticalBtn = document.getElementById('simulate-critical-btn');
+const testAlertBtn = document.getElementById('test-alert-btn');
 const trustedContactInput = document.getElementById('trusted-contact-input');
 const webhookUrlInput = document.getElementById('webhook-url-input');
 const tgTokenInput = document.getElementById('tg-token-input');
@@ -294,6 +301,46 @@ async function handleVoiceCommand(cmd) {
     case 'NAV_BACK':
       return executeNavigationBack();
 
+    case 'NAV_NEW_TAB': {
+      try {
+        await chrome.tabs.create({});
+        appendLog('RX', 'NAV_NEW_TAB OK');
+        return { ok: true };
+      } catch (err) {
+        appendLog('ERR', String(err));
+        return { ok: false };
+      }
+    }
+
+    case 'NAV_CLOSE_TAB': {
+      try {
+        const activeTab = await getTargetActiveTab();
+        if (activeTab?.id) await chrome.tabs.remove(activeTab.id);
+        appendLog('RX', 'NAV_CLOSE_TAB OK');
+        return { ok: true };
+      } catch (err) {
+        appendLog('ERR', String(err));
+        return { ok: false };
+      }
+    }
+
+    case 'NAV_REFRESH': {
+      try {
+        const activeTab = await getTargetActiveTab();
+        if (activeTab?.id) await chrome.tabs.reload(activeTab.id);
+        appendLog('RX', 'NAV_REFRESH OK');
+        return { ok: true };
+      } catch (err) {
+        appendLog('ERR', String(err));
+        return { ok: false };
+      }
+    }
+
+    case 'START_CALIBRATION': {
+      const ok = headTracker.startCalibration();
+      return { ok };
+    }
+
     case 'TYPE_TEXT':
       return runTabCommand(
         { type: 'TYPE_TEXT', text: cmd.text, submit: Boolean(cmd.submit) },
@@ -345,6 +392,12 @@ const voiceAssistant = new JarvisVoiceAssistant({
   isInCriticalCheckin: () => criticalMode.phase === 'checkin',
   onCriticalCancel: (source) => {
     criticalMode.cancel(source);
+  },
+  onPermissionNeeded: () => {
+    permissionBanner.hidden = false;
+  },
+  onAudioActivity: (active) => {
+    statusOrb.dataset.hearing = String(Boolean(active));
   },
 });
 
@@ -609,11 +662,92 @@ function handleSafetyFrameSample(nose, calibration, nowMs) {
   return false;
 }
 
+// =========================================================================
+// Live Tremor Filter Sparkline (Raw vs Filtered EMA+Deadzone)
+// =========================================================================
+
+const sparkHistory = [];
+const SPARK_MAX = 64;
+const sparkCtx = tremorSparkline ? tremorSparkline.getContext('2d') : null;
+
+function pushSparklineSample({ rawX, normX, faceDetected }) {
+  if (faceLockBadge) {
+    faceLockBadge.dataset.locked = String(Boolean(faceDetected));
+    faceLockBadge.textContent = faceDetected ? 'Face Locked' : 'No Face';
+  }
+  if (typeof rawX !== 'number' || typeof normX !== 'number') return;
+
+  sparkHistory.push({ rawX, normX });
+  if (sparkHistory.length > SPARK_MAX) sparkHistory.shift();
+  drawSparkline();
+}
+
+function drawSparkline() {
+  if (!sparkCtx || !tremorSparkline) return;
+  const w = tremorSparkline.width;
+  const h = tremorSparkline.height;
+  sparkCtx.clearRect(0, 0, w, h);
+
+  // Subtle center reference line
+  sparkCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+  sparkCtx.lineWidth = 1;
+  sparkCtx.beginPath();
+  sparkCtx.moveTo(0, h / 2);
+  sparkCtx.lineTo(w, h / 2);
+  sparkCtx.stroke();
+
+  if (sparkHistory.length < 2) return;
+  const stepX = w / (SPARK_MAX - 1);
+
+  // Raw noisy signal (coral)
+  sparkCtx.strokeStyle = 'rgba(251, 113, 133, 0.78)';
+  sparkCtx.lineWidth = 1.4;
+  sparkCtx.beginPath();
+  sparkHistory.forEach((pt, idx) => {
+    const x = idx * stepX;
+    const y = (1 - pt.rawX) * (h - 6) + 3;
+    if (idx === 0) sparkCtx.moveTo(x, y);
+    else sparkCtx.lineTo(x, y);
+  });
+  sparkCtx.stroke();
+
+  // Filtered smooth signal (emerald)
+  sparkCtx.strokeStyle = '#34d399';
+  sparkCtx.lineWidth = 2.2;
+  sparkCtx.beginPath();
+  sparkHistory.forEach((pt, idx) => {
+    const x = idx * stepX;
+    const y = (1 - pt.normX) * (h - 6) + 3;
+    if (idx === 0) sparkCtx.moveTo(x, y);
+    else sparkCtx.lineTo(x, y);
+  });
+  sparkCtx.stroke();
+}
+
 const headTracker = new HeadTrackingController({
   videoEl: headVideo,
   canvasEl: headCanvas,
   sendToTab: sendToActiveTab,
   onFrameSample: handleSafetyFrameSample,
+  onBeforeVideoPlay: () => {
+    cameraPreviewWrap.hidden = false;
+  },
+  onPermissionNeeded: () => {
+    permissionBanner.hidden = false;
+  },
+  onFilterSample: pushSparklineSample,
+  onSpeakCue: (text) => {
+    if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new window.SpeechSynthesisUtterance(text);
+        u.rate = 1.1;
+        window.speechSynthesis.speak(u);
+      } catch {
+        // Ignore optional audio cue errors
+      }
+    }
+  },
   onStateChange: ({ running, status, detail, calibration }) => {
     cameraToggleBtn.dataset.active = String(Boolean(running));
     cameraToggleLabel.textContent = running ? 'Camera On' : 'Camera Off';
@@ -778,7 +912,66 @@ window.QolqanatSafety = {
   }),
 };
 
+function openPermissionsSetupTab() {
+  const url = chrome.runtime.getURL('permissions.html');
+  chrome.tabs.create({ url });
+}
+
+async function checkHardwarePermissionsBanner() {
+  try {
+    if (!navigator.permissions?.query) return;
+    const [cam, mic] = await Promise.all([
+      navigator.permissions.query({ name: 'camera' }),
+      navigator.permissions.query({ name: 'microphone' }),
+    ]);
+    const needsSetup = cam.state !== 'granted' || mic.state !== 'granted';
+    permissionBanner.hidden = !needsSetup;
+  } catch {
+    // Ignore permission query unsupported
+  }
+}
+
+openSetupBtn.addEventListener('click', openPermissionsSetupTab);
+permissionBannerBtn.addEventListener('click', openPermissionsSetupTab);
+
+testAlertBtn.addEventListener('click', async () => {
+  syncSafetySettingsFromInputs();
+  testAlertBtn.disabled = true;
+  const res = await criticalMode.sendTestAlert();
+  appendLog('SOS', `Test Alert -> Webhook: ${res.webhookStatus}, Telegram: ${res.telegramStatus}`);
+  testAlertBtn.disabled = false;
+});
+
+// Listen for global Ctrl+Shift+S command from background.js & permission updates from permissions.html
+chrome.runtime.onMessage.addListener((message) => {
+  if (!message || typeof message !== 'object') return false;
+  if (message.type === 'GLOBAL_CRITICAL_HOTKEY') {
+    syncSafetySettingsFromInputs();
+    criticalMode.enterCheckin({
+      reason: 'Global hotkey Ctrl+Shift+S safety trigger',
+      triggerType: 'GLOBAL_HOTKEY',
+      elapsedMs: 4000,
+    });
+  } else if (message.type === 'PERMISSIONS_GRANTED') {
+    permissionBanner.hidden = true;
+    appendLog('SYS', 'Camera & Microphone permissions granted! You can now start Voice and Camera.');
+  }
+  return false;
+});
+
+// Auto-sync Side Panel "Show Numbers" button state when user switches tabs or navigates
+chrome.tabs.onActivated?.addListener(() => {
+  syncNumbersButton(false, 0);
+});
+chrome.tabs.onUpdated?.addListener((_tabId, changeInfo) => {
+  if (changeInfo.status === 'loading') {
+    syncNumbersButton(false, 0);
+  }
+});
+
 restoreSavedLanguage();
 restoreHeadSettings();
 restoreSafetySettings();
-appendLog('SYS', 'Qolqanat Voice (EN/RU/KZ), Head-Tracking & Critical Safety Mode ready.');
+checkHardwarePermissionsBanner();
+drawSparkline();
+appendLog('SYS', 'Qolqanat 1.0 ready — Voice (EN/RU/KZ), Local MediaPipe Head-Tracking & Critical Mode.');

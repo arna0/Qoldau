@@ -57,6 +57,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         sidepanel: resolve(__dirname, 'sidepanel.html'),
+        permissions: resolve(__dirname, 'permissions.html'),
       },
       output: {
         entryFileNames: 'assets/[name].js',

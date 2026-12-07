@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Qolqanat — Hands-Free Web Assistant",
-  "version": "0.1.0",
-  "description": "Hands-free web browsing assistant using voice commands and head-tracking from the Side Panel for children with motor impairments.",
+  "version": "1.0.0",
+  "description": "Hands-free web browsing assistant using multilingual voice commands and 100% local head-tracking from Chrome's Side Panel for children with motor impairments.",
   "permissions": [
     "sidePanel",
     "activeTab",
@@ -32,6 +32,15 @@
   },
   "side_panel": {
     "default_path": "sidepanel.html"
+  },
+  "commands": {
+    "trigger-critical-mode": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+S",
+        "mac": "Command+Shift+S"
+      },
+      "description": "Trigger Qolqanat Critical Mode safety check-in globally"
+    }
   },
   "content_scripts": [
     {

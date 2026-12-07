@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Qolqanat — Camera &amp; Microphone Setup</title>
+    <link rel="stylesheet" href="/src/permissions/permissions.css" />
+  </head>
+  <body>
+    <main class="setup-shell">
+      <header class="setup-header">
+        <div class="logo-orb" aria-hidden="true"></div>
+        <div>
+          <h1>Qolqanat Hardware Setup</h1>
+          <p>Grant Camera &amp; Microphone access once so the Chrome Side Panel works reliably.</p>
+        </div>
+      </header>
+
+      <section class="status-grid" aria-live="polite">
+        <div class="device-card">
+          <div class="card-top">
+            <span class="card-title">Camera (Head-Tracking)</span>
+            <span id="cam-badge" class="badge" data-state="prompt">Checking...</span>
+          </div>
+          <div class="preview-box">
+            <video id="setup-video" autoplay playsinline muted></video>
+            <span id="cam-placeholder" class="placeholder">Camera preview appears here once allowed</span>
+          </div>
+        </div>
+
+        <div class="device-card">
+          <div class="card-top">
+            <span class="card-title">Microphone (Jarvis Voice)</span>
+            <span id="mic-badge" class="badge" data-state="prompt">Checking...</span>
+          </div>
+          <div class="meter-box">
+            <p id="mic-hint" class="meter-hint">Speak to test your microphone level</p>
+            <div class="meter-track" aria-hidden="true">
+              <div id="mic-meter-fill" class="meter-fill"></div>
+            </div>
+            <span id="mic-db" class="meter-db">Level: 0%</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="actions-bar">
+        <button id="grant-both-btn" class="primary-cta" type="button">
+          Allow Camera &amp; Microphone
+        </button>
+        <button id="grant-cam-btn" class="secondary-cta" type="button">Camera Only</button>
+        <button id="grant-mic-btn" class="secondary-cta" type="button">Mic Only</button>
+        <button id="close-tab-btn" class="done-cta" type="button" hidden>
+          All Set — Return to Side Panel
+        </button>
+      </section>
+
+      <div id="diagnostic-box" class="diagnostic-box" aria-live="polite">
+        Click <strong>Allow Camera &amp; Microphone</strong> above, then click <strong>Allow</strong> in Chrome's top-left popup.
+      </div>
+
+      <footer class="privacy-note">
+        &#x1F512; Camera video is processed 100% locally in your browser and never leaves your device.
+      </footer>
+    </main>
+
+    <script type="module" src="/src/permissions/permissions.js"></script>
+  </body>
+</html>

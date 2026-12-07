@@ -314,9 +314,25 @@ export function parseVoiceCommand(rawText) {
     return { type: 'SCROLL', direction: 'bottom', raw: originalTrimmed };
   }
 
-  // 5. Browser Back navigation
+  // 5. Browser Navigation & Tab commands
   if (/^(back|go back|previous page|назад|вернись|артқа|артқа қайт)$/.test(text)) {
     return { type: 'NAV_BACK', raw: originalTrimmed };
+  }
+
+  if (/^(new tab|open new tab|новая вкладка|открой вкладку|жаңа бет)$/.test(text)) {
+    return { type: 'NAV_NEW_TAB', raw: originalTrimmed };
+  }
+
+  if (/^(close tab|закрой вкладку|бетті жап)$/.test(text)) {
+    return { type: 'NAV_CLOSE_TAB', raw: originalTrimmed };
+  }
+
+  if (/^(refresh|reload|reload page|обнови|обновить|перезагрузи|жаңарт)$/.test(text)) {
+    return { type: 'NAV_REFRESH', raw: originalTrimmed };
+  }
+
+  if (/^(calibrate|start calibration|калибровка|калибруй|калибрлеу)$/.test(text)) {
+    return { type: 'START_CALIBRATION', raw: originalTrimmed };
   }
 
   // 6. Dictate / Type / Search (preserve original casing/punctuation of dictated payload!)

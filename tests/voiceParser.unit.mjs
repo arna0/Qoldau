@@ -123,5 +123,14 @@ test('Sleep / Stop returns SLEEP command', () => {
   assert.equal(parseVoiceCommand('Тоқта')?.type, 'SLEEP');
 });
 
+test('Extended navigation & calibration voice commands (EN / RU / KK)', () => {
+  assert.equal(parseVoiceCommand('New tab')?.type, 'NAV_NEW_TAB');
+  assert.equal(parseVoiceCommand('Жаңа бет')?.type, 'NAV_NEW_TAB');
+  assert.equal(parseVoiceCommand('Close tab')?.type, 'NAV_CLOSE_TAB');
+  assert.equal(parseVoiceCommand('Refresh')?.type, 'NAV_REFRESH');
+  assert.equal(parseVoiceCommand('Обнови')?.type, 'NAV_REFRESH');
+  assert.equal(parseVoiceCommand('Calibrate')?.type, 'START_CALIBRATION');
+});
+
 console.log(`\n=== Unit Summary: ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exit(1);
