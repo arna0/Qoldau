@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build",
-    "test:unit": "node tests/voiceParser.unit.mjs && node tests/headFilter.unit.mjs",
+    "test:unit": "node tests/voiceParser.unit.mjs && node tests/headFilter.unit.mjs && node tests/safetyMonitor.unit.mjs",
     "test:live": "node tests/e2e.live.mjs",
     "test": "npm run test:unit && npm run build && npm run test:live"
   },

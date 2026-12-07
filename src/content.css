@@ -278,3 +278,56 @@
   filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.95));
   transition: stroke-dashoffset 45ms linear;
 }
+
+/* 6. Critical Mode Calm Non-Flashing Webpage Veil (Sensory-Safe) */
+.qolqanat-critical-veil {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 31, 58, 0.56);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 28px;
+  opacity: 0;
+  transition: opacity 320ms ease, background-color 320ms ease;
+}
+
+.qolqanat-critical-veil.is-visible {
+  opacity: 1;
+}
+
+.qolqanat-critical-veil.is-sos {
+  background: rgba(24, 34, 58, 0.7);
+}
+
+.qolqanat-critical-banner {
+  max-width: 460px;
+  padding: 14px 22px;
+  border-radius: 16px;
+  background: rgba(12, 22, 42, 0.94);
+  border: 2px solid rgba(125, 211, 252, 0.65);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  color: #f1f5f9;
+  text-align: center;
+}
+
+.qolqanat-critical-veil.is-sos .qolqanat-critical-banner {
+  border-color: rgba(251, 191, 36, 0.78);
+}
+
+.qolqanat-critical-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #e0f2fe;
+  margin-bottom: 4px;
+}
+
+.qolqanat-critical-veil.is-sos .qolqanat-critical-title {
+  color: #fde68a;
+}
+
+.qolqanat-critical-sub {
+  font-size: 13px;
+  color: #cbd5e1;
+}

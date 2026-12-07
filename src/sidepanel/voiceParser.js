@@ -243,6 +243,17 @@ export function parseSpokenNumber(rawFragment, { allowHomophones = false } = {})
 }
 
 /**
+ * Checks if transcript is a calm cancel / "I'm okay" phrase during Critical Mode Phase 1.
+ */
+export function isCriticalCancelPhrase(rawText) {
+  const text = normalizeSpeechText(rawText);
+  if (!text) return false;
+  return /(?:^|\s)(cancel|i am okay|im okay|i m okay|okay|ok|im fine|i am fine|stop|отмена|всё хорошо|все хорошо|я в порядке|стоп|тоқта|жақсымын|бәрі жақсы|болды)(?=\s|$)/i.test(
+    text
+  );
+}
+
+/**
  * Deterministically maps a spoken command string (EN / RU / KK) into an action payload.
  * Returns null if no known command matched.
  */

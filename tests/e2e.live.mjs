@@ -167,8 +167,25 @@ function startLocalDemoServer() {
 </body>
 </html>`;
 
+  const webhookPayloads = [];
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/webhook') {
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+        });
+        req.on('end', () => {
+          try {
+            webhookPayloads.push(JSON.parse(body));
+          } catch {
+            webhookPayloads.push({ raw: body });
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ received: true }));
+        });
+        return;
+      }
       if (req.url === '/page2') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end('<!DOCTYPE html><html><head><title>Qolqanat Page 2</title></head><body style="font-family:sans-serif;padding:48px;"><h1>Page 2 — Testing Jarvis Back Command</h1></body></html>');
@@ -179,7 +196,7 @@ function startLocalDemoServer() {
     });
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address();
-      resolve({ server, url: `http://127.0.0.1:${port}/` });
+      resolve({ server, url: `http://127.0.0.1:${port}/`, webhookUrl: `http://127.0.0.1:${port}/webhook`, webhookPayloads });
     });
   });
 }
@@ -208,7 +225,7 @@ async function sendCommand(sidepanelPage, payload) {
 }
 
 async function main() {
-  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (Steps 1–4) ===\n');
+  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (Steps 1–5) ===\n');
 
   await runTest('1. Manifest V3 schema, permissions, content.css & wasm-unsafe-eval CSP', async () => {
     const manifestPath = path.join(DIST, 'manifest.json');
@@ -237,7 +254,7 @@ async function main() {
   });
 
   const chromePath = findChromeExecutable();
-  const { server, url: demoUrl } = await startLocalDemoServer();
+  const { server, url: demoUrl, webhookUrl, webhookPayloads } = await startLocalDemoServer();
   let browser;
 
   try {
@@ -638,7 +655,114 @@ async function main() {
       await sleep(300);
     });
 
-    await runTest('16. Graceful safety guard on restricted chrome:// page', async () => {
+    await runTest('16. Critical Mode: Privacy Badge, Simulate Phase 1 dim overlay & voice "Cancel"', async () => {
+      const privacyText = await sidepanelPage.evaluate(
+        () => document.querySelector('.privacy-badge')?.innerText || ''
+      );
+      assert.ok(
+        privacyText.includes('Camera video is processed 100% locally in your browser and never leaves your device.'),
+        `Privacy badge missing or altered: ${privacyText}`
+      );
+
+      // Scroll button into view if panel is compact and click "Simulate Critical Mode"
+      await sidepanelPage.evaluate(() => {
+        document.getElementById('simulate-critical-btn')?.scrollIntoView({ block: 'center' });
+      });
+      await sidepanelPage.click('#simulate-critical-btn');
+
+      // Side Panel should display Phase 1 Check-In + giant "I'm Okay (Cancel)" button
+      await sidepanelPage.waitForFunction(
+        () => document.getElementById('critical-overlay')?.dataset.phase === 'checkin',
+        { timeout: 3000 }
+      ).catch(() => { throw new Error('Timed out waiting for Side Panel Phase 1 checkin'); });
+      const cancelBtnText = await sidepanelPage.evaluate(
+        () => document.getElementById('critical-cancel-btn')?.textContent?.trim() || ''
+      );
+      assert.equal(cancelBtnText, "I'm Okay (Cancel)");
+
+      // Webpage Shadow DOM should display the calm non-flashing veil
+      await demoPage.waitForFunction(() => {
+        const host = document.getElementById('qolqanat-overlay-host');
+        return host?.shadowRoot?.querySelector('.qolqanat-critical-veil')?.classList.contains('is-visible');
+      }, { timeout: 3000 }).catch(() => { throw new Error('Timed out waiting for webpage calm veil'); });
+      await sleep(500);
+
+      // Say "Cancel" directly without wake-word -> cancels Phase 1 cleanly
+      const cancelRes = await sidepanelPage.evaluate(async () => {
+        window.QolqanatVoice.assistant.isSpeaking = false;
+        window.QolqanatVoice.assistant.ignoreUntilTs = 0;
+        return window.QolqanatVoice.simulateTranscript('Cancel', { isFinal: true });
+      });
+      assert.equal(cancelRes.canceledCritical, true, `Expected canceledCritical=true, got ${JSON.stringify(cancelRes)}`);
+
+      await sidepanelPage.waitForFunction(
+        () => document.getElementById('critical-overlay')?.dataset.phase === 'normal',
+        { timeout: 3000 }
+      ).catch(() => { throw new Error('Timed out waiting for Side Panel to return to normal'); });
+      const veilStillVisible = await demoPage.evaluate(() => {
+        const host = document.getElementById('qolqanat-overlay-host');
+        return host?.shadowRoot?.querySelector('.qolqanat-critical-veil')?.classList.contains('is-visible');
+      });
+      assert.equal(veilStillVisible, false, 'Webpage calm dim veil should clear on cancel');
+      await sleep(300);
+    });
+
+    await runTest('17. Critical Mode Phase 2 SOS: Support Card, Mute Chime, local log & live Webhook POST', async () => {
+      await sidepanelPage.evaluate((hookUrl) => {
+        window.QolqanatSafety.setSettings({
+          contactName: 'Aigerim Caregiver (Demo)',
+          webhookUrl: hookUrl,
+        });
+        // Trigger fast 1.4s check-in so test visibly steps through Phase 1 -> Phase 2 SOS
+        window.QolqanatSafety.triggerCheckin({
+          reason: 'User out of camera frame for 4s',
+          triggerType: 'TRIGGER_A',
+          elapsedMs: 4000,
+          durationMs: 1400,
+        });
+      }, webhookUrl);
+
+      // Wait for Phase 2 SOS activation
+      await sidepanelPage.waitForFunction(
+        () => document.getElementById('critical-overlay')?.dataset.phase === 'sos',
+        { timeout: 5000 }
+      );
+      await sleep(700);
+
+      const sosInfo = await sidepanelPage.evaluate(async () => {
+        const stored = await chrome.storage.local.get('qolqanatSafetyLog');
+        return {
+          contact: document.getElementById('sos-contact-name')?.textContent?.trim(),
+          summary: document.getElementById('sos-event-summary')?.textContent?.trim(),
+          delivery: document.getElementById('sos-delivery-status')?.textContent?.trim(),
+          logCount: Array.isArray(stored?.qolqanatSafetyLog) ? stored.qolqanatSafetyLog.length : 0,
+        };
+      });
+
+      assert.equal(sosInfo.contact, 'Aigerim Caregiver (Demo)');
+      assert.ok(sosInfo.summary.includes('User unresponsive in frame'), `Unexpected SOS summary: ${sosInfo.summary}`);
+      assert.ok(sosInfo.logCount >= 1, 'SOS event should be persisted locally in chrome.storage.local');
+      assert.ok(webhookPayloads.length >= 1, 'Local test webhook server should have received SOS POST');
+      assert.equal(webhookPayloads[0].app, 'Qolqanat');
+      assert.equal(webhookPayloads[0].trustedContact, 'Aigerim Caregiver (Demo)');
+
+      // Toggle Mute Chime button
+      await sidepanelPage.click('#sos-mute-btn');
+      const mutedAttr = await sidepanelPage.evaluate(
+        () => document.getElementById('sos-mute-btn')?.dataset.muted
+      );
+      assert.equal(mutedAttr, 'true', 'Mute button should mute attention chime');
+      await sleep(300);
+
+      // Resolve SOS cleanly
+      await sidepanelPage.click('#sos-resolve-btn');
+      await sidepanelPage.waitForFunction(
+        () => document.getElementById('critical-overlay')?.dataset.phase === 'normal',
+        { timeout: 3000 }
+      );
+    });
+
+    await runTest('18. Graceful safety guard on restricted chrome:// page', async () => {
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
       await sleep(250);
       await sidepanelPage.click('#test-connection-btn');

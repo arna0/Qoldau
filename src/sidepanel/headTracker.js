@@ -25,6 +25,7 @@ export class HeadTrackingController {
     onCalibrationTick = () => {},
     onLog = () => {},
     onDwellClick = () => {},
+    onFrameSample = () => {},
   }) {
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
@@ -34,6 +35,7 @@ export class HeadTrackingController {
     this.onCalibrationTick = onCalibrationTick;
     this.onLog = onLog;
     this.onDwellClick = onDwellClick;
+    this.onFrameSample = onFrameSample;
 
     this.filter = new HeadCursorFilter({
       alpha: DEFAULT_EMA_ALPHA,
@@ -373,12 +375,17 @@ export class HeadTrackingController {
     if (this.calibrating) {
       this.updateCalibrationProgress(nowPerf, nose);
       this.drawPreviewOverlay(nose);
-    } else if (nose) {
+    } else {
+      // Always feed raw nose presence (including null) to the non-medical safety monitor
+      const suppressCursor = this.onFrameSample(nose, this.filter.calibration, Date.now()) === true;
       this.drawPreviewOverlay(nose);
-      const filtered = this.filter.update(nose.x, nose.y);
-      if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
-        this.lastSendTs = nowPerf;
-        this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
+
+      if (nose && !suppressCursor) {
+        const filtered = this.filter.update(nose.x, nose.y);
+        if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
+          this.lastSendTs = nowPerf;
+          this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
+        }
       }
     }
 

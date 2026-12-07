@@ -13,7 +13,7 @@
           <span class="brand-dot" aria-hidden="true"></span>
           <div>
             <h1>QOLQANAT</h1>
-            <p class="subtitle">Voice &amp; Head-Track Assistant</p>
+            <p class="subtitle">Voice, Head-Track &amp; Safety</p>
           </div>
         </div>
         <span id="status-pill" class="status-pill" data-state="idle">READY</span>
@@ -146,6 +146,69 @@
         </div>
       </section>
 
+      <section class="safety-bar" aria-label="Safety mode settings and demo trigger">
+        <div class="safety-top-row">
+          <button
+            id="safety-settings-toggle"
+            class="safety-toggle-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="safety-form-panel"
+          >
+            Safety &amp; Alerts Settings &#x25BE;
+          </button>
+          <button
+            id="simulate-critical-btn"
+            class="demo-trigger-btn"
+            type="button"
+            title="Trigger Critical Mode check-in (Shortcut: Ctrl+Shift+S)"
+          >
+            Simulate Critical Mode
+          </button>
+        </div>
+
+        <div id="safety-form-panel" class="safety-form" hidden>
+          <label class="safety-label">
+            Trusted Contact (Demo / Test)
+            <input
+              id="trusted-contact-input"
+              class="field-input"
+              type="text"
+              value="Trusted Caregiver (Demo)"
+              placeholder="e.g., Trusted Caregiver (Demo)"
+            />
+          </label>
+          <label class="safety-label">
+            Optional Webhook URL
+            <input
+              id="webhook-url-input"
+              class="field-input"
+              type="url"
+              placeholder="https://example.com/webhook (optional)"
+            />
+          </label>
+          <div class="telegram-row">
+            <input
+              id="tg-token-input"
+              class="field-input"
+              type="password"
+              placeholder="Telegram Bot Token (opt)"
+              aria-label="Optional Telegram Bot Token"
+            />
+            <input
+              id="tg-chat-input"
+              class="field-input"
+              type="text"
+              placeholder="Chat ID (opt)"
+              aria-label="Optional Telegram Chat ID"
+            />
+          </div>
+          <p class="safety-disclaimer">
+            Non-medical accessibility check-in only. Does not diagnose conditions or replace care professionals. Hotkey: <code>Ctrl+Shift+S</code>.
+          </p>
+        </div>
+      </section>
+
       <section class="log-panel" aria-label="Command log">
         <div class="log-header">
           <h2>Command Log</h2>
@@ -153,7 +216,69 @@
         </div>
         <ul id="command-log" class="log-list" role="log" aria-live="polite"></ul>
       </section>
+
+      <footer class="privacy-badge" role="note">
+        <span class="privacy-icon" aria-hidden="true">&#x1F512;</span>
+        <span>Camera video is processed 100% locally in your browser and never leaves your device.</span>
+      </footer>
     </main>
+
+    <!-- Calm Non-Flashing Critical Mode Overlay (Phase 1 Check-In & Phase 2 SOS Card) -->
+    <div id="critical-overlay" class="critical-overlay" data-phase="normal" hidden role="dialog" aria-modal="true" aria-labelledby="critical-heading">
+      <!-- Phase 1: 6-Second Soft Check-In -->
+      <div id="critical-checkin-card" class="critical-card checkin-card">
+        <span class="critical-pill">SAFETY CHECK-IN · NON-MEDICAL</span>
+        <h2 id="critical-heading">Are you okay?</h2>
+        <p class="critical-sub">
+          Say <strong>"Cancel"</strong> or look at the screen if you don't need help.
+        </p>
+
+        <div class="checkin-countdown-wrap" aria-live="assertive">
+          <span id="checkin-countdown-num" class="checkin-countdown-num">6</span>
+          <span class="checkin-countdown-unit">sec</span>
+        </div>
+
+        <div class="checkin-bar-track" aria-hidden="true">
+          <div id="checkin-bar-fill" class="checkin-bar-fill"></div>
+        </div>
+
+        <p id="checkin-reason-text" class="checkin-reason"></p>
+
+        <button id="critical-cancel-btn" class="giant-cancel-btn" type="button">
+          I'm Okay (Cancel)
+        </button>
+      </div>
+
+      <!-- Phase 2: SOS Support Card -->
+      <div id="critical-sos-card" class="critical-card sos-card" hidden>
+        <span class="critical-pill sos-pill">SUPPORT ALERT ACTIVE · NON-MEDICAL</span>
+        <h2>Emergency Support Card</h2>
+
+        <div class="sos-contact-box">
+          <span class="sos-contact-label">Trusted Contact</span>
+          <strong id="sos-contact-name" class="sos-contact-name">Trusted Caregiver (Demo)</strong>
+        </div>
+
+        <div class="sos-meta-box">
+          <p id="sos-event-summary" class="sos-event-summary"></p>
+          <p id="sos-event-time" class="sos-event-time"></p>
+          <p id="sos-delivery-status" class="sos-delivery-status">Logged locally on this device</p>
+        </div>
+
+        <div class="sos-actions">
+          <button id="sos-mute-btn" class="sos-mute-btn" type="button" data-muted="false">
+            Mute Chime
+          </button>
+          <button id="sos-resolve-btn" class="sos-resolve-btn" type="button">
+            I'm Safe (Close)
+          </button>
+        </div>
+
+        <p class="safety-disclaimer">
+          Accessibility safety check-in alert only — not a medical diagnosis or clinical assessment.
+        </p>
+      </div>
+    </div>
 
     <script type="module" src="/src/sidepanel/sidepanel.js"></script>
   </body>

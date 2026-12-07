@@ -5,6 +5,8 @@
 import { JarvisVoiceAssistant, SUPPORTED_LANGUAGES } from './voiceAssistant.js';
 import { HeadTrackingController } from './headTracker.js';
 import { DEFAULT_EMA_ALPHA } from './headFilter.js';
+import { SafetyAnomalyMonitor } from './safetyMonitor.js';
+import { CriticalModeController } from './criticalMode.js';
 
 const statusOrb = document.getElementById('status-orb');
 const statusPill = document.getElementById('status-pill');
@@ -30,6 +32,28 @@ const calibrationText = document.getElementById('calibration-text');
 const calibrationSec = document.getElementById('calibration-sec');
 const smoothingSlider = document.getElementById('smoothing-slider');
 const smoothingValue = document.getElementById('smoothing-value');
+
+const safetySettingsToggle = document.getElementById('safety-settings-toggle');
+const safetyFormPanel = document.getElementById('safety-form-panel');
+const simulateCriticalBtn = document.getElementById('simulate-critical-btn');
+const trustedContactInput = document.getElementById('trusted-contact-input');
+const webhookUrlInput = document.getElementById('webhook-url-input');
+const tgTokenInput = document.getElementById('tg-token-input');
+const tgChatInput = document.getElementById('tg-chat-input');
+
+const criticalOverlay = document.getElementById('critical-overlay');
+const criticalCheckinCard = document.getElementById('critical-checkin-card');
+const criticalSosCard = document.getElementById('critical-sos-card');
+const checkinCountdownNum = document.getElementById('checkin-countdown-num');
+const checkinBarFill = document.getElementById('checkin-bar-fill');
+const checkinReasonText = document.getElementById('checkin-reason-text');
+const criticalCancelBtn = document.getElementById('critical-cancel-btn');
+const sosContactName = document.getElementById('sos-contact-name');
+const sosEventSummary = document.getElementById('sos-event-summary');
+const sosEventTime = document.getElementById('sos-event-time');
+const sosDeliveryStatus = document.getElementById('sos-delivery-status');
+const sosMuteBtn = document.getElementById('sos-mute-btn');
+const sosResolveBtn = document.getElementById('sos-resolve-btn');
 
 const testBtn = document.getElementById('test-connection-btn');
 const toggleNumbersBtn = document.getElementById('toggle-numbers-btn');
@@ -318,6 +342,10 @@ const voiceAssistant = new JarvisVoiceAssistant({
     const pct = totalMs > 0 ? Math.max(0, Math.min(100, (remainingMs / totalMs) * 100)) : 0;
     activeTimerFill.style.width = `${pct}%`;
   },
+  isInCriticalCheckin: () => criticalMode.phase === 'checkin',
+  onCriticalCancel: (source) => {
+    criticalMode.cancel(source);
+  },
 });
 
 function updateLangButtonsUI(langCode) {
@@ -465,10 +493,127 @@ function updateSmoothingLabel(alpha) {
   smoothingValue.textContent = `α = ${val.toFixed(2)} · ${describeSmoothing(val)}`;
 }
 
+// =========================================================================
+// Critical Mode (Non-Medical Safety & Support Mode) + Anomaly Monitor
+// =========================================================================
+
+const safetyMonitor = new SafetyAnomalyMonitor();
+
+const criticalMode = new CriticalModeController({
+  sendToTab: sendToActiveTab,
+  speakCalm: (text) => voiceAssistant.speak(text),
+  getLanguage: () => voiceAssistant.lang,
+  onLog: (kind, msg) => appendLog(kind, msg),
+  onStateChange: (state) => {
+    criticalOverlay.dataset.phase = state.phase;
+
+    if (state.phase === 'normal') {
+      criticalOverlay.hidden = true;
+      criticalCheckinCard.hidden = true;
+      criticalSosCard.hidden = true;
+      safetyMonitor.reset();
+      return;
+    }
+
+    criticalOverlay.hidden = false;
+
+    if (state.phase === 'checkin') {
+      criticalCheckinCard.hidden = false;
+      criticalSosCard.hidden = true;
+      const sec = Math.max(0, Math.ceil((state.remainingMs ?? 6000) / 1000));
+      const pct = state.totalMs ? Math.max(0, Math.min(100, (state.remainingMs / state.totalMs) * 100)) : 100;
+      checkinCountdownNum.textContent = String(sec);
+      checkinBarFill.style.width = `${pct}%`;
+      checkinReasonText.textContent = state.reason || '';
+      return;
+    }
+
+    if (state.phase === 'sos') {
+      criticalCheckinCard.hidden = true;
+      criticalSosCard.hidden = false;
+      sosContactName.textContent = state.contactName || 'Trusted Caregiver (Demo)';
+      sosMuteBtn.dataset.muted = String(Boolean(state.muted));
+      sosMuteBtn.textContent = state.muted ? 'Unmute Chime' : 'Mute Chime';
+
+      if (state.event) {
+        sosEventSummary.textContent = state.event.summary;
+        sosEventTime.textContent = `Logged: ${state.event.timestamp}`;
+        const parts = [];
+        if (state.event.webhookStatus && state.event.webhookStatus !== 'not_configured') {
+          parts.push(`Webhook: ${state.event.webhookStatus}`);
+        }
+        if (state.event.telegramStatus && state.event.telegramStatus !== 'not_configured') {
+          parts.push(`Telegram: ${state.event.telegramStatus}`);
+        }
+        sosDeliveryStatus.textContent = parts.length
+          ? parts.join(' · ')
+          : 'Logged locally on this device (no external webhook configured)';
+      }
+    }
+  },
+});
+
+function syncSafetySettingsFromInputs() {
+  const settings = {
+    contactName: trustedContactInput.value.trim() || 'Trusted Caregiver (Demo)',
+    webhookUrl: webhookUrlInput.value.trim(),
+    telegramBotToken: tgTokenInput.value.trim(),
+    telegramChatId: tgChatInput.value.trim(),
+  };
+  criticalMode.setSettings(settings);
+  try {
+    chrome.storage.local.set({ qolqanatSafetySettings: settings });
+  } catch {
+    // Ignore optional storage errors
+  }
+}
+
+async function restoreSafetySettings() {
+  try {
+    const stored = await chrome.storage.local.get('qolqanatSafetySettings');
+    const saved = stored?.qolqanatSafetySettings;
+    if (saved) {
+      if (saved.contactName) trustedContactInput.value = saved.contactName;
+      if (saved.webhookUrl) webhookUrlInput.value = saved.webhookUrl;
+      if (saved.telegramBotToken) tgTokenInput.value = saved.telegramBotToken;
+      if (saved.telegramChatId) tgChatInput.value = saved.telegramChatId;
+      criticalMode.setSettings(saved);
+    }
+  } catch {
+    // Ignore storage lookup errors
+  }
+}
+
+function handleSafetyFrameSample(nose, calibration, nowMs) {
+  if (criticalMode.phase === 'checkin') {
+    const recovery = safetyMonitor.evaluateCheckinRecovery(nose, calibration, nowMs);
+    if (recovery.recovered) {
+      criticalMode.cancel('look_at_screen');
+    }
+    return true; // Suppress normal cursor streaming while dimmed
+  }
+
+  if (criticalMode.phase === 'sos') {
+    return true;
+  }
+
+  const anomaly = safetyMonitor.evaluateFrame(nose, calibration, nowMs);
+  if (anomaly.triggered) {
+    criticalMode.enterCheckin({
+      reason: anomaly.reason,
+      triggerType: anomaly.triggerType,
+      elapsedMs: anomaly.elapsedMs,
+    });
+    return true;
+  }
+  return false;
+}
+
 const headTracker = new HeadTrackingController({
   videoEl: headVideo,
   canvasEl: headCanvas,
   sendToTab: sendToActiveTab,
+  onFrameSample: handleSafetyFrameSample,
   onStateChange: ({ running, status, detail, calibration }) => {
     cameraToggleBtn.dataset.active = String(Boolean(running));
     cameraToggleLabel.textContent = running ? 'Camera On' : 'Camera Off';
@@ -552,6 +697,44 @@ smoothingSlider.addEventListener('input', () => {
   }
 });
 
+safetySettingsToggle.addEventListener('click', () => {
+  const nextOpen = safetyFormPanel.hidden;
+  safetyFormPanel.hidden = !nextOpen;
+  safetySettingsToggle.setAttribute('aria-expanded', String(nextOpen));
+});
+
+// Critical Mode buttons, Settings inputs & Discreet Pitch Hotkey (Ctrl+Shift+S)
+simulateCriticalBtn.addEventListener('click', () => {
+  syncSafetySettingsFromInputs();
+  criticalMode.enterCheckin({
+    reason: 'Simulated safety anomaly (live demo trigger)',
+    triggerType: 'SIMULATED',
+    elapsedMs: 4000,
+  });
+});
+
+criticalCancelBtn.addEventListener('click', () => criticalMode.cancel('button'));
+sosMuteBtn.addEventListener('click', () => criticalMode.toggleMute());
+sosResolveBtn.addEventListener('click', () => criticalMode.cancel('resolved_button', { announce: false }));
+
+[trustedContactInput, webhookUrlInput, tgTokenInput, tgChatInput].forEach((el) => {
+  el.addEventListener('change', syncSafetySettingsFromInputs);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    syncSafetySettingsFromInputs();
+    criticalMode.enterCheckin({
+      reason: 'Hotkey Ctrl+Shift+S safety demo trigger',
+      triggerType: 'HOTKEY_DEMO',
+      elapsedMs: 4000,
+    });
+  } else if (e.key === 'Escape' && criticalMode.phase === 'checkin') {
+    criticalMode.cancel('escape_key');
+  }
+});
+
 // Expose clean bridges for automated live E2E tests & upcoming modules
 window.QolqanatBridge = { sendToActiveTab };
 window.QolqanatVoice = {
@@ -578,7 +761,24 @@ window.QolqanatHead = {
   getCalibration: () => headTracker.getCalibration(),
   processSimulatedNose: (x, y, nowMs) => headTracker.processSimulatedNose(x, y, nowMs),
 };
+window.QolqanatSafety = {
+  monitor: safetyMonitor,
+  criticalMode,
+  triggerCheckin: (opts) => criticalMode.enterCheckin(opts),
+  feedSafetyFrame: (nose, nowMs) => handleSafetyFrameSample(nose, headTracker.getCalibration(), nowMs),
+  setSettings: (s) => {
+    if (s.contactName !== undefined) trustedContactInput.value = s.contactName;
+    if (s.webhookUrl !== undefined) webhookUrlInput.value = s.webhookUrl;
+    syncSafetySettingsFromInputs();
+  },
+  getState: () => ({
+    phase: criticalMode.phase,
+    muted: criticalMode.muted,
+    events: criticalMode.eventHistory,
+  }),
+};
 
 restoreSavedLanguage();
 restoreHeadSettings();
-appendLog('SYS', 'Qolqanat Voice (EN/RU/KZ) & Local MediaPipe Head-Tracking ready.');
+restoreSafetySettings();
+appendLog('SYS', 'Qolqanat Voice (EN/RU/KZ), Head-Tracking & Critical Safety Mode ready.');

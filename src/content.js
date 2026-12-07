@@ -46,6 +46,9 @@ import overlayStyles from './content.css';
   let cursorEl = null;
   let dwellRingEl = null;
   let dwellArcEl = null;
+  let criticalVeilEl = null;
+  let criticalTitleEl = null;
+  let criticalSubEl = null;
 
   const DWELL_RADIUS = 22;
   const DWELL_CIRCUMFERENCE = 2 * Math.PI * DWELL_RADIUS;
@@ -161,12 +164,25 @@ import overlayStyles from './content.css';
     dwellRingEl.append(trackCircle, dwellArcEl);
     cursorEl.appendChild(dwellRingEl);
 
+    // 6. Calm non-flashing Critical Mode webpage veil
+    criticalVeilEl = document.createElement('div');
+    criticalVeilEl.className = 'qolqanat-critical-veil';
+    const criticalBanner = document.createElement('div');
+    criticalBanner.className = 'qolqanat-critical-banner';
+    criticalTitleEl = document.createElement('div');
+    criticalTitleEl.className = 'qolqanat-critical-title';
+    criticalSubEl = document.createElement('div');
+    criticalSubEl.className = 'qolqanat-critical-sub';
+    criticalBanner.append(criticalTitleEl, criticalSubEl);
+    criticalVeilEl.appendChild(criticalBanner);
+
     rootLayer.append(
       viewportFlashEl,
       badgesLayerEl,
       actionHighlightEl,
       magnetBoxEl,
-      cursorEl
+      cursorEl,
+      criticalVeilEl
     );
 
     shadowRoot.append(styleEl, rootLayer);
@@ -887,6 +903,31 @@ import overlayStyles from './content.css';
     return { status: 'OK', visible: false };
   }
 
+  function handleCriticalOverlay(message) {
+    ensureOverlay();
+    const isSos = message.phase === 'sos';
+    criticalVeilEl.classList.add('is-visible');
+    criticalVeilEl.classList.toggle('is-sos', isSos);
+
+    if (isSos) {
+      criticalTitleEl.textContent = `Qolqanat Support Active — ${message.contactName || 'Trusted Contact'}`;
+      criticalSubEl.textContent = message.message || 'Safety check-in escalated. Use Side Panel to resolve or mute.';
+    } else {
+      const sec = typeof message.remainingSec === 'number' ? ` (${message.remainingSec}s)` : '';
+      criticalTitleEl.textContent = `Are you okay?${sec}`;
+      criticalSubEl.textContent =
+        message.message || "Say 'Cancel' or look at the screen if you don't need help.";
+    }
+    return { status: 'OK', phase: message.phase || 'checkin', visible: true };
+  }
+
+  function handleExitCriticalOverlay() {
+    if (criticalVeilEl) {
+      criticalVeilEl.classList.remove('is-visible', 'is-sos');
+    }
+    return { status: 'OK', visible: false };
+  }
+
   // =========================================================================
   // Chrome Runtime Message Router
   // =========================================================================
@@ -946,6 +987,17 @@ import overlayStyles from './content.css';
 
       case 'HIDE_CURSOR': {
         sendResponse(handleHideCursor());
+        return false;
+      }
+
+      case 'ENTER_CRITICAL_OVERLAY':
+      case 'UPDATE_CRITICAL_OVERLAY': {
+        sendResponse(handleCriticalOverlay(message));
+        return false;
+      }
+
+      case 'EXIT_CRITICAL_OVERLAY': {
+        sendResponse(handleExitCriticalOverlay());
         return false;
       }
 

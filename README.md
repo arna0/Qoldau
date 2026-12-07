@@ -31,12 +31,21 @@ A Manifest V3 Chrome Extension designed for children with motor impairments (cer
 - **Tremor & Spasticity Filter:** Configurable Exponential Moving Average (EMA, default `α = 0.15`) + adaptive deadzone threshold controlled live via the **Tremor Smoothing** slider.
 - **1.2-Second Dwell-Click + Circular SVG Ring:** Streams smoothed coordinates via `HIGHLIGHT_NEAREST`, fills a smooth circular SVG progress ring around the magnetized cursor on the webpage over 1.2s, triggers `TRIGGER_MAGNET_CLICK`, and enforces post-click cooldown.
 
+### Step 5 — "Critical Mode" (Non-Medical Safety & Support Mode) (`src/sidepanel/safetyMonitor.js` & `src/sidepanel/criticalMode.js`)
+- **Configurable Ergonomic Anomaly Triggers (No Medical Diagnosis):**
+  - **Trigger A:** Face drops below calibrated lower bound or disappears from frame for `4+ seconds`.
+  - **Trigger B:** High-amplitude erratic spikes lasting `3+ seconds` followed by prolonged freeze / unresponsiveness.
+- **Two-Phase Calm Flow:**
+  - **Phase 1 (6-Second Soft Check-In):** Gently dims both the Side Panel and active webpage (calm non-flashing Shadow DOM veil), speaks calmly via TTS (*"Are you okay? Say 'Cancel' or look at the screen if you don't need help."*), shows a large 6-second countdown and a giant **"I'm Okay (Cancel)"** button, and supports instant wake-word-free voice cancel (`Cancel` / `Отмена` / `Тоқта`) or steady look-at-screen auto-recovery.
+  - **Phase 2 (SOS Support Card):** Displays trusted contact from test settings, plays a gentle sensory-safe Web Audio chime (with **Mute Chime** toggle), triggers an optional configurable **Webhook URL** or **Telegram Bot API** notification, and saves a timestamped local event log (`chrome.storage.local`).
+- **Live Pitch Safety Net & Privacy:** Discreet **`Ctrl+Shift+S`** hotkey + **Simulate Critical Mode** button for reliable stage demos, plus an always-visible Privacy Badge confirming 100% local in-browser camera processing.
+
 ## Quick Start & Live Tests
 
 ```bash
 npm install
 npm run build      # Builds ready-to-load MV3 extension into dist/ (with local WASM & model)
-npm test           # Runs 14 unit tests + build + 17 live visible Chrome E2E tests (31 total)
+npm test           # Runs 20 unit tests + build + 19 live visible Chrome E2E tests (39 total)
 ```
 
 Load `dist/` via `chrome://extensions` → **Developer mode** → **Load unpacked**.

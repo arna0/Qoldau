@@ -3,7 +3,7 @@
 // Features: continuous listening, EN/RU/KK switching, wake-word + 8s active window,
 // chained commands, automatic restart, and strict dual-layer TTS self-echo muting.
 
-import { extractWakeWord, parseVoiceCommand } from './voiceParser.js';
+import { extractWakeWord, isCriticalCancelPhrase, parseVoiceCommand } from './voiceParser.js';
 
 export const SUPPORTED_LANGUAGES = {
   'en-US': {
@@ -69,6 +69,8 @@ export class JarvisVoiceAssistant {
     onCommand = async () => ({ ok: true }),
     onLog = () => {},
     onActiveTimerTick = () => {},
+    isInCriticalCheckin = () => false,
+    onCriticalCancel = () => {},
   } = {}) {
     this.lang = SUPPORTED_LANGUAGES[lang] ? lang : 'en-US';
     this.onStateChange = onStateChange;
@@ -76,6 +78,8 @@ export class JarvisVoiceAssistant {
     this.onCommand = onCommand;
     this.onLog = onLog;
     this.onActiveTimerTick = onActiveTimerTick;
+    this.isInCriticalCheckin = isInCriticalCheckin;
+    this.onCriticalCancel = onCriticalCancel;
 
     this.enabled = false;
     this.micEnabled = false;
@@ -497,6 +501,14 @@ export class JarvisVoiceAssistant {
     }
 
     this.onTranscript({ text, isFinal, mode: this.mode });
+
+    // During Critical Mode Phase 1 check-in, allow instant "Cancel" / "I'm okay"
+    // WITHOUT requiring a wake-word (even on interim speech for fastest response!)
+    if (this.isInCriticalCheckin() && isCriticalCancelPhrase(text)) {
+      this.onLog('VOICE', `Critical Mode canceled by voice ("${text}")`);
+      this.onCriticalCancel('voice');
+      return { canceledCritical: true, transcript: text };
+    }
 
     // Only execute commands on final results to avoid partial misfires on interim dictation
     if (!isFinal) {
