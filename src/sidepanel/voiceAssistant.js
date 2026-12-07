@@ -762,7 +762,9 @@ export class JarvisVoiceAssistant {
         ? `Click #${cmd.number}`
         : cmd.type === 'CLICK_ELEMENT'
           ? `Click "${cmd.label}"`
-          : cmd.type === 'TYPE_TEXT'
+          : cmd.type === 'CLICK_POINT'
+            ? `Click screen (${cmd.x}, ${cmd.y})`
+            : cmd.type === 'TYPE_TEXT'
             ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
             : cmd.type === 'SCROLL'
               ? `Scroll ${cmd.direction}`

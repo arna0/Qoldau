@@ -80,6 +80,7 @@ const aiEnabledCheck = document.getElementById('ai-enabled-check');
 const aiKeyInput = document.getElementById('ai-key-input');
 const aiGetKeyBtn = document.getElementById('ai-get-key-btn');
 const aiModelSelect = document.getElementById('ai-model-select');
+const aiVisionCheck = document.getElementById('ai-vision-check');
 const aiFirstCheck = document.getElementById('ai-first-check');
 const aiSaveBtn = document.getElementById('ai-save-btn');
 const aiTestBtn = document.getElementById('ai-test-btn');
@@ -427,6 +428,16 @@ async function handleVoiceCommand(cmd) {
         }
       );
 
+    case 'CLICK_POINT':
+      return runTabCommand(
+        { type: 'CLICK_POINT', x: cmd.x, y: cmd.y },
+        `CLICK_POINT(${cmd.x}, ${cmd.y}) (AI Vision)`,
+        ({ response }) => {
+          setUIState('connected', `Clicked: ${response.label}`, 1800);
+          appendLog('RX', `CLICK_POINT(${cmd.x}, ${cmd.y}) OK -> <${response.tag}> "${response.label}"`);
+        }
+      );
+
     case 'OPEN_URL': {
       try {
         const activeTab = await getTargetActiveTab();
@@ -491,12 +502,35 @@ async function getPageContextForAI() {
   return null;
 }
 
+async function captureActiveTabScreenshot() {
+  try {
+    const activeTab = await getTargetActiveTab();
+    if (!activeTab || typeof activeTab.windowId !== 'number' || isRestrictedUrl(activeTab.url)) {
+      return null;
+    }
+    const dataUrl = await chrome.tabs.captureVisibleTab(activeTab.windowId, {
+      format: 'jpeg',
+      quality: 65,
+    });
+    if (typeof dataUrl !== 'string') return null;
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return null;
+    return {
+      mimeType: 'image/jpeg',
+      data: dataUrl.slice(commaIdx + 1),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function saveAiSettingsFromUI() {
   const next = {
     enabled: Boolean(aiEnabledCheck?.checked),
     apiKey: String(aiKeyInput?.value || '').trim(),
     model: String(aiModelSelect?.value || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL,
     aiFirst: Boolean(aiFirstCheck?.checked),
+    visionEnabled: aiVisionCheck ? Boolean(aiVisionCheck.checked) : true,
   };
   aiBrain.setSettings(next);
   updateAiStatusUI();
@@ -517,6 +551,7 @@ async function restoreAiSettings() {
       if (aiKeyInput && saved.apiKey) aiKeyInput.value = saved.apiKey;
       if (aiModelSelect && saved.model) aiModelSelect.value = saved.model;
       if (aiFirstCheck && typeof saved.aiFirst === 'boolean') aiFirstCheck.checked = saved.aiFirst;
+      if (aiVisionCheck && typeof saved.visionEnabled === 'boolean') aiVisionCheck.checked = saved.visionEnabled;
       aiBrain.setSettings(saved);
     }
   } catch {
@@ -530,8 +565,11 @@ const voiceAssistant = new JarvisVoiceAssistant({
   isNumbersVisible: () => numbersShown,
   interpretWithAI: async (text) => {
     if (!aiBrain.isReady()) return null;
-    const page = await getPageContextForAI();
-    return aiBrain.interpret(text, { lang: voiceAssistant.lang, page });
+    const [page, screenshot] = await Promise.all([
+      getPageContextForAI(),
+      aiBrain.settings.visionEnabled ? captureActiveTabScreenshot() : Promise.resolve(null),
+    ]);
+    return aiBrain.interpret(text, { lang: voiceAssistant.lang, page, screenshot });
   },
   isAiFirst: () => Boolean(aiBrain.isReady() && aiBrain.settings.aiFirst),
   onThinking: (active) => {
@@ -1212,6 +1250,7 @@ aiSaveBtn?.addEventListener('click', () => {
 });
 
 aiEnabledCheck?.addEventListener('change', saveAiSettingsFromUI);
+aiVisionCheck?.addEventListener('change', saveAiSettingsFromUI);
 aiFirstCheck?.addEventListener('change', saveAiSettingsFromUI);
 aiModelSelect?.addEventListener('change', saveAiSettingsFromUI);
 
@@ -1327,6 +1366,7 @@ window.QolqanatAI = {
     if (aiKeyInput && typeof opts.apiKey === 'string') aiKeyInput.value = opts.apiKey;
     if (aiModelSelect && typeof opts.model === 'string') aiModelSelect.value = opts.model;
     if (aiFirstCheck && typeof opts.aiFirst === 'boolean') aiFirstCheck.checked = opts.aiFirst;
+    if (aiVisionCheck && typeof opts.visionEnabled === 'boolean') aiVisionCheck.checked = opts.visionEnabled;
     updateAiStatusUI();
   },
   ask: (text) => voiceAssistant.runCommandText(text),

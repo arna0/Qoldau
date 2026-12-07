@@ -86,6 +86,20 @@ await test('sanitizeAiCommand validates element bounds and downgrades invalid el
   );
   assert.equal(outOfRange.type, 'AI_ANSWER');
   assert.equal(outOfRange.reply, 'I could not find that button.');
+
+  const validPoint = sanitizeAiCommand(
+    { action: 'CLICK_POINT', x: 512, y: 340, reply: 'Clicking the purple button on screen.' },
+    { transcript: 'click purple button', items }
+  );
+  assert.equal(validPoint.type, 'CLICK_POINT');
+  assert.equal(validPoint.x, 512);
+  assert.equal(validPoint.y, 340);
+
+  const badPoint = sanitizeAiCommand(
+    { action: 'CLICK_POINT', x: 1500, y: -10, reply: 'Could not locate that spot.' },
+    { transcript: 'click', items }
+  );
+  assert.equal(badPoint.type, 'AI_ANSWER');
 });
 
 await test('GeminiBrain.interpret calls Gemini generateContent with x-goog-api-key and tracks history', async () => {
@@ -142,6 +156,53 @@ await test('GeminiBrain.test returns friendly error on API rejection', async () 
   const res = await brain.test('en-US');
   assert.equal(res.ok, false);
   assert.ok(res.error.includes('API key not valid'));
+});
+
+await test('GeminiBrain.interpret sends live screenshot inlineData & auto-falls back on 429', async () => {
+  const calls = [];
+  const brain = new GeminiBrain({
+    fetchImpl: async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      if (calls.length === 1) {
+        return { ok: false, status: 429, json: async () => ({ error: { message: 'Rate limited' } }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      action: 'CLICK_POINT',
+                      x: 420,
+                      y: 310,
+                      reply: 'Clicking the icon I see in the screenshot.',
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  brain.setSettings({ enabled: true, apiKey: 'AIzaVisionKey12345', visionEnabled: true });
+  const cmd = await brain.interpret('Click the icon', {
+    lang: 'en-US',
+    screenshot: { mimeType: 'image/jpeg', data: 'ZmFrZWpwZWc=' },
+  });
+  assert.equal(calls.length, 2, 'Should fall back to next model on 429');
+  const parts = calls[1].body.contents[0].parts;
+  assert.equal(parts[0].inlineData.mimeType, 'image/jpeg');
+  assert.equal(parts[0].inlineData.data, 'ZmFrZWpwZWc=');
+  assert.equal(cmd.type, 'CLICK_POINT');
+  assert.equal(cmd.x, 420);
+  assert.equal(cmd.y, 310);
 });
 
 console.log(`\n=== Gemini AI Brain Unit Summary: ${passed} passed, ${failed} failed ===\n`);

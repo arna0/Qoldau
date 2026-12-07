@@ -444,6 +444,11 @@
           </label>
 
           <label class="toggle-check">
+            <input id="ai-vision-check" type="checkbox" checked />
+            <span>Let Gemini see the current tab screen (click any icon, image, or button)</span>
+          </label>
+
+          <label class="toggle-check">
             <input id="ai-first-check" type="checkbox" checked />
             <span>AI handles every request (off = AI only when simple commands don't match)</span>
           </label>
@@ -457,8 +462,9 @@
 
         <div class="frosted-card ai-privacy-card">
           <p class="helper-text">
-            AI mode sends only your words, the page title and visible button names/text to Google Gemini.
-            Your key stays on this device. Camera video is never sent. Without a key, all simple commands still work offline.
+            When enabled, Gemini receives your request, visible button names, and (if Screen Vision is checked) a
+            screenshot of the active webpage tab so it can see and click anything. Your key stays on this device, and
+            camera video is never sent.
           </p>
         </div>
       </section>

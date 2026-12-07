@@ -16,23 +16,31 @@ import overlayStyles from './content.css';
   const FLASH_DURATION_MS = 1000;
 
   const INTERACTIVE_SELECTOR = [
-    'a[href]',
-    'a[onclick]',
+    'a',
     'button',
     'input:not([type="hidden"])',
     'textarea',
     'select',
+    'summary',
+    'label[for]',
     '[role="button"]',
     '[role="link"]',
     '[role="tab"]',
     '[role="menuitem"]',
+    '[role="menuitemcheckbox"]',
+    '[role="menuitemradio"]',
+    '[role="option"]',
     '[role="checkbox"]',
     '[role="radio"]',
+    '[role="switch"]',
     '[role="combobox"]',
     '[role="searchbox"]',
+    '[role="slider"]',
+    '[role="spinbutton"]',
+    '[role="treeitem"]',
     '[contenteditable="true"]',
     '[onclick]',
-    'summary',
+    '[tabindex]:not([tabindex="-1"])',
   ].join(', ');
 
   // State
@@ -247,16 +255,32 @@ import overlayStyles from './content.css';
 
   function getAccessibleLabel(el) {
     if (!el) return '';
+    let labelledByText = '';
+    const labelledBy = el.getAttribute?.('aria-labelledby');
+    if (labelledBy) {
+      labelledByText = labelledBy
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent || '')
+        .join(' ')
+        .trim();
+    }
+    const innerImgAlt = el.querySelector?.('img[alt]')?.getAttribute('alt') || '';
+    const innerSvgTitle = el.querySelector?.('svg title')?.textContent || '';
+
     const raw =
-      el.getAttribute('aria-label') ||
-      el.getAttribute('title') ||
-      el.getAttribute('placeholder') ||
-      el.getAttribute('alt') ||
+      el.getAttribute?.('aria-label') ||
+      labelledByText ||
+      el.getAttribute?.('title') ||
+      el.getAttribute?.('data-tooltip') ||
+      el.getAttribute?.('placeholder') ||
+      el.getAttribute?.('alt') ||
       (el.tagName === 'INPUT' ? el.value : '') ||
       el.innerText ||
+      innerImgAlt ||
+      innerSvgTitle ||
       el.textContent ||
       el.tagName.toLowerCase();
-    return String(raw).replace(/\s+/g, ' ').trim().slice(0, 48) || el.tagName.toLowerCase();
+    return String(raw).replace(/\s+/g, ' ').trim().slice(0, 56) || el.tagName.toLowerCase();
   }
 
   function deepElementFromPoint(x, y) {
@@ -269,14 +293,37 @@ import overlayStyles from './content.css';
     return el;
   }
 
+  function isHitAcceptable(el, topEl) {
+    if (!topEl || topEl === el || el.contains(topEl) || topEl.contains(el)) return true;
+    // Associated <label for="..."> covering a styled checkbox/input
+    if (topEl.tagName === 'LABEL' && ((el.id && topEl.htmlFor === el.id) || topEl.contains(el))) {
+      return true;
+    }
+    // Common React / Canva / Tailwind pattern: sibling hover-ripple, stretched overlay, or decorative icon layer inside the same wrapper
+    const parent = el.parentElement;
+    if (parent && parent.contains(topEl)) {
+      const topStyle = window.getComputedStyle(topEl);
+      const topRect = topEl.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const sameRegion =
+        Math.abs(topRect.left - elRect.left) <= 18 &&
+        Math.abs(topRect.top - elRect.top) <= 18 &&
+        Math.abs(topRect.width - elRect.width) <= 36 &&
+        Math.abs(topRect.height - elRect.height) <= 36;
+      if (sameRegion || parseFloat(topStyle.opacity) < 0.35) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function isElementVisibleInViewport(el) {
     if (!el || !el.isConnected) return false;
     if (el.id === HOST_ID || el.closest(`#${HOST_ID}`)) return false;
     if (el.disabled === true || el.getAttribute('aria-disabled') === 'true') return false;
-    if (el.getAttribute('aria-hidden') === 'true') return false;
 
     const rect = el.getBoundingClientRect();
-    if (rect.width < 6 || rect.height < 6) return false;
+    if (rect.width < 4 || rect.height < 4) return false;
 
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -295,36 +342,43 @@ import overlayStyles from './content.css';
       return false;
     }
 
-    // Check visible clipped center point isn't fully occluded (piercing open Shadow Roots)
+    // Check 3 visible clipped points so a sibling icon/badge at dead-center doesn't hide a valid button
     const visLeft = Math.max(0, rect.left);
     const visRight = Math.min(vw, rect.right);
     const visTop = Math.max(0, rect.top);
     const visBottom = Math.min(vh, rect.bottom);
-    if (visRight - visLeft < 4 || visBottom - visTop < 4) return false;
+    const visW = visRight - visLeft;
+    const visH = visBottom - visTop;
+    if (visW < 4 || visH < 4) return false;
 
-    const cx = Math.min(vw - 1, Math.max(1, (visLeft + visRight) / 2));
-    const cy = Math.min(vh - 1, Math.max(1, (visTop + visBottom) / 2));
-    const topEl = deepElementFromPoint(cx, cy);
-    if (topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el)) {
-      const isAssociatedLabel =
-        topEl.tagName === 'LABEL' &&
-        ((el.id && topEl.htmlFor === el.id) || topEl.contains(el));
-      if (!isAssociatedLabel) {
-        return false;
+    const samplePoints = [
+      [visLeft + visW * 0.5, visTop + visH * 0.5],
+      [visLeft + visW * 0.25, visTop + visH * 0.3],
+      [visLeft + visW * 0.75, visTop + visH * 0.7],
+    ];
+
+    for (const [rawX, rawY] of samplePoints) {
+      const sx = Math.min(vw - 1, Math.max(1, rawX));
+      const sy = Math.min(vh - 1, Math.max(1, rawY));
+      const topEl = deepElementFromPoint(sx, sy);
+      if (isHitAcceptable(el, topEl)) {
+        return true;
       }
     }
 
-    return true;
+    return false;
   }
 
   /**
    * Deep selector walker that also traverses open Shadow Roots (YouTube Polymer,
-   * Reddit, modern Web Components) while skipping Qolqanat's own overlay host.
+   * Reddit, modern Web Components) AND discovers custom React/Canva cursor:pointer
+   * clickable controls that omit semantic HTML tags or role="button".
    */
   function querySelectorAllDeep(selector, root = document, results = [], visited = new Set()) {
     if (!root || visited.has(root)) return results;
     visited.add(root);
 
+    const matchedSet = new Set();
     let matched;
     try {
       matched = root.querySelectorAll(selector);
@@ -333,15 +387,79 @@ import overlayStyles from './content.css';
     }
     for (const el of matched) {
       if (el.id === HOST_ID) continue;
+      // Skip non-interactive bare <a> anchors that have neither href, onclick, role, nor pointer cursor
+      if (el.tagName === 'A' && !el.hasAttribute('href') && !el.hasAttribute('onclick') && !el.getAttribute('role')) {
+        const cs = window.getComputedStyle(el);
+        if (cs.cursor !== 'pointer') continue;
+      }
+      // Skip giant scrollable containers that merely carry tabindex="0" for keyboard scrolling
+      if (
+        el.hasAttribute('tabindex') &&
+        !el.matches?.('a, button, input, textarea, select, summary, [role], [onclick], [contenteditable="true"]')
+      ) {
+        const r = el.getBoundingClientRect();
+        const cs = window.getComputedStyle(el);
+        if (cs.cursor !== 'pointer' && (r.width > window.innerWidth * 0.75 || r.height > window.innerHeight * 0.7)) {
+          continue;
+        }
+      }
+      matchedSet.add(el);
       results.push(el);
     }
 
-    // Walk elements that own an open shadowRoot
+    // Walk DOM + open Shadow Roots to catch custom cursor:pointer buttons/cards (React/Canva/YouTube)
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
     let node = walker.nextNode();
+    let pointerChecks = 0;
+    const MAX_POINTER_CHECKS = 1200;
+
     while (node) {
-      if (node.id !== HOST_ID && node.shadowRoot) {
+      if (node.id === HOST_ID) {
+        node = walker.nextNode();
+        continue;
+      }
+      if (node.shadowRoot) {
         querySelectorAllDeep(selector, node.shadowRoot, results, visited);
+      }
+
+      if (!matchedSet.has(node) && pointerChecks < MAX_POINTER_CHECKS) {
+        const tag = node.tagName;
+        if (tag === 'DIV' || tag === 'SPAN' || tag === 'LI' || tag === 'IMG' || tag === 'SVG' || tag === 'ARTICLE' || tag === 'LABEL') {
+          const r = node.getBoundingClientRect();
+          if (
+            r.width >= 12 &&
+            r.height >= 12 &&
+            r.width <= vw * 0.85 &&
+            r.height <= vh * 0.7 &&
+            r.bottom > 2 &&
+            r.top < vh - 2 &&
+            r.right > 2 &&
+            r.left < vw - 2
+          ) {
+            pointerChecks += 1;
+            const cs = window.getComputedStyle(node);
+            if (cs.cursor === 'pointer') {
+              const parentCs = node.parentElement ? window.getComputedStyle(node.parentElement) : null;
+              const parentAlreadyPointer = parentCs && parentCs.cursor === 'pointer';
+              const insideInteractive = node.parentElement?.closest?.(
+                'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], label[for]'
+              );
+              const hasContent =
+                tag === 'IMG' ||
+                tag === 'SVG' ||
+                Boolean(node.getAttribute('aria-label') || node.getAttribute('title')) ||
+                Boolean(node.textContent && node.textContent.trim().length > 0) ||
+                Boolean(node.querySelector?.('svg, img'));
+
+              if (!parentAlreadyPointer && !insideInteractive && hasContent) {
+                matchedSet.add(node);
+                results.push(node);
+              }
+            }
+          }
+        }
       }
       node = walker.nextNode();
     }
@@ -669,18 +787,27 @@ import overlayStyles from './content.css';
   function getPageContext() {
     contextElements.clear();
     const items = [];
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+
+    const pushItem = (el, n) => {
+      if (!el || !el.isConnected) return;
+      contextElements.set(n, el);
+      const r = el.getBoundingClientRect();
+      items.push({
+        n,
+        tag: el.tagName.toLowerCase(),
+        label: getAccessibleLabel(el),
+        isInput: isEditableElement(el),
+        x: Math.round(((r.left + r.width / 2) / vw) * 1000),
+        y: Math.round(((r.top + r.height / 2) / vh) * 1000),
+      });
+    };
+
     if (numbersVisible && numberedElements.size > 0) {
-      numberedElements.forEach((el, n) => {
-        if (!el.isConnected) return;
-        contextElements.set(n, el);
-        items.push({ n, tag: el.tagName.toLowerCase(), label: getAccessibleLabel(el), isInput: isEditableElement(el) });
-      });
+      numberedElements.forEach((el, n) => pushItem(el, n));
     } else {
-      scanVisibleInteractiveElements().forEach(({ el }, index) => {
-        const n = index + 1;
-        contextElements.set(n, el);
-        items.push({ n, tag: el.tagName.toLowerCase(), label: getAccessibleLabel(el), isInput: isEditableElement(el) });
-      });
+      scanVisibleInteractiveElements().forEach(({ el }, index) => pushItem(el, index + 1));
     }
 
     let text = '';
@@ -694,9 +821,97 @@ import overlayStyles from './content.css';
       status: 'OK',
       title: document.title || '',
       url: window.location.href,
+      viewport: { width: vw, height: vh },
       numbersVisible,
-      items: items.slice(0, 60),
+      items: items.slice(0, 100),
       text,
+    };
+  }
+
+  /**
+   * Clicks an exact visual screen coordinate chosen by Gemini Vision (0..1000 or 0..1 scale).
+   * Walks up from the hit element to the nearest clickable control so icon/span clicks work reliably.
+   */
+  async function clickPoint(rawX, rawY) {
+    const nx = Number(rawX);
+    const ny = Number(rawY);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
+      return { status: 'ERROR', error: 'Invalid screen coordinates.' };
+    }
+
+    // Accept either 0..1 normalized or 0..1000 Gemini spatial grounding scale
+    const normX = nx > 1 ? Math.max(0, Math.min(1, nx / 1000)) : Math.max(0, Math.min(1, nx));
+    const normY = ny > 1 ? Math.max(0, Math.min(1, ny / 1000)) : Math.max(0, Math.min(1, ny));
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const px = Math.max(1, Math.min(vw - 1, Math.round(normX * vw)));
+    const py = Math.max(1, Math.min(vh - 1, Math.round(normY * vh)));
+
+    const hit = deepElementFromPoint(px, py);
+    if (!hit) {
+      return { status: 'ERROR', error: `No element found at (${px}, ${py}).` };
+    }
+
+    const clickable =
+      hit.closest?.(
+        'a[href], button, input, textarea, select, summary, label[for], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [onclick]'
+      ) || hit;
+
+    const rect = clickable.getBoundingClientRect();
+    const isTinyOrCanvas = clickable.tagName === 'CANVAS' || rect.width > vw * 0.85 || rect.height > vh * 0.7;
+    const highlightRect = isTinyOrCanvas
+      ? { left: px - 22, top: py - 22, width: 44, height: 44 }
+      : rect;
+
+    const editable = isEditableElement(clickable);
+    if (editable) activeInput = clickable;
+    const label = getAccessibleLabel(clickable);
+
+    showActionHighlight(highlightRect, CLICK_HIGHLIGHT_MS);
+    await new Promise((resolve) => window.setTimeout(resolve, CLICK_HIGHLIGHT_MS));
+
+    if (clickable.isConnected) {
+      // Dispatch full pointer/mouse sequence at the exact requested (px, py)
+      const commonInit = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: window,
+        clientX: px,
+        clientY: py,
+        screenX: px,
+        screenY: py,
+        button: 0,
+        detail: 1,
+      };
+      const downInit = { ...commonInit, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      const upInit = { ...commonInit, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+      try {
+        clickable.focus?.({ preventScroll: true });
+      } catch {
+        // Ignore non-focusable
+      }
+      clickable.dispatchEvent(new PointerEvent('pointerover', upInit));
+      clickable.dispatchEvent(new MouseEvent('mouseover', { ...commonInit, buttons: 0 }));
+      clickable.dispatchEvent(new PointerEvent('pointerdown', downInit));
+      clickable.dispatchEvent(new MouseEvent('mousedown', { ...commonInit, buttons: 1 }));
+      clickable.dispatchEvent(new PointerEvent('pointerup', upInit));
+      clickable.dispatchEvent(new MouseEvent('mouseup', { ...commonInit, buttons: 0 }));
+      if (typeof clickable.click === 'function' && !isTinyOrCanvas) {
+        clickable.click();
+      } else {
+        clickable.dispatchEvent(new MouseEvent('click', { ...commonInit, buttons: 0 }));
+      }
+    }
+
+    return {
+      status: 'OK',
+      x: px,
+      y: py,
+      tag: clickable.tagName.toLowerCase(),
+      label,
+      isInput: editable,
     };
   }
 
@@ -1236,6 +1451,13 @@ import overlayStyles from './content.css';
 
       case 'CLICK_CONTEXT_ELEMENT': {
         clickContextElement(message.number)
+          .then((res) => sendResponse(res))
+          .catch((err) => sendResponse({ status: 'ERROR', error: String(err) }));
+        return true;
+      }
+
+      case 'CLICK_POINT': {
+        clickPoint(message.x, message.y)
           .then((res) => sendResponse(res))
           .catch((err) => sendResponse({ status: 'ERROR', error: String(err) }));
         return true;

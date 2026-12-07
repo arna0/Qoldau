@@ -103,6 +103,7 @@ function startLocalDemoServer() {
       <button id="play-btn" type="button">Play Video</button>
       <a id="wiki-link" class="cta" href="#section-docs">Open Docs</a>
       <div id="role-btn" role="button" tabindex="0">Custom Role Button</div>
+      <div id="pointer-div-btn" style="padding:12px 18px;border-radius:10px;background:#7c3aed;color:#fff;font-weight:700;cursor:pointer;">Customize Purple</div>
     </div>
 
     <form id="search-form" class="row">
@@ -133,6 +134,7 @@ function startLocalDemoServer() {
       playClicks: 0,
       magnetClicks: 0,
       shadowClicks: 0,
+      pointerDivClicks: 0,
       inputEvents: 0,
       changeEvents: 0,
       formSubmits: 0,
@@ -162,6 +164,11 @@ function startLocalDemoServer() {
       statusEl.textContent = 'Magnet clicked x' + window.__TEST_EVENTS__.magnetClicks;
     });
 
+    document.getElementById('pointer-div-btn').addEventListener('click', () => {
+      window.__TEST_EVENTS__.pointerDivClicks += 1;
+      statusEl.textContent = 'Purple div clicked x' + window.__TEST_EVENTS__.pointerDivClicks;
+    });
+
     const searchInput = document.getElementById('search-input');
     searchInput.addEventListener('input', (e) => {
       window.__TEST_EVENTS__.inputEvents += 1;
@@ -182,6 +189,7 @@ function startLocalDemoServer() {
 </html>`;
 
   const webhookPayloads = [];
+  const geminiRequests = [];
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       if (req.method === 'POST' && req.url === '/webhook') {
@@ -212,12 +220,32 @@ function startLocalDemoServer() {
           } catch {
             parsed = {};
           }
-          const userText = parsed?.contents?.[0]?.parts?.[0]?.text || '';
+          const parts = parsed?.contents?.[0]?.parts || [];
+          const imagePart = parts.find((p) => p?.inlineData?.data);
+          const textPart = parts.find((p) => typeof p?.text === 'string');
+          const userText = textPart?.text || '';
           const saidMatch = userText.match(/USER SAID: "([^"]*)"/);
           const said = (saidMatch ? saidMatch[1] : '').toLowerCase();
 
+          geminiRequests.push({
+            said,
+            hasScreenshot: Boolean(imagePart?.inlineData?.data && imagePart.inlineData.data.length > 500),
+            mimeType: imagePart?.inlineData?.mimeType || null,
+          });
+
           let aiJson;
-          if (said.includes('play') || said.includes('video')) {
+          if (said.includes('purple') || said.includes('customize')) {
+            // Pull the visual @(x,y) coordinate of the purple custom div to test Vision CLICK_POINT!
+            const posMatch = userText.match(/"Customize Purple"\s*@\((\d+),(\d+)\)/i);
+            const x = posMatch ? Number(posMatch[1]) : 500;
+            const y = posMatch ? Number(posMatch[2]) : 200;
+            aiJson = {
+              action: 'CLICK_POINT',
+              x,
+              y,
+              reply: 'I see the purple Customize button and I am clicking it now.',
+            };
+          } else if (said.includes('play') || said.includes('video')) {
             const playMatch = userText.match(/\[(\d+)\]\s+button\s+"Play Video"/i);
             const elNum = playMatch ? Number(playMatch[1]) : 1;
             aiJson = {
@@ -262,6 +290,7 @@ function startLocalDemoServer() {
         webhookUrl: `http://127.0.0.1:${port}/webhook`,
         geminiEndpoint: `http://127.0.0.1:${port}/gemini`,
         webhookPayloads,
+        geminiRequests,
       });
     });
   });
@@ -334,7 +363,7 @@ async function main() {
   });
 
   const chromePath = findChromeExecutable();
-  const { server, url: demoUrl, webhookUrl, geminiEndpoint, webhookPayloads } = await startLocalDemoServer();
+  const { server, url: demoUrl, webhookUrl, geminiEndpoint, webhookPayloads, geminiRequests } = await startLocalDemoServer();
   let browser;
 
   try {
@@ -428,9 +457,13 @@ async function main() {
       assert.ok(res.count >= 5, `Expected at least 5 visible elements, got ${res.count}`);
       numberedItems = res.items;
 
-      // Hidden & off-screen buttons must not be numbered
+      // Hidden & off-screen buttons must not be numbered; custom React cursor:pointer divs MUST be numbered!
       assert.ok(!numberedItems.some((i) => i.label.includes('Should Never Be Numbered')));
       assert.ok(!numberedItems.some((i) => i.label.includes('Bottom Target Button')));
+      assert.ok(
+        numberedItems.some((i) => i.label.includes('Customize Purple')),
+        'Custom cursor:pointer <div> button without role="button" should be detected and numbered'
+      );
 
       // Verify Shadow DOM isolation & z-index
       const shadowInfo = await demoPage.evaluate(() => {
@@ -1003,6 +1036,22 @@ async function main() {
       assert.ok(
         dynamicReply.includes('Play Video'),
         `Expected dynamic Gemini reply in #ai-reply-text, got: "${dynamicReply}"`
+      );
+
+      // Verify Gemini Vision actually received a real live JPEG screenshot from chrome.tabs.captureVisibleTab!
+      const visionReq = geminiRequests.find((r) => r.said.includes('video play button'));
+      assert.ok(visionReq?.hasScreenshot, `Gemini Vision should have received a live JPEG tab screenshot: ${JSON.stringify(visionReq)}`);
+
+      // Visual CLICK_POINT test: ask Mila to click the purple custom <div> by visual description
+      const beforePurpleClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.pointerDivClicks);
+      const purpleRes = await sidepanelPage.evaluate(() =>
+        window.QolqanatAI.ask('Click the purple Customize button you see on screen')
+      );
+      assert.equal(purpleRes.command?.type, 'CLICK_POINT');
+      await demoPage.waitForFunction(
+        (prev) => window.__TEST_EVENTS__.pointerDivClicks === prev + 1,
+        { timeout: 4000 },
+        beforePurpleClicks
       );
 
       // Ask a free-form question about the current page (AI_ANSWER)
