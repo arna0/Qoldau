@@ -4,8 +4,13 @@ import {
   CALIBRATION_STEPS,
   CalibrationRecorder,
   DEFAULT_BLINK_FREEZE_MS,
+  DEFAULT_MAX_STEP_PER_FRAME,
+  DEFAULT_MICRO_KNEE,
+  DEFAULT_MICRO_SCALE,
   DEFAULT_ONE_EURO_BETA,
   DEFAULT_ONE_EURO_MIN_CUTOFF,
+  DEFAULT_UI_ALPHA,
+  DEFAULT_UI_SENSITIVITY,
   DwellClickTracker,
   GazeRegressor,
   GestureClickDetector,
@@ -20,6 +25,7 @@ import {
   extractNosePoint,
   extractPupilGazePoint,
   readBlendshapeScores,
+  shapePrecisionDelta,
 } from '../src/sidepanel/headFilter.js';
 
 let passed = 0;
@@ -574,6 +580,144 @@ test('5-Edge calibration covers all 4 webpage edges, moves WITH head (never reve
   const stale = new GazeRegressor();
   assert.equal(stale.fromJSON({ weightsX: [0, 1, 0, -5, 0, 0, 0], weightsY: [0, 0, 1, 0, -5, 0, 0] }), false);
   assert.equal(stale.fromJSON(reg.toJSON()), true);
+});
+
+test('Quantitative Pixel Benchmark: 1.5px tremor -> ~0px, 5px eye move -> ~25px, full edge reachable, max step restricted', () => {
+  const CAM_W = 1280;
+  const SCREEN_W = 1280;
+  const EYE_W_PX = 64; // Typical eye corner-to-corner width at ~45cm on 1280x720 webcam (eyeWidth = 0.05)
+
+  const makeCamMesh = ({ irisShiftPx = 0, headShiftPx = 0, yawPx = 0 } = {}) => {
+    const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+    const hShift = headShiftPx / CAM_W;
+    const iShift = irisShiftPx / CAM_W;
+    const eyeHalf = EYE_W_PX / (2 * CAM_W);
+    m[151] = { x: 0.5 + hShift, y: 0.25 };
+    m[9] = { x: 0.5 + hShift, y: 0.30 };
+    m[107] = { x: 0.45 + hShift, y: 0.28 };
+    m[336] = { x: 0.55 + hShift, y: 0.28 };
+    m[234] = { x: 0.35 + hShift, y: 0.50 };
+    m[454] = { x: 0.65 + hShift, y: 0.50 };
+    m[10] = { x: 0.5 + hShift, y: 0.25 };
+    m[152] = { x: 0.5 + hShift, y: 0.75 };
+    m[1] = { x: 0.5 + hShift + yawPx / CAM_W, y: 0.50 };
+    // Right eye
+    m[33] = { x: 0.40 - eyeHalf + hShift, y: 0.40 };
+    m[133] = { x: 0.40 + eyeHalf + hShift, y: 0.40 };
+    m[159] = { x: 0.40 + hShift, y: 0.388 };
+    m[145] = { x: 0.40 + hShift, y: 0.412 };
+    m[468] = { x: 0.40 + hShift + iShift, y: 0.40 };
+    // Left eye
+    m[362] = { x: 0.60 - eyeHalf + hShift, y: 0.40 };
+    m[263] = { x: 0.60 + eyeHalf + hShift, y: 0.40 };
+    m[386] = { x: 0.60 + hShift, y: 0.388 };
+    m[374] = { x: 0.60 + hShift, y: 0.412 };
+    m[473] = { x: 0.60 + hShift + iShift, y: 0.40 };
+    return m;
+  };
+
+  // 1. Calibrate 5 edges cleanly with realistic full-page head+eye motion (~16px iris + ~45px head shift/turn)
+  const reg = new GazeRegressor();
+  const calSpecs = [
+    { id: 'center', tx: 0.5, ty: 0.5, feat: extractGazeFeatures(makeCamMesh(), null, { aspect: 16 / 9 }) },
+    { id: 'left', tx: 0.03, ty: 0.5, feat: extractGazeFeatures(makeCamMesh({ irisShiftPx: +14, headShiftPx: +40, yawPx: +35 }), null, { aspect: 16 / 9 }) },
+    { id: 'right', tx: 0.97, ty: 0.5, feat: extractGazeFeatures(makeCamMesh({ irisShiftPx: -14, headShiftPx: -40, yawPx: -35 }), null, { aspect: 16 / 9 }) },
+    { id: 'top', tx: 0.5, ty: 0.04, feat: { rawGazeX: 0.5, rawGazeY: 0.36 } },
+    { id: 'bottom', tx: 0.5, ty: 0.96, feat: { rawGazeX: 0.5, rawGazeY: 0.64 } },
+  ];
+  for (const s of calSpecs) {
+    reg.addEdgeSample(s.id, s.feat.rawGazeX, s.feat.rawGazeY, s.tx, s.ty);
+  }
+  assert.equal(reg.fit(), true);
+
+  const makeFilter = () => {
+    const f = new HeadCursorFilter({
+      alpha: DEFAULT_UI_ALPHA,
+      sensitivity: DEFAULT_UI_SENSITIVITY,
+      calibration: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
+    });
+    f.setPrecisionMode(true);
+    return f;
+  };
+
+  // Measure A: +/- 1.5px eye tremor while fixating at center -> near-zero cursor drift
+  const fTremor = makeFilter();
+  let t = 0;
+  fTremor.update(0.5, 0.5, t);
+  let maxTremorPx = 0;
+  for (let i = 1; i <= 25; i += 1) {
+    t += 33;
+    const feat = extractGazeFeatures(makeCamMesh({ irisShiftPx: i % 2 === 0 ? 1.5 : -1.5 }), null, { aspect: 16 / 9 });
+    const pred = reg.predict(feat);
+    const out = fTremor.update(pred.x, pred.y, t);
+    maxTremorPx = Math.max(maxTremorPx, Math.abs(out.normX - 0.5) * SCREEN_W);
+  }
+
+  // Measure B: Deliberate 5px eye shift on 1280x720 camera -> accurate ~25px cursor step!
+  const f5px = makeFilter();
+  t = 0;
+  for (let i = 0; i < 6; i += 1) {
+    t += 33;
+    f5px.update(0.5, 0.5, t);
+  }
+  const feat5 = extractGazeFeatures(makeCamMesh({ irisShiftPx: -5 }), null, { aspect: 16 / 9 });
+  const pred5 = reg.predict(feat5);
+  let out5 = null;
+  for (let i = 0; i < 12; i += 1) {
+    t += 33;
+    out5 = f5px.update(pred5.x, pred5.y, t);
+  }
+  const move5pxScreen = Math.abs(out5.normX - 0.5) * SCREEN_W;
+
+  // Measure C: Medium 10px eye shift -> smooth ~55-95px reach
+  const f10px = makeFilter();
+  t = 0;
+  for (let i = 0; i < 6; i += 1) {
+    t += 33;
+    f10px.update(0.5, 0.5, t);
+  }
+  const feat10 = extractGazeFeatures(makeCamMesh({ irisShiftPx: -10 }), null, { aspect: 16 / 9 });
+  const pred10 = reg.predict(feat10);
+  let out10 = null;
+  for (let i = 0; i < 15; i += 1) {
+    t += 33;
+    out10 = f10px.update(pred10.x, pred10.y, t);
+  }
+  const move10pxScreen = Math.abs(out10.normX - 0.5) * SCREEN_W;
+
+  // Measure D: Sudden 600px jump -> per-frame step strictly clamped (<= maxStepPerFrame * SCREEN_W) & reaches edge smoothly
+  const fJump = makeFilter();
+  fJump.setSensitivity(1.0);
+  t = 0;
+  fJump.update(0.5, 0.5, t);
+  let maxSingleFramePx = 0;
+  let finalEdgeX = 0.5;
+  for (let i = 1; i <= 25; i += 1) {
+    t += 33;
+    const prevX = fJump.committedX;
+    const out = fJump.update(0.97, 0.5, t);
+    maxSingleFramePx = Math.max(maxSingleFramePx, Math.abs(out.normX - prevX) * SCREEN_W);
+    finalEdgeX = out.normX;
+  }
+
+  console.log(
+    `    [Measured @ 1280px] ±1.5px tremor=${maxTremorPx.toFixed(1)}px | 5px eye->${move5pxScreen.toFixed(1)}px (${(move5pxScreen / 5).toFixed(1)}x) | 10px eye->${move10pxScreen.toFixed(1)}px | maxStep=${maxSingleFramePx.toFixed(1)}px/frame | edge=${finalEdgeX.toFixed(2)}`
+  );
+
+  assert.ok(maxTremorPx <= 3.0, `±1.5px tremor drift should be <=3px, got ${maxTremorPx.toFixed(1)}px`);
+  assert.ok(
+    move5pxScreen >= 18 && move5pxScreen <= 34,
+    `5px eye shift should move cursor ~25px (18..34px), got ${move5pxScreen.toFixed(1)}px`
+  );
+  assert.ok(
+    move10pxScreen > move5pxScreen * 1.8,
+    `10px eye shift (${move10pxScreen.toFixed(1)}px) should scale smoothly above 5px move (${move5pxScreen.toFixed(1)}px)`
+  );
+  assert.ok(
+    maxSingleFramePx <= DEFAULT_MAX_STEP_PER_FRAME * SCREEN_W + 2,
+    `Per-frame step must be strictly capped, got ${maxSingleFramePx.toFixed(1)}px`
+  );
+  assert.ok(finalEdgeX >= 0.90, `Full-page glance should still reach right edge smoothly, got ${finalEdgeX.toFixed(2)}`);
 });
 
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);

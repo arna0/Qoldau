@@ -886,7 +886,7 @@ export class HeadTrackingController {
    * Runs the exact same calibration, EMA/deadzone filter, IPC stream, and 1.2s dwell-click logic.
    */
   async processSimulatedNose(rawX, rawY, nowMs = Date.now()) {
-    const filtered = this.filter.update(rawX, rawY);
+    const filtered = this.filter.update(rawX, rawY, nowMs);
     this.onFilterSample({
       rawX: filtered.mappedX,
       normX: filtered.normX,

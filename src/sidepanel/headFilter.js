@@ -29,6 +29,9 @@ export const DEFAULT_ONE_EURO_D_CUTOFF = 1.0;
 export const DEFAULT_BLINK_FREEZE_MS = 150;
 export const DEFAULT_HYBRID_HEAD_WEIGHT = 0.65;
 export const DEFAULT_HYBRID_IRIS_WEIGHT = 0.35;
+export const DEFAULT_MAX_STEP_PER_FRAME = 0.045; // <= ~58px per 33ms frame on 1280px screen (blocks teleports)
+export const DEFAULT_MICRO_KNEE = 0.14;          // Precision zone radius (~180px) where small eye shifts are refined
+export const DEFAULT_MICRO_SCALE = 0.22;         // Compresses small ~5px iris shifts to ~25px accurate screen steps
 export const DEFAULT_DEADZONE = 0.008;
 export const DEFAULT_SENSITIVITY = 1.0;
 export const DEFAULT_UI_SENSITIVITY = 0.75;
@@ -1293,9 +1296,24 @@ export class CalibrationRecorder {
 }
 
 /**
- * Maps calibrated raw gaze/head coordinates to 0..1 screen coordinates and applies
- * a One Euro Filter (minCutoff = 0.8, beta = 0.05) + median-3 spike rejection +
- * micro-tremor deadzone so fixation is rock-steady while fast eye glances stay snappy.
+ * Smooth, strictly monotonic precision transfer curve for small gaze displacements.
+ * Compresses tiny eye movements (e.g., ~5px iris move -> ~25px screen move) for surgical
+ * button targeting while preserving 100% linear reach for larger moves (|delta| >= knee).
+ */
+export function shapePrecisionDelta(delta, knee = DEFAULT_MICRO_KNEE, microScale = DEFAULT_MICRO_SCALE) {
+  const absD = Math.abs(delta);
+  if (absD === 0 || knee <= 0 || absD >= knee) return delta;
+  const t = absD / knee;
+  const scale = Math.max(0.05, Math.min(1, microScale));
+  return Math.sign(delta) * absD * (scale + (1 - scale) * t * t);
+}
+
+/**
+ * Maps calibrated raw gaze/head coordinates to 0..1 screen coordinates and applies:
+ * 1. Median-3 spike rejection (eliminates 1-frame landmark glitches)
+ * 2. Precision micro-zone shaping (small ~5px iris moves -> ~25px accurate cursor moves)
+ * 3. One Euro Filter (minCutoff = 0.8, beta = 0.05)
+ * 4. Micro-tremor deadzone + Hard per-frame velocity/step cap (prevents wild teleports)
  */
 export class HeadCursorFilter {
   constructor({
@@ -1305,6 +1323,9 @@ export class HeadCursorFilter {
     dCutoff = DEFAULT_ONE_EURO_D_CUTOFF,
     deadzone = DEFAULT_DEADZONE,
     sensitivity = DEFAULT_SENSITIVITY,
+    maxStepPerFrame = DEFAULT_MAX_STEP_PER_FRAME,
+    microKnee = DEFAULT_MICRO_KNEE,
+    microScale = DEFAULT_MICRO_SCALE,
     calibration = DEFAULT_CALIBRATION,
   } = {}) {
     this.alpha = Math.max(0.03, Math.min(1, alpha));
@@ -1312,6 +1333,9 @@ export class HeadCursorFilter {
     this.beta = Math.max(0, Number.isFinite(Number(beta)) ? Number(beta) : DEFAULT_ONE_EURO_BETA);
     this.dCutoff = Math.max(0.1, Number(dCutoff) || DEFAULT_ONE_EURO_D_CUTOFF);
     this.deadzone = Math.max(0, Math.min(0.05, deadzone));
+    this.maxStepPerFrame = Math.max(0.01, Math.min(0.25, Number(maxStepPerFrame) || DEFAULT_MAX_STEP_PER_FRAME));
+    this.microKnee = Math.max(0.02, Math.min(0.35, Number(microKnee) || DEFAULT_MICRO_KNEE));
+    this.microScale = Math.max(0.05, Math.min(1, Number(microScale) || DEFAULT_MICRO_SCALE));
     this.precisionMode = false;
     this.sensitivity = Math.max(0.3, Math.min(2.0, Number(sensitivity) || DEFAULT_SENSITIVITY));
     this.calibration = { ...DEFAULT_CALIBRATION, ...calibration };
@@ -1320,12 +1344,27 @@ export class HeadCursorFilter {
     this.euroY = new OneEuroFilter1D({ minCutoff: this.minCutoff, beta: this.beta, dCutoff: this.dCutoff });
     this.smoothX = null;
     this.smoothY = null;
+    this.anchorX = null;
+    this.anchorY = null;
+    this.lastUpdateMs = null;
     this.recentX = [];
     this.recentY = [];
     this.stillBufX = [];
     this.stillBufY = [];
     this.committedX = 0.5;
     this.committedY = 0.5;
+  }
+
+  setMotionRestrictions({ maxStepPerFrame, microKnee, microScale } = {}) {
+    if (Number.isFinite(Number(maxStepPerFrame)) && Number(maxStepPerFrame) > 0) {
+      this.maxStepPerFrame = Math.max(0.01, Math.min(0.25, Number(maxStepPerFrame)));
+    }
+    if (Number.isFinite(Number(microKnee)) && Number(microKnee) > 0) {
+      this.microKnee = Math.max(0.02, Math.min(0.35, Number(microKnee)));
+    }
+    if (Number.isFinite(Number(microScale)) && Number(microScale) > 0) {
+      this.microScale = Math.max(0.05, Math.min(1, Number(microScale)));
+    }
   }
 
   setPrecisionMode(enabled) {
@@ -1391,6 +1430,9 @@ export class HeadCursorFilter {
     this.euroY.reset();
     this.smoothX = null;
     this.smoothY = null;
+    this.anchorX = null;
+    this.anchorY = null;
+    this.lastUpdateMs = null;
     this.recentX = [];
     this.recentY = [];
     this.stillBufX = [];
@@ -1429,6 +1471,9 @@ export class HeadCursorFilter {
       this.euroY.reset();
       this.smoothX = this.euroX.filter(mapped.x, nowMs);
       this.smoothY = this.euroY.filter(mapped.y, nowMs);
+      this.anchorX = mapped.x;
+      this.anchorY = mapped.y;
+      this.lastUpdateMs = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : null;
       this.committedX = this.smoothX;
       this.committedY = this.smoothY;
       return {
@@ -1437,7 +1482,19 @@ export class HeadCursorFilter {
         mappedX: mapped.x,
         mappedY: mapped.y,
         suppressedByDeadzone: false,
+        clampedByMaxStep: false,
+        stepDist: 0,
       };
+    }
+
+    // Track dt for frame-rate-independent velocity restriction (default 30 Hz = 1/30s)
+    let dtSec = 1 / 30;
+    if (typeof nowMs === 'number' && Number.isFinite(nowMs) && this.lastUpdateMs !== null) {
+      const rawDt = (nowMs - this.lastUpdateMs) / 1000;
+      if (rawDt > 0) dtSec = Math.max(0.004, Math.min(0.25, rawDt));
+      this.lastUpdateMs = nowMs;
+    } else if (typeof nowMs === 'number' && Number.isFinite(nowMs)) {
+      this.lastUpdateMs = nowMs;
     }
 
     // Track 4-frame stillness spread so fixating calmly on a button stays rock-steady
@@ -1451,14 +1508,37 @@ export class HeadCursorFilter {
     const spreadY = Math.max(...this.stillBufY) - Math.min(...this.stillBufY);
     const isSteadyFixation = this.precisionMode && this.stillBufX.length === 4 && Math.hypot(spreadX, spreadY) < 0.012;
 
+    // Precision Micro-Zone Restriction (Pupils/Iris precision mode):
+    // Compresses small eye shifts around the fixation anchor (e.g., 5px iris -> ~25px screen)
+    // while keeping full 100% reach for larger glances and re-anchoring cleanly after large moves!
+    let targetX = mapped.x;
+    let targetY = mapped.y;
+    if (this.precisionMode && this.anchorX !== null && this.anchorY !== null) {
+      const adx = mapped.x - this.anchorX;
+      const ady = mapped.y - this.anchorY;
+      const adist = Math.hypot(adx, ady);
+
+      if (adist >= this.microKnee) {
+        // Large deliberate gaze move -> full reach, and glide anchor cleanly once settled
+        if (isSteadyFixation) {
+          this.anchorX += adx * 0.35;
+          this.anchorY += ady * 0.35;
+        }
+      } else if (adist > 1e-6) {
+        const shapedDist = shapePrecisionDelta(adist, this.microKnee, this.microScale);
+        targetX = clamp01(this.anchorX + (adx / adist) * shapedDist);
+        targetY = clamp01(this.anchorY + (ady / adist) * shapedDist);
+      }
+    }
+
     // One Euro Filter (minCutoff = 0.8, beta = 0.05):
     // Rock-solid when fixating (extra calm cutoff), fast & lag-free on eye saccades.
     const activeMinCutoff = isSteadyFixation ? this.minCutoff * 0.65 : this.minCutoff;
     this.euroX.setParams({ minCutoff: activeMinCutoff, beta: this.beta, dCutoff: this.dCutoff });
     this.euroY.setParams({ minCutoff: activeMinCutoff, beta: this.beta, dCutoff: this.dCutoff });
 
-    this.smoothX = this.euroX.filter(mapped.x, nowMs);
-    this.smoothY = this.euroY.filter(mapped.y, nowMs);
+    this.smoothX = this.euroX.filter(targetX, nowMs);
+    this.smoothY = this.euroY.filter(targetY, nowMs);
 
     // Deadzone filter: suppress tiny involuntary micro-tremors completely, with smooth ramp out
     const dx = this.smoothX - this.committedX;
@@ -1471,13 +1551,20 @@ export class HeadCursorFilter {
         mappedX: mapped.x,
         mappedY: mapped.y,
         suppressedByDeadzone: true,
+        clampedByMaxStep: false,
+        stepDist: 0,
       };
     }
 
-    // Subtract deadzone edge softly so cursor never "sticks then jumps"
-    const moveRatio = (dist - this.deadzone * 0.65) / dist;
-    this.committedX = clamp01(this.committedX + dx * moveRatio);
-    this.committedY = clamp01(this.committedY + dy * moveRatio);
+    // Subtract deadzone edge softly + enforce hard per-frame step restriction (blocks teleports)
+    // Scales cleanly with dt and the user's responsiveness slider (default alpha=0.11 -> ~58px/frame at 30Hz)
+    const desiredStep = dist - this.deadzone * 0.65;
+    const responsivenessScale = Math.max(0.85, Math.min(2.6, 0.8 + this.alpha * 2.0));
+    const maxStep = this.maxStepPerFrame * responsivenessScale * (dtSec / (1 / 30));
+    const clampedByMaxStep = desiredStep > maxStep;
+    const actualStep = Math.min(desiredStep, maxStep);
+    this.committedX = clamp01(this.committedX + (dx / dist) * actualStep);
+    this.committedY = clamp01(this.committedY + (dy / dist) * actualStep);
 
     return {
       normX: this.committedX,
@@ -1485,6 +1572,8 @@ export class HeadCursorFilter {
       mappedX: mapped.x,
       mappedY: mapped.y,
       suppressedByDeadzone: false,
+      clampedByMaxStep,
+      stepDist: actualStep,
     };
   }
 }
