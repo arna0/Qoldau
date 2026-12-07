@@ -1066,8 +1066,16 @@ async function main() {
       await sidepanelPage.evaluate(() => window.QolqanatAI.configure({ enabled: false }));
     });
 
-    await runTest('21d. Between-Eyes Head Mouse + Sensitivity Presets + Face Click Gesture (short blink ignored, 400ms blink clicks)', async () => {
+    await runTest('21d. Pupil/Forehead Tracking + Sensitivity Presets + Face Click Gesture (short blink ignored, 400ms blink clicks)', async () => {
       await clickInPanel(sidepanelPage, '#tab-head');
+      // Verify default tracking mode is Pupils (Eye Gaze) and Forehead toggle works cleanly
+      const defaultTrack = await sidepanelPage.evaluate(() => window.QolqanatHead.tracker.trackingMode);
+      assert.equal(defaultTrack, 'pupils', 'Default tracking mode should be pupils');
+      await clickInPanel(sidepanelPage, '.track-mode-btn[data-track-mode="forehead"]');
+      assert.equal(await sidepanelPage.evaluate(() => window.QolqanatHead.tracker.trackingMode), 'forehead');
+      await clickInPanel(sidepanelPage, '.track-mode-btn[data-track-mode="pupils"]');
+      assert.equal(await sidepanelPage.evaluate(() => window.QolqanatHead.tracker.trackingMode), 'pupils');
+
       // Verify Gentle sensitivity preset button updates slider & readout live
       await clickInPanel(sidepanelPage, '.preset-btn[data-sensitivity="0.50"]');
       const gentleLabel = await sidepanelPage.evaluate(

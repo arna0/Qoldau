@@ -273,11 +273,25 @@
 
         <div class="frosted-card">
           <div class="section-head">
+            <h2>Tracking Point</h2>
+            <span id="tracking-mode-label" class="accent-val">Pupils (Eye Gaze)</span>
+          </div>
+          <p class="helper-text">
+            Follows the movement of your <strong>pupils</strong> (freezes during blinks). Switch to Forehead anytime if wearing glossy glasses.
+          </p>
+          <div class="two-col-row" role="group" aria-label="Tracking point">
+            <button class="preset-btn track-mode-btn" type="button" data-track-mode="pupils" aria-pressed="true">Pupils (Eyes)</button>
+            <button class="preset-btn track-mode-btn" type="button" data-track-mode="forehead" aria-pressed="false">Forehead</button>
+          </div>
+        </div>
+
+        <div class="frosted-card">
+          <div class="section-head">
             <h2>Click Gesture</h2>
             <span id="gesture-status-text" class="accent-val">Long Blink</span>
           </div>
           <p class="helper-text">
-            The cursor follows your <strong>forehead (just above between your eyes)</strong> for steady, accurate aiming.
+            Aim at a button, then make the gesture or say <strong>"Mila, click on that"</strong> to click.
           </p>
           <div class="gesture-grid" role="group" aria-label="Click gesture">
             <button class="gesture-btn" type="button" data-gesture="blink" aria-pressed="true">Long Blink</button>

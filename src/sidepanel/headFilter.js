@@ -57,6 +57,89 @@ export function extractNosePoint(landmarks) {
   };
 }
 
+export const TRACKING_MODES = Object.freeze(['pupils', 'forehead']);
+
+/**
+ * Extracts mirrored eye-gaze coordinates (0..1) directly from MediaPipe's 478-point
+ * Face Landmarker iris/pupil landmarks (468 = right pupil, 473 = left pupil),
+ * normalized against the rigid eye corners (33/133 and 362/263) with roll-invariant
+ * projection and blink detection (EAR < 0.14 freezes gaze so blinks never jump).
+ *
+ * Also returns mirrored `rightPupil` & `leftPupil` frame positions for drawing live
+ * pupil rings on the camera preview.
+ */
+export function extractPupilGazePoint(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 474) {
+    return extractForeheadPoint(landmarks);
+  }
+  const pupilR = landmarks[468];
+  const outerR = landmarks[33];
+  const innerR = landmarks[133];
+  const upperR = landmarks[159];
+  const lowerR = landmarks[145];
+
+  const pupilL = landmarks[473];
+  const innerL = landmarks[362];
+  const outerL = landmarks[263];
+  const upperL = landmarks[386];
+  const lowerL = landmarks[374];
+
+  if (!pupilR || !outerR || !innerR || !upperR || !lowerR || !pupilL || !innerL || !outerL || !upperL || !lowerL) {
+    return extractForeheadPoint(landmarks);
+  }
+
+  const measureEye = (pupil, leftCorner, rightCorner, upper, lower) => {
+    const vx = rightCorner.x - leftCorner.x;
+    const vy = rightCorner.y - leftCorner.y;
+    const eyeW = Math.hypot(vx, vy);
+    if (eyeW < 1e-4) return null;
+
+    // Horizontal ratio along eye-corner axis (0 = leftCorner, 0.5 = center, 1 = rightCorner)
+    const relX = ((pupil.x - leftCorner.x) * vx + (pupil.y - leftCorner.y) * vy) / (eyeW * eyeW);
+
+    // Vertical offset perpendicular to eye-corner baseline (immune to upper eyelid twitch!)
+    const midX = (leftCorner.x + rightCorner.x) / 2;
+    const midY = (leftCorner.y + rightCorner.y) / 2;
+    const nx = -vy / eyeW;
+    const ny = vx / eyeW; // points downward (+y) when vx > 0
+    const perp = ((pupil.x - midX) * nx + (pupil.y - midY) * ny) / eyeW;
+    const relY = 0.5 + perp * 2.2;
+
+    const eyeH = Math.hypot(lower.x - upper.x, lower.y - upper.y);
+    const ear = eyeH / eyeW;
+
+    return { relX, relY, ear };
+  };
+
+  const right = measureEye(pupilR, outerR, innerR, upperR, lowerR);
+  const left = measureEye(pupilL, innerL, outerL, upperL, lowerL);
+  if (!right || !left) {
+    return extractForeheadPoint(landmarks);
+  }
+
+  const avgRelX = (right.relX + left.relX) / 2;
+  const avgRelY = (right.relY + left.relY) / 2;
+  const ear = (right.ear + left.ear) / 2;
+  const blinking = ear < 0.14;
+
+  // Mirror X so looking toward the left of the screen moves the cursor left
+  const gazeX = clamp01(1 - avgRelX);
+  const gazeY = clamp01(avgRelY);
+
+  // Blend 75% relative pupil gaze + 25% head orientation for effortless corner reach
+  const head = extractForeheadPoint(landmarks) || { x: 0.5, y: 0.5 };
+  const x = clamp01(gazeX * 0.75 + head.x * 0.25);
+  const y = clamp01(gazeY * 0.75 + head.y * 0.25);
+
+  return {
+    x,
+    y,
+    blinking,
+    rightPupil: { x: clamp01(1 - pupilR.x), y: clamp01(pupilR.y) },
+    leftPupil: { x: clamp01(1 - pupilL.x), y: clamp01(pupilL.y) },
+  };
+}
+
 /**
  * Extracts a rigid, ultra-stable point on the lower-center FOREHEAD (frontal lobe,
  * just above between the eyes/eyebrows) from MediaPipe's 478-point Face Landmarker.

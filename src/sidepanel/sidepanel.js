@@ -78,6 +78,8 @@ const smoothingValue = document.getElementById('smoothing-value');
 const sensitivitySlider = document.getElementById('sensitivity-slider');
 const sensitivityValue = document.getElementById('sensitivity-value');
 const sensitivityPresetButtons = Array.from(document.querySelectorAll('.preset-btn[data-sensitivity]'));
+const trackModeButtons = Array.from(document.querySelectorAll('.track-mode-btn[data-track-mode]'));
+const trackingModeLabel = document.getElementById('tracking-mode-label');
 const gestureButtons = Array.from(document.querySelectorAll('.gesture-btn'));
 const gestureStatusText = document.getElementById('gesture-status-text');
 const gestureMeterFill = document.getElementById('gesture-meter-fill');
@@ -1224,11 +1226,23 @@ function applyDwellEnabledUI(enabled) {
   return on;
 }
 
+function applyTrackingModeUI(mode) {
+  const next = headTracker.setTrackingMode(mode);
+  trackModeButtons.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.trackMode === next));
+  });
+  if (trackingModeLabel) {
+    trackingModeLabel.textContent = next === 'pupils' ? 'Pupils (Eye Gaze)' : 'Forehead (Lobe)';
+  }
+  return next;
+}
+
 async function restoreHeadSettings() {
   try {
     const stored = await chrome.storage.local.get([
       'qolqanatSmoothingAlpha',
       'qolqanatHeadSensitivity',
+      'qolqanatTrackingMode',
       'qolqanatHeadCalibration',
       'qolqanatGestureMode',
       'qolqanatDwellEnabled',
@@ -1248,6 +1262,7 @@ async function restoreHeadSettings() {
     } else {
       applySensitivityUI(DEFAULT_UI_SENSITIVITY);
     }
+    applyTrackingModeUI(typeof stored?.qolqanatTrackingMode === 'string' ? stored.qolqanatTrackingMode : 'pupils');
     if (stored?.qolqanatHeadCalibration) {
       headTracker.setCalibration(stored.qolqanatHeadCalibration);
     }
@@ -1431,6 +1446,17 @@ sensitivityPresetButtons.forEach((btn) => {
   });
 });
 
+trackModeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mode = applyTrackingModeUI(btn.dataset.trackMode);
+    try {
+      chrome.storage.local.set({ qolqanatTrackingMode: mode });
+    } catch {
+      // Ignore storage issues
+    }
+  });
+});
+
 safetySettingsToggle.addEventListener('click', () => {
   const nextOpen = safetyFormPanel.hidden;
   safetyFormPanel.hidden = !nextOpen;
@@ -1493,6 +1519,7 @@ window.QolqanatHead = {
     headTracker.setSmoothingAlpha(alpha);
   },
   setSensitivity: (val) => applySensitivityUI(val),
+  setTrackingMode: (mode) => applyTrackingModeUI(mode),
   setCalibration: (cal) => headTracker.setCalibration(cal),
   getCalibration: () => headTracker.getCalibration(),
   setGestureMode: (mode) => {

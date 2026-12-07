@@ -7,6 +7,7 @@ import {
   extractBetweenEyesPoint,
   extractForeheadPoint,
   extractNosePoint,
+  extractPupilGazePoint,
   readBlendshapeScores,
 } from '../src/sidepanel/headFilter.js';
 
@@ -208,6 +209,43 @@ test('extractForeheadPoint blends frontal lobe (151), mid-brow (9) & brow anchor
   filter.update(0.5, 0.5);
   const spikeFrame = filter.update(0.95, 0.95);
   assert.equal(spikeFrame.normX, 0.5, 'Single-frame landmark glitch spike should be rejected completely');
+});
+
+test('extractPupilGazePoint tracks left/right/up/down pupil movement and flags blinks', () => {
+  const makeMesh = ({ pupilShiftX = 0, pupilShiftY = 0, lidOpen = 0.025 } = {}) => {
+    const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+    // Forehead anchors steady at center
+    m[151] = { x: 0.5, y: 0.25 };
+    m[9] = { x: 0.5, y: 0.30 };
+    m[107] = { x: 0.45, y: 0.28 };
+    m[336] = { x: 0.55, y: 0.28 };
+    // Right eye (outer 33 -> inner 133, width=0.08)
+    m[33] = { x: 0.36, y: 0.40 };
+    m[133] = { x: 0.44, y: 0.40 };
+    m[159] = { x: 0.40, y: 0.40 - lidOpen / 2 };
+    m[145] = { x: 0.40, y: 0.40 + lidOpen / 2 };
+    m[468] = { x: 0.40 + pupilShiftX, y: 0.40 + pupilShiftY };
+    // Left eye (inner 362 -> outer 263, width=0.08)
+    m[362] = { x: 0.56, y: 0.40 };
+    m[263] = { x: 0.64, y: 0.40 };
+    m[386] = { x: 0.60, y: 0.40 - lidOpen / 2 };
+    m[374] = { x: 0.60, y: 0.40 + lidOpen / 2 };
+    m[473] = { x: 0.60 + pupilShiftX, y: 0.40 + pupilShiftY };
+    return m;
+  };
+
+  const center = extractPupilGazePoint(makeMesh());
+  const lookLeft = extractPupilGazePoint(makeMesh({ pupilShiftX: +0.02 })); // raw +x = user looking left -> mirrored X < center
+  const lookRight = extractPupilGazePoint(makeMesh({ pupilShiftX: -0.02 }));
+  const lookUp = extractPupilGazePoint(makeMesh({ pupilShiftY: -0.01 }));
+  const blinking = extractPupilGazePoint(makeMesh({ lidOpen: 0.005 }));
+
+  assert.equal(center.blinking, false);
+  assert.ok(lookLeft.x < center.x - 0.1, `Looking left should decrease mirrored X (${lookLeft.x} vs ${center.x})`);
+  assert.ok(lookRight.x > center.x + 0.1, `Looking right should increase mirrored X (${lookRight.x} vs ${center.x})`);
+  assert.ok(lookUp.y < center.y - 0.1, `Looking up should decrease Y (${lookUp.y} vs ${center.y})`);
+  assert.equal(blinking.blinking, true, 'Closed eyelids (low EAR) should flag blinking=true to freeze cursor');
+  assert.ok(center.rightPupil && center.leftPupil, 'Should return mirrored pupil preview coords');
 });
 
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);

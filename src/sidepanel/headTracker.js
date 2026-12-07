@@ -12,7 +12,9 @@ import {
   GestureClickDetector,
   HeadCursorFilter,
   TOTAL_CALIBRATION_MS,
+  TRACKING_MODES,
   extractForeheadPoint,
+  extractPupilGazePoint,
   readBlendshapeScores,
 } from './headFilter.js';
 
@@ -51,6 +53,7 @@ export class HeadTrackingController {
     this.onCursorTelemetry = onCursorTelemetry;
     this.onGesture = onGesture;
     this.gesture = new GestureClickDetector({ mode: 'blink' });
+    this.trackingMode = 'pupils'; // 'pupils' (iris gaze) | 'forehead' (rigid frontal lobe)
     this.dwellEnabled = true;
     this.lastGestureProgress = 0;
     this.gestureClickInFlight = false;
@@ -174,8 +177,9 @@ export class HeadTrackingController {
     }
     const cx = this.lastNose.x;
     const cy = this.lastNose.y;
-    const halfSpanX = 0.115;
-    const halfSpanY = 0.09;
+    // Pupils move within a narrower relative range than full head turns
+    const halfSpanX = this.trackingMode === 'pupils' ? 0.095 : 0.115;
+    const halfSpanY = this.trackingMode === 'pupils' ? 0.075 : 0.09;
     const range = {
       minX: Math.max(0, cx - halfSpanX),
       maxX: Math.min(1, cx + halfSpanX),
@@ -185,8 +189,19 @@ export class HeadTrackingController {
     this.filter.setCalibration(range);
     this.filter.reset();
     this.hasAutoCentered = true;
-    this.onLog('SYS', `Cursor centered on your head position (X:${cx.toFixed(2)}, Y:${cy.toFixed(2)}).`);
+    this.onLog('SYS', `Cursor centered on your ${this.trackingMode === 'pupils' ? 'pupil gaze' : 'forehead'} (X:${cx.toFixed(2)}, Y:${cy.toFixed(2)}).`);
     return true;
+  }
+
+  setTrackingMode(mode) {
+    const next = TRACKING_MODES.includes(mode) ? mode : 'pupils';
+    if (this.trackingMode === next) return next;
+    this.trackingMode = next;
+    this.hasAutoCentered = false;
+    this.hasCustomCalibration = false;
+    this.filter.reset();
+    this.onLog('HEAD', `Tracking anchor switched to: ${next === 'pupils' ? 'Pupils (Eye Gaze)' : 'Forehead (Lobe)'}`);
+    return next;
   }
 
   getCalibration() {
@@ -303,7 +318,10 @@ export class HeadTrackingController {
         detail: `Head-tracking active (${this.videoEl.videoWidth || 640}×${this.videoEl.videoHeight || 480})`,
         alpha: this.filter.alpha,
       });
-      this.onLog('SYS', 'Camera head-tracking started (forehead lobe point, 60Hz smooth cursor, edge-scroll, gesture click).');
+      this.onLog(
+        'SYS',
+        `Camera tracking started (${this.trackingMode === 'pupils' ? 'pupil iris gaze' : 'forehead lobe'}, 60Hz smooth cursor, edge-scroll, gesture click).`
+      );
 
       this.loop();
       return true;
@@ -456,7 +474,28 @@ export class HeadTrackingController {
 
     if (!nose) return;
 
-    // Draw tracked between-eyes point with a small crosshair
+    const accentColor = this.gesture.engaged ? '#E83DFF' : '#2CE6F5';
+
+    // In Pupils mode, draw crisp glowing target rings directly around BOTH tracked pupils!
+    if (this.trackingMode === 'pupils' && nose.rightPupil && nose.leftPupil) {
+      for (const pupil of [nose.rightPupil, nose.leftPupil]) {
+        const px = pupil.x * w;
+        const py = pupil.y * h;
+        this.ctx.beginPath();
+        this.ctx.arc(px, py, 7, 0, Math.PI * 2);
+        this.ctx.strokeStyle = accentColor;
+        this.ctx.lineWidth = 1.8;
+        this.ctx.stroke();
+
+        this.ctx.beginPath();
+        this.ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+        this.ctx.fillStyle = nose.blinking ? '#FFBD2E' : '#34d399';
+        this.ctx.fill();
+      }
+      return;
+    }
+
+    // Forehead mode: draw tracked forehead point with a small crosshair
     const px = nose.x * w;
     const py = nose.y * h;
     this.ctx.strokeStyle = 'rgba(44, 230, 245, 0.85)';
@@ -574,7 +613,8 @@ export class HeadTrackingController {
     if (!this.running) return;
 
     const nowPerf = performance.now();
-    let nose = null;
+    let trackPoint = null;
+    let safetyHeadPoint = null;
     let gestureScores = null;
 
     if (
@@ -589,8 +629,10 @@ export class HeadTrackingController {
       try {
         const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
         const landmarks = result?.faceLandmarks?.[0];
-        nose = extractForeheadPoint(landmarks);
-        if (nose && result?.faceBlendshapes?.[0]?.categories) {
+        safetyHeadPoint = extractForeheadPoint(landmarks);
+        trackPoint =
+          this.trackingMode === 'pupils' ? extractPupilGazePoint(landmarks) : safetyHeadPoint;
+        if (trackPoint && result?.faceBlendshapes?.[0]?.categories) {
           gestureScores = readBlendshapeScores(result.faceBlendshapes[0].categories);
         }
       } catch (err) {
@@ -602,28 +644,30 @@ export class HeadTrackingController {
     }
 
     if (this.calibrating) {
-      this.updateCalibrationProgress(nowPerf, nose);
-      this.drawPreviewOverlay(nose);
+      this.updateCalibrationProgress(nowPerf, trackPoint && !trackPoint.blinking ? trackPoint : null);
+      this.drawPreviewOverlay(trackPoint);
     } else {
-      // Always feed raw nose presence (including null) to the non-medical safety monitor
-      const suppressCursor = this.onFrameSample(nose, this.filter.calibration, Date.now()) === true;
-      this.drawPreviewOverlay(nose);
+      // Feed rigid head presence (not eye glances!) to the non-medical safety monitor so looking down doesn't false-trigger
+      const suppressCursor = this.onFrameSample(safetyHeadPoint, this.filter.calibration, Date.now()) === true;
+      this.drawPreviewOverlay(trackPoint);
 
-      if (nose && !suppressCursor) {
-        this.lastNose = nose;
-        if (!this.hasAutoCentered) {
+      if (trackPoint && !suppressCursor) {
+        if (!trackPoint.blinking) {
+          this.lastNose = trackPoint;
+        }
+        if (!this.hasAutoCentered && !trackPoint.blinking) {
           this.recenterOnCurrentNose();
         }
 
-        // Face-gesture click: freeze the cursor while the gesture is in progress
-        let freezeCursor = false;
+        // Freeze cursor while a click gesture is engaged OR while eyes are blinking in Pupils mode
+        let freezeCursor = Boolean(this.trackingMode === 'pupils' && trackPoint.blinking);
         if (gestureScores && this.gesture.mode !== 'off') {
           this.processGestureScores(gestureScores, Date.now());
-          freezeCursor = this.gesture.engaged;
+          if (this.gesture.engaged) freezeCursor = true;
         }
 
         if (!freezeCursor) {
-          const filtered = this.filter.update(nose.x, nose.y);
+          const filtered = this.filter.update(trackPoint.x, trackPoint.y);
           this.onFilterSample({
             rawX: filtered.mappedX,
             normX: filtered.normX,
@@ -639,7 +683,7 @@ export class HeadTrackingController {
           this.lastSendTs = nowPerf;
           this.streamPointToPage(this.filter.committedX, this.filter.committedY, Date.now());
         }
-      } else if (!nose) {
+      } else if (!trackPoint) {
         this.onFilterSample({ faceDetected: false });
       }
     }
