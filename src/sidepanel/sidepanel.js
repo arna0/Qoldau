@@ -707,6 +707,9 @@ scrollDownBtn.addEventListener('click', () =>
   )
 );
 clickNumberBtn.addEventListener('click', clickNumberFromInput);
+clickNumberInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') clickNumberFromInput();
+});
 typeTextBtn.addEventListener('click', () => typeTextFromInput(false));
 dictateTextInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') typeTextFromInput(true);

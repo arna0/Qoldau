@@ -362,18 +362,39 @@ import overlayStyles from './content.css';
       visible.push({ el, rect: el.getBoundingClientRect() });
     }
 
-    // Deduplicate nested interactive elements sharing nearly identical boxes
+    // Deduplicate nested interactive elements sharing nearly identical boxes.
+    // Prefer native interactive controls (<button>, <a href>, <input>, <select>, <textarea>)
+    // over generic wrapper <div>/<span> elements so clicks always hit the real handler.
+    const isNativeControl = (el) => {
+      const tag = el.tagName?.toLowerCase();
+      return (
+        tag === 'button' ||
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        tag === 'summary' ||
+        (tag === 'a' && el.hasAttribute('href'))
+      );
+    };
+
     const deduped = visible.filter((item, idx) => {
       for (let j = 0; j < visible.length; j += 1) {
         if (idx === j) continue;
         const other = visible[j];
-        if (other.el.contains(item.el)) {
-          const sameBox =
-            Math.abs(other.rect.left - item.rect.left) < 6 &&
-            Math.abs(other.rect.top - item.rect.top) < 6 &&
-            Math.abs(other.rect.width - item.rect.width) < 12 &&
-            Math.abs(other.rect.height - item.rect.height) < 12;
-          if (sameBox) return false;
+        const sameBox =
+          Math.abs(other.rect.left - item.rect.left) < 6 &&
+          Math.abs(other.rect.top - item.rect.top) < 6 &&
+          Math.abs(other.rect.width - item.rect.width) < 12 &&
+          Math.abs(other.rect.height - item.rect.height) < 12;
+        if (!sameBox) continue;
+
+        // If an outer wrapper contains an inner native control, drop the outer wrapper instead!
+        if (item.el.contains(other.el) && !isNativeControl(item.el) && isNativeControl(other.el)) {
+          return false;
+        }
+        // Otherwise drop the inner duplicate when the outer element is already native (or equal priority)
+        if (other.el.contains(item.el) && (isNativeControl(other.el) || !isNativeControl(item.el))) {
+          return false;
         }
       }
       return true;
@@ -415,29 +436,73 @@ import overlayStyles from './content.css';
     }, durationMs);
   }
 
-  function triggerRealisticClick(el) {
-    const rect = el.getBoundingClientRect();
-    const clientX = rect.left + rect.width / 2;
-    const clientY = rect.top + rect.height / 2;
-    const pointerInit = {
+  function resolveClickableTarget(el, clientX, clientY) {
+    if (!el || !el.isConnected) return el;
+    const tag = el.tagName?.toLowerCase();
+    const isNative =
+      tag === 'button' ||
+      tag === 'input' ||
+      tag === 'textarea' ||
+      tag === 'select' ||
+      tag === 'summary' ||
+      (tag === 'a' && el.hasAttribute('href'));
+
+    // If el is a generic wrapper (<div role="button">), check if the visual hit point is an inner native link/button
+    if (!isNative && typeof el.querySelector === 'function') {
+      const hit = deepElementFromPoint(clientX, clientY);
+      if (hit && el.contains(hit)) {
+        const hitNative = hit.closest?.('a[href], button, input, textarea, select, summary');
+        if (hitNative && el.contains(hitNative)) return hitNative;
+      }
+    }
+    return el;
+  }
+
+  function triggerRealisticClick(rawEl) {
+    const rect = rawEl.getBoundingClientRect();
+    const clientX = Math.max(0, Math.min(window.innerWidth - 1, rect.left + rect.width / 2));
+    const clientY = Math.max(0, Math.min(window.innerHeight - 1, rect.top + rect.height / 2));
+    const el = resolveClickableTarget(rawEl, clientX, clientY);
+
+    const commonInit = {
       bubbles: true,
       cancelable: true,
+      composed: true,
       view: window,
       clientX,
       clientY,
+      screenX: clientX,
+      screenY: clientY,
+      button: 0,
+      detail: 1,
     };
+    const downPointerInit = { ...commonInit, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    const upPointerInit = { ...commonInit, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
 
     try {
-      el.focus({ preventScroll: true });
+      el.focus?.({ preventScroll: true });
     } catch {
-      el.focus?.();
+      try {
+        el.focus?.();
+      } catch {
+        // Non-focusable element (e.g. SVGElement)
+      }
     }
 
-    el.dispatchEvent(new PointerEvent('pointerdown', pointerInit));
-    el.dispatchEvent(new MouseEvent('mousedown', pointerInit));
-    el.dispatchEvent(new PointerEvent('pointerup', pointerInit));
-    el.dispatchEvent(new MouseEvent('mouseup', pointerInit));
-    el.click();
+    el.dispatchEvent(new PointerEvent('pointerover', upPointerInit));
+    el.dispatchEvent(new MouseEvent('mouseover', { ...commonInit, buttons: 0 }));
+    el.dispatchEvent(new PointerEvent('pointerdown', downPointerInit));
+    el.dispatchEvent(new MouseEvent('mousedown', { ...commonInit, buttons: 1 }));
+    el.dispatchEvent(new PointerEvent('pointerup', upPointerInit));
+    el.dispatchEvent(new MouseEvent('mouseup', { ...commonInit, buttons: 0 }));
+
+    // Use native .click() when available (triggers <a href> navigation & React/SPA handlers);
+    // fall back to MouseEvent('click') for SVGElement or custom nodes without .click().
+    if (typeof el.click === 'function') {
+      el.click();
+    } else {
+      el.dispatchEvent(new MouseEvent('click', { ...commonInit, buttons: 0 }));
+    }
   }
 
   // =========================================================================
@@ -667,7 +732,12 @@ import overlayStyles from './content.css';
       showNumbers();
     }
 
-    const target = numberedElements.get(n);
+    let target = numberedElements.get(n);
+    if (!target || !target.isConnected) {
+      // React/SPA pages can re-render nodes between SHOW_NUMBERS and CLICK_NUMBER — rescan once!
+      showNumbers();
+      target = numberedElements.get(n);
+    }
     if (!target || !target.isConnected) {
       return { status: 'ERROR', error: `Element #${n} not found in current viewport.` };
     }

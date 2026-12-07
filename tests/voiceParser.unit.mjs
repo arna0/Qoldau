@@ -132,8 +132,15 @@ test('Extended navigation & calibration voice commands (EN / RU / KK)', () => {
   assert.equal(parseVoiceCommand('Calibrate')?.type, 'START_CALIBRATION');
 });
 
-test('Natural speech alignment: polite fillers & ASR mishearings', () => {
+test('Natural speech alignment: polite fillers, "click number N" & ASR mishearings', () => {
   assert.equal(parseVoiceCommand('please show the numbers')?.type, 'SHOW_NUMBERS');
+  assert.equal(parseVoiceCommand('click number 5')?.type, 'CLICK_NUMBER');
+  assert.equal(parseVoiceCommand('click number 5')?.number, 5);
+  assert.equal(parseVoiceCommand('number 3')?.type, 'CLICK_NUMBER');
+  assert.equal(parseVoiceCommand('number 3')?.number, 3);
+  assert.equal(parseVoiceCommand('press number two')?.number, 2);
+  assert.equal(parseVoiceCommand('open number 12')?.number, 12);
+  assert.equal(parseVoiceCommand('нажми номер 4')?.number, 4);
   assert.equal(parseVoiceCommand('click on button three')?.number, 3);
   assert.equal(parseVoiceCommand('click tree')?.number, 3);
   assert.equal(parseVoiceCommand('click to')?.number, 2);

@@ -218,7 +218,7 @@ export function extractWakeWord(rawTranscript) {
 }
 
 export function parseSpokenNumber(rawFragment, { allowHomophones = false } = {}) {
-  const clean = normalizeSpeechText(rawFragment).replace(/#/g, '');
+  const clean = normalizeSpeechText(rawFragment).replace(/[#№]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) return null;
 
   const digitMatch = clean.match(/\b(\d{1,3})\b/);
@@ -311,7 +311,26 @@ export function parseVoiceCommand(rawText) {
     return { type: 'SLEEP', raw: originalTrimmed };
   }
 
-  // 3. Hide numbers (must check before Show numbers)
+  // 3. Explicit Click / Open [number] BEFORE Show Numbers so "click number 5" or "number 3" never triggers SHOW_NUMBERS!
+  const clickPrefixMatch = text.match(
+    /(?:^|\s)(?:click|clicked|open|press|select|choose|tap|pick|number|нажми|нажать|открой|открыть|кликни|выбери|номер|бас|аш|таңда)\s+(?:number\s+|номер\s+|нөмір\s+)?(.+)$/i
+  );
+  if (clickPrefixMatch) {
+    const num = parseSpokenNumber(clickPrefixMatch[1], { allowHomophones: true });
+    if (num !== null) {
+      return { type: 'CLICK_NUMBER', number: num, raw: originalTrimmed };
+    }
+  }
+
+  const clickSuffixMatch = text.match(/^(.+?)\s+(?:бас|аш|таңда|click|open)$/i);
+  if (clickSuffixMatch) {
+    const num = parseSpokenNumber(clickSuffixMatch[1], { allowHomophones: true });
+    if (num !== null) {
+      return { type: 'CLICK_NUMBER', number: num, raw: originalTrimmed };
+    }
+  }
+
+  // 4. Hide numbers (must check before Show numbers)
   if (
     /(?:^|\s)(hide numbers?|clear numbers?|remove numbers?|numbers? off|close numbers?|скрой номера|убери номера|спрячь номера|выключи номера|убери цифры|нөмірлерді жасыр|сандарды жасыр|жасыр)(?=\s|$)/.test(
       text
@@ -320,16 +339,17 @@ export function parseVoiceCommand(rawText) {
     return { type: 'HIDE_NUMBERS', raw: originalTrimmed };
   }
 
-  // 4. Show numbers (tolerant of ASR variations like "show number", "shoo numbers")
+  // 5. Show numbers (explicit show-phrase or standalone plural "numbers", never hijacking "number 5")
   if (
-    /(?:^|\s)(show numbers?|shoo numbers?|numbers?|show labels?|покажи номера|показать номера|номера|цифры|покажи цифры|нөмірлер|нөмірлерді көрсет|сандар|сандарды көрсет)(?=\s|$)/.test(
+    /(?:^|\s)(show numbers?|shoo numbers?|show labels?|покажи номера|показать номера|покажи цифры|нөмірлерді көрсет|сандарды көрсет)(?=\s|$)/.test(
       text
-    )
+    ) ||
+    /^(numbers|номера|цифры|нөмірлер|сандар)$/.test(text)
   ) {
     return { type: 'SHOW_NUMBERS', raw: originalTrimmed };
   }
 
-  // 5. Scroll commands (flexible natural phrasing)
+  // 6. Scroll commands (flexible natural phrasing)
   if (/(?:^|\s)(scroll to top|scroll top|go to top|в самый верх|наверх|ең жоғары)(?=\s|$)/.test(text)) {
     return { type: 'SCROLL', direction: 'top', raw: originalTrimmed };
   }
@@ -351,7 +371,7 @@ export function parseVoiceCommand(rawText) {
     return { type: 'SCROLL', direction: 'up', raw: originalTrimmed };
   }
 
-  // 6. Browser Navigation & Calibration
+  // 7. Browser Navigation & Calibration
   if (/(?:^|\s)(go back|back|previous page|назад|вернись|артқа|артқа қайт)(?=\s|$)/.test(text)) {
     return { type: 'NAV_BACK', raw: originalTrimmed };
   }
@@ -366,25 +386,6 @@ export function parseVoiceCommand(rawText) {
   }
   if (/(?:^|\s)(calibrate|start calibration|калибровка|калибруй|калибрлеу)(?=\s|$)/.test(text)) {
     return { type: 'START_CALIBRATION', raw: originalTrimmed };
-  }
-
-  // 7. Click / Open [number] (flexible verbs + optional "number" word)
-  const clickPrefixMatch = text.match(
-    /(?:^|\s)(?:click|clicked|open|press|select|choose|tap|pick|number|нажми|нажать|открой|открыть|кликни|выбери|номер|бас|аш|таңда)\s+(?:number\s+|номер\s+)?(.+)$/i
-  );
-  if (clickPrefixMatch) {
-    const num = parseSpokenNumber(clickPrefixMatch[1], { allowHomophones: true });
-    if (num !== null) {
-      return { type: 'CLICK_NUMBER', number: num, raw: originalTrimmed };
-    }
-  }
-
-  const clickSuffixMatch = text.match(/^(.+?)\s+(?:бас|аш|таңда|click|open)$/i);
-  if (clickSuffixMatch) {
-    const num = parseSpokenNumber(clickSuffixMatch[1], { allowHomophones: true });
-    if (num !== null) {
-      return { type: 'CLICK_NUMBER', number: num, raw: originalTrimmed };
-    }
   }
 
   // 8. Bare number (e.g. "three", "3", "два", "екі")
