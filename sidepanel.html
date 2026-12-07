@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Qolqanat Assistant</title>
+    <link rel="stylesheet" href="/src/sidepanel/sidepanel.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <div>
+            <h1>QOLQANAT</h1>
+            <p class="subtitle">Hands-Free Assistant</p>
+          </div>
+        </div>
+        <span id="status-pill" class="status-pill" data-state="idle">READY</span>
+      </header>
+
+      <section class="orb-stage" aria-live="polite">
+        <button
+          id="status-orb"
+          class="orb-wrapper"
+          type="button"
+          data-state="idle"
+          aria-label="Assistant status orb. Activate to test page connection."
+          title="Click to test connection with active tab"
+        >
+          <span class="orb-ring orb-ring-outer" aria-hidden="true"></span>
+          <span class="orb-ring orb-ring-dashed" aria-hidden="true"></span>
+          <span class="orb-core" aria-hidden="true">
+            <span class="orb-inner-glow"></span>
+          </span>
+        </button>
+
+        <p id="orb-label" class="orb-label">Standing by for active tab</p>
+
+        <div class="module-chips" aria-label="Subsystem readiness">
+          <span class="chip">Voice: Standby</span>
+          <span class="chip">Head-Track: Standby</span>
+        </div>
+      </section>
+
+      <section class="controls">
+        <button id="test-connection-btn" class="primary-btn" type="button">
+          <span class="btn-icon" aria-hidden="true">&#x26A1;</span>
+          <span>Test Page Connection</span>
+        </button>
+      </section>
+
+      <section class="log-panel" aria-label="Command log">
+        <div class="log-header">
+          <h2>Command Log</h2>
+          <button id="clear-log-btn" class="ghost-btn" type="button">Clear</button>
+        </div>
+        <ul id="command-log" class="log-list" role="log" aria-live="polite"></ul>
+      </section>
+    </main>
+
+    <script type="module" src="/src/sidepanel/sidepanel.js"></script>
+  </body>
+</html>
