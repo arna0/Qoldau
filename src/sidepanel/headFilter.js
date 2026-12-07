@@ -22,11 +22,13 @@ export const CALIBRATION_STEPS = Object.freeze([
 
 export const TOTAL_CALIBRATION_MS = CALIBRATION_STEPS.reduce((sum, s) => sum + s.durationMs, 0);
 export const DEFAULT_EMA_ALPHA = 0.15;
+export const DEFAULT_UI_ALPHA = 0.11;
 export const DEFAULT_DEADZONE = 0.008;
 export const DEFAULT_SENSITIVITY = 1.0;
 export const DEFAULT_UI_SENSITIVITY = 0.75;
 export const DEFAULT_DWELL_MS = 1200;
-export const DEFAULT_DWELL_COOLDOWN_MS = 1100;
+export const DEFAULT_UI_DWELL_MS = 2200;
+export const DEFAULT_DWELL_COOLDOWN_MS = 1400;
 
 export function clamp01(value) {
   if (!Number.isFinite(value)) return 0.5;
@@ -262,6 +264,8 @@ export class HeadCursorFilter {
 
     this.emaX = null;
     this.emaY = null;
+    this.smoothX = null;
+    this.smoothY = null;
     this.committedX = 0.5;
     this.committedY = 0.5;
   }
@@ -301,6 +305,8 @@ export class HeadCursorFilter {
   reset() {
     this.emaX = null;
     this.emaY = null;
+    this.smoothX = null;
+    this.smoothY = null;
   }
 
   mapToScreen(rawX, rawY) {
@@ -320,6 +326,8 @@ export class HeadCursorFilter {
     if (this.emaX === null || this.emaY === null) {
       this.emaX = mapped.x;
       this.emaY = mapped.y;
+      this.smoothX = mapped.x;
+      this.smoothY = mapped.y;
       this.committedX = mapped.x;
       this.committedY = mapped.y;
       return {
@@ -331,12 +339,26 @@ export class HeadCursorFilter {
       };
     }
 
-    // Exponential Moving Average (EMA)
-    this.emaX = this.alpha * mapped.x + (1 - this.alpha) * this.emaX;
-    this.emaY = this.alpha * mapped.y + (1 - this.alpha) * this.emaY;
+    // Velocity-adaptive Double EMA (2-stage low-pass filter):
+    // Rock-solid when holding still on a button, silky smooth when gliding across the screen.
+    const rawDelta = Math.hypot(mapped.x - this.emaX, mapped.y - this.emaY);
+    const speedFactor = Math.min(1, rawDelta / 0.08);
+    const adaptiveAlpha = Math.max(
+      0.03,
+      Math.min(0.95, this.alpha * (0.62 + speedFactor * 0.58))
+    );
 
-    // Deadzone filter: suppress tiny involuntary tremors
-    const dist = Math.hypot(this.emaX - this.committedX, this.emaY - this.committedY);
+    this.emaX = adaptiveAlpha * mapped.x + (1 - adaptiveAlpha) * this.emaX;
+    this.emaY = adaptiveAlpha * mapped.y + (1 - adaptiveAlpha) * this.emaY;
+
+    const stage2Alpha = Math.max(0.05, Math.min(0.92, adaptiveAlpha * 1.15));
+    this.smoothX = stage2Alpha * this.emaX + (1 - stage2Alpha) * this.smoothX;
+    this.smoothY = stage2Alpha * this.emaY + (1 - stage2Alpha) * this.smoothY;
+
+    // Deadzone filter: suppress tiny involuntary micro-tremors completely, with smooth ramp out
+    const dx = this.smoothX - this.committedX;
+    const dy = this.smoothY - this.committedY;
+    const dist = Math.hypot(dx, dy);
     if (dist < this.deadzone) {
       return {
         normX: this.committedX,
@@ -347,8 +369,10 @@ export class HeadCursorFilter {
       };
     }
 
-    this.committedX = clamp01(this.emaX);
-    this.committedY = clamp01(this.emaY);
+    // Subtract deadzone edge softly so cursor never "sticks then jumps"
+    const moveRatio = (dist - this.deadzone * 0.65) / dist;
+    this.committedX = clamp01(this.committedX + dx * moveRatio);
+    this.committedY = clamp01(this.committedY + dy * moveRatio);
 
     return {
       normX: this.committedX,
@@ -379,6 +403,13 @@ export class DwellClickTracker {
     this.lockStartTs = 0;
     this.cooldownTargetId = null;
     this.cooldownUntilTs = 0;
+  }
+
+  setDwellMs(dwellMs) {
+    const val = Number(dwellMs);
+    if (!Number.isFinite(val)) return;
+    this.dwellMs = Math.max(800, Math.min(5000, Math.round(val)));
+    this.reset();
   }
 
   update(targetId, nowMs = Date.now()) {

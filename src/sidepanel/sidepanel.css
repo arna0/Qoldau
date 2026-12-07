@@ -871,6 +871,11 @@ select.frosted-input option {
   box-shadow: 0 0 0 1px rgba(44, 230, 245, 0.28);
 }
 
+.preset-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .preset-btn:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 2px;

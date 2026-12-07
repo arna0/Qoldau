@@ -116,6 +116,48 @@ import overlayStyles from './content.css';
   let activeInput = null;
   let magnetTarget = null;
   let lastCursorPos = { x: 0, y: 0 };
+  let displayCursorPos = { x: 0, y: 0 };
+  let cursorInitialized = false;
+  let cursorRafId = null;
+  let lastCursorFrameTs = 0;
+
+  function stepSmoothCursor(nowMs) {
+    if (!cursorEl || !cursorEl.classList.contains('is-visible')) {
+      cursorRafId = null;
+      return;
+    }
+    const dt = lastCursorFrameTs ? Math.min(0.05, (nowMs - lastCursorFrameTs) / 1000) : 0.016;
+    lastCursorFrameTs = nowMs;
+    // Frame-rate independent exponential smoothing (silky 60-120fps glide!)
+    const factor = 1 - Math.exp(-15 * dt);
+    displayCursorPos.x += (lastCursorPos.x - displayCursorPos.x) * factor;
+    displayCursorPos.y += (lastCursorPos.y - displayCursorPos.y) * factor;
+
+    cursorEl.style.transform = `translate3d(${displayCursorPos.x.toFixed(1)}px, ${displayCursorPos.y.toFixed(1)}px, 0)`;
+
+    const remaining = Math.hypot(lastCursorPos.x - displayCursorPos.x, lastCursorPos.y - displayCursorPos.y);
+    if (remaining > 0.25) {
+      cursorRafId = window.requestAnimationFrame(stepSmoothCursor);
+    } else {
+      displayCursorPos.x = lastCursorPos.x;
+      displayCursorPos.y = lastCursorPos.y;
+      cursorEl.style.transform = `translate3d(${displayCursorPos.x.toFixed(1)}px, ${displayCursorPos.y.toFixed(1)}px, 0)`;
+      cursorRafId = null;
+    }
+  }
+
+  function setSmoothCursorTarget(x, y) {
+    lastCursorPos = { x, y };
+    if (!cursorInitialized) {
+      cursorInitialized = true;
+      displayCursorPos = { x, y };
+      cursorEl.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    }
+    if (cursorRafId === null) {
+      lastCursorFrameTs = 0;
+      cursorRafId = window.requestAnimationFrame(stepSmoothCursor);
+    }
+  }
 
   let flashTimerId = null;
   let actionHighlightTimerId = null;
@@ -1278,10 +1320,9 @@ import overlayStyles from './content.css';
       const cx = nearest.rect.left + nearest.rect.width / 2;
       const cy = nearest.rect.top + nearest.rect.height / 2;
 
-      // Magnetic snap pull: glide cursor straight onto target center
-      lastCursorPos = { x: cx, y: cy };
-      cursorEl.style.transform = `translate3d(${Math.round(cx)}px, ${Math.round(cy)}px, 0)`;
+      // Magnetic snap pull: glide cursor smoothly onto target center via 60fps interpolation
       cursorEl.classList.add('is-visible', 'is-snapped');
+      setSmoothCursorTarget(cx, cy);
       updateDwellRing(dwellProgress);
 
       positionBox(magnetBoxEl, nearest.rect, 4);
@@ -1311,10 +1352,9 @@ import overlayStyles from './content.css';
     }
 
     magnetTarget = null;
-    lastCursorPos = { x: rawX, y: rawY };
-    cursorEl.style.transform = `translate3d(${Math.round(rawX)}px, ${Math.round(rawY)}px, 0)`;
     cursorEl.classList.add('is-visible');
     cursorEl.classList.remove('is-snapped');
+    setSmoothCursorTarget(rawX, rawY);
     magnetBoxEl.classList.remove('is-visible');
     updateDwellRing(0);
 
@@ -1386,6 +1426,11 @@ import overlayStyles from './content.css';
 
   function handleHideCursor() {
     magnetTarget = null;
+    cursorInitialized = false;
+    if (cursorRafId !== null) {
+      window.cancelAnimationFrame(cursorRafId);
+      cursorRafId = null;
+    }
     updateDwellRing(0);
     if (edgeScrollEl) {
       edgeScrollEl.classList.remove('is-visible', 'is-top', 'is-bottom');

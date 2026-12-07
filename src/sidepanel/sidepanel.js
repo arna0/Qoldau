@@ -4,7 +4,12 @@
 
 import { JarvisVoiceAssistant, SUPPORTED_LANGUAGES } from './voiceAssistant.js';
 import { HeadTrackingController } from './headTracker.js';
-import { DEFAULT_EMA_ALPHA, DEFAULT_UI_SENSITIVITY } from './headFilter.js';
+import {
+  DEFAULT_EMA_ALPHA,
+  DEFAULT_UI_ALPHA,
+  DEFAULT_UI_DWELL_MS,
+  DEFAULT_UI_SENSITIVITY,
+} from './headFilter.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
@@ -77,6 +82,7 @@ const gestureButtons = Array.from(document.querySelectorAll('.gesture-btn'));
 const gestureStatusText = document.getElementById('gesture-status-text');
 const gestureMeterFill = document.getElementById('gesture-meter-fill');
 const dwellEnabledCheck = document.getElementById('dwell-enabled-check');
+const dwellTimeButtons = Array.from(document.querySelectorAll('.dwell-time-btn[data-dwell-ms]'));
 
 const aiStatusChip = document.getElementById('ai-status-chip');
 const aiEnabledCheck = document.getElementById('ai-enabled-check');
@@ -1172,6 +1178,25 @@ async function toggleCameraTracking() {
   cameraToggleBtn.disabled = false;
 }
 
+function applyDwellTimeUI(ms) {
+  const val = Math.max(800, Math.min(5000, Number(ms) || DEFAULT_UI_DWELL_MS));
+  headTracker.setDwellMs(val);
+  dwellTimeButtons.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(Number(btn.dataset.dwellMs) === val));
+  });
+  return val;
+}
+
+function applyDwellEnabledUI(enabled) {
+  const on = Boolean(enabled);
+  headTracker.setDwellEnabled(on);
+  if (dwellEnabledCheck) dwellEnabledCheck.checked = on;
+  dwellTimeButtons.forEach((btn) => {
+    btn.disabled = !on;
+  });
+  return on;
+}
+
 async function restoreHeadSettings() {
   try {
     const stored = await chrome.storage.local.get([
@@ -1180,13 +1205,16 @@ async function restoreHeadSettings() {
       'qolqanatHeadCalibration',
       'qolqanatGestureMode',
       'qolqanatDwellEnabled',
+      'qolqanatDwellMs',
     ]);
     if (typeof stored?.qolqanatSmoothingAlpha === 'number') {
       smoothingSlider.value = String(stored.qolqanatSmoothingAlpha);
       headTracker.setSmoothingAlpha(stored.qolqanatSmoothingAlpha);
       updateSmoothingLabel(stored.qolqanatSmoothingAlpha);
     } else {
-      updateSmoothingLabel(DEFAULT_EMA_ALPHA);
+      smoothingSlider.value = String(DEFAULT_UI_ALPHA);
+      headTracker.setSmoothingAlpha(DEFAULT_UI_ALPHA);
+      updateSmoothingLabel(DEFAULT_UI_ALPHA);
     }
     if (typeof stored?.qolqanatHeadSensitivity === 'number') {
       applySensitivityUI(stored.qolqanatHeadSensitivity);
@@ -1202,12 +1230,18 @@ async function restoreHeadSettings() {
     } else {
       updateGestureUI(headTracker.gesture.mode);
     }
-    if (typeof stored?.qolqanatDwellEnabled === 'boolean') {
-      headTracker.setDwellEnabled(stored.qolqanatDwellEnabled);
-      if (dwellEnabledCheck) dwellEnabledCheck.checked = stored.qolqanatDwellEnabled;
-    }
+    applyDwellTimeUI(
+      typeof stored?.qolqanatDwellMs === 'number' ? stored.qolqanatDwellMs : DEFAULT_UI_DWELL_MS
+    );
+    // Default Hold-to-Click OFF so the pointer never ambushes the user with unexpected fast clicks
+    applyDwellEnabledUI(
+      typeof stored?.qolqanatDwellEnabled === 'boolean' ? stored.qolqanatDwellEnabled : false
+    );
   } catch {
-    updateSmoothingLabel(DEFAULT_EMA_ALPHA);
+    headTracker.setSmoothingAlpha(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
+    updateSmoothingLabel(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
+    applyDwellTimeUI(DEFAULT_UI_DWELL_MS);
+    applyDwellEnabledUI(false);
   }
 }
 
@@ -1248,21 +1282,37 @@ gestureButtons.forEach((btn) => {
     const mode = btn.dataset.gesture || 'off';
     headTracker.setGestureMode(mode);
     updateGestureUI(mode);
+    // Clicking "Off" disables ALL automatic camera clicking (including hold-to-click dwell)
+    if (mode === 'off') {
+      applyDwellEnabledUI(false);
+    }
     try {
-      chrome.storage.local.set({ qolqanatGestureMode: mode });
+      const payload = { qolqanatGestureMode: mode };
+      if (mode === 'off') payload.qolqanatDwellEnabled = false;
+      chrome.storage.local.set(payload);
     } catch {
       // Optional storage
     }
   });
 });
 dwellEnabledCheck?.addEventListener('change', () => {
-  const on = Boolean(dwellEnabledCheck.checked);
-  headTracker.setDwellEnabled(on);
+  const on = applyDwellEnabledUI(dwellEnabledCheck.checked);
   try {
     chrome.storage.local.set({ qolqanatDwellEnabled: on });
   } catch {
     // Optional storage
   }
+});
+dwellTimeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const ms = applyDwellTimeUI(btn.dataset.dwellMs);
+    applyDwellEnabledUI(true);
+    try {
+      chrome.storage.local.set({ qolqanatDwellMs: ms, qolqanatDwellEnabled: true });
+    } catch {
+      // Optional storage
+    }
+  });
 });
 
 // Ask Mila text bar (same AI + offline command pipeline without needing a mic)
@@ -1422,10 +1472,8 @@ window.QolqanatHead = {
     headTracker.setGestureMode(mode);
     updateGestureUI(mode);
   },
-  setDwellEnabled: (on) => {
-    headTracker.setDwellEnabled(on);
-    if (dwellEnabledCheck) dwellEnabledCheck.checked = Boolean(on);
-  },
+  setDwellEnabled: (on) => applyDwellEnabledUI(on),
+  setDwellMs: (ms) => applyDwellTimeUI(ms),
   processSimulatedNose: (x, y, nowMs) => headTracker.processSimulatedNose(x, y, nowMs),
   processSimulatedGesture: (scores, nowMs) => headTracker.processSimulatedGesture(scores, nowMs),
 };

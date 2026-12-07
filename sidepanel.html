@@ -263,7 +263,7 @@
               <span class="map-edge-bottom">Scroll Down</span>
             </div>
             <div class="dwell-telemetry">
-              <span class="helper-text">Hold steady for 1.2 sec to click automatically. Look at top or bottom edge to scroll.</span>
+              <span class="helper-text">Point at any button, then blink, use a gesture, or say "Mila, click on that". Look at top or bottom edge to scroll.</span>
               <div class="dwell-bar-track">
                 <div id="dwell-bar-fill" class="dwell-bar-fill"></div>
               </div>
@@ -289,9 +289,14 @@
             <div id="gesture-meter-fill" class="gesture-meter-fill"></div>
           </div>
           <label class="toggle-check">
-            <input id="dwell-enabled-check" type="checkbox" checked />
-            <span>Also click by holding still for 1.2 seconds</span>
+            <input id="dwell-enabled-check" type="checkbox" />
+            <span>Auto-click by holding still (off when Gesture is Off)</span>
           </label>
+          <div id="dwell-time-row" class="preset-row" role="group" aria-label="Auto-click hold time">
+            <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="1500" aria-pressed="false">1.5s</button>
+            <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="2200" aria-pressed="true">2.2s</button>
+            <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="3000" aria-pressed="false">3.0s</button>
+          </div>
         </div>
 
         <div class="frosted-card">
@@ -328,7 +333,7 @@
         <div class="frosted-card">
           <div class="section-head">
             <h2>Shake Smoothing</h2>
-            <span id="smoothing-value" class="accent-val">α = 0.15 · Strong</span>
+            <span id="smoothing-value" class="accent-val">α = 0.11 · Max Tremor Filter</span>
           </div>
 
           <p class="helper-text">Higher smoothing keeps the cursor steady if your head or hands shake.</p>
@@ -351,7 +356,7 @@
             min="0.05"
             max="0.60"
             step="0.01"
-            value="0.15"
+            value="0.11"
             aria-label="Shake smoothing amount"
           />
           <div class="slider-scale" aria-hidden="true">

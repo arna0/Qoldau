@@ -54,6 +54,7 @@ export class HeadTrackingController {
     this.dwellEnabled = true;
     this.lastGestureProgress = 0;
     this.gestureClickInFlight = false;
+    this.sessionToken = 0;
 
     this.filter = new HeadCursorFilter({
       alpha: DEFAULT_EMA_ALPHA,
@@ -204,6 +205,11 @@ export class HeadTrackingController {
     this.lastDwellProgress = 0;
   }
 
+  setDwellMs(dwellMs) {
+    this.dwell.setDwellMs(dwellMs);
+    this.lastDwellProgress = 0;
+  }
+
   /**
    * Runs one face-gesture frame. Returns true while a gesture is in progress so the
    * cursor is frozen on its current target (eyelids/jaw shift landmarks slightly).
@@ -282,6 +288,7 @@ export class HeadTrackingController {
       await this.videoEl.play();
 
       this.running = true;
+      this.sessionToken += 1;
       this.lastVideoTime = -1;
       this.loggedInferenceError = false;
       this.hasAutoCentered = this.hasCustomCalibration;
@@ -316,6 +323,7 @@ export class HeadTrackingController {
   async stop({ silent = false } = {}) {
     this.running = false;
     this.calibrating = false;
+    this.sessionToken += 1;
 
     if (this.rafId !== null) {
       window.cancelAnimationFrame(this.rafId);
@@ -335,11 +343,18 @@ export class HeadTrackingController {
     this.lastDwellProgress = 0;
     this.lastTargetId = null;
 
-    try {
-      await this.sendToTab({ type: 'HIDE_CURSOR' });
-    } catch {
-      // Tab may be restricted or closed
-    }
+    const hideCursorSafe = async () => {
+      try {
+        await this.sendToTab({ type: 'HIDE_CURSOR' });
+      } catch {
+        // Tab may be restricted or closed
+      }
+    };
+    await hideCursorSafe();
+    // Guard against an in-flight HIGHLIGHT_NEAREST arriving slightly after stop()
+    window.setTimeout(() => {
+      if (!this.running) hideCursorSafe();
+    }, 120);
 
     if (!silent) {
       this.onStateChange({ running: false, status: 'off', detail: 'Camera off' });
@@ -463,6 +478,7 @@ export class HeadTrackingController {
 
   async streamPointToPage(normX, normY, nowMs = Date.now()) {
     if (this.ipcInFlight) return null;
+    const token = this.sessionToken;
     this.ipcInFlight = true;
 
     try {
@@ -470,9 +486,13 @@ export class HeadTrackingController {
         type: 'HIGHLIGHT_NEAREST',
         normX,
         normY,
-        dwellProgress: this.lastDwellProgress,
+        dwellProgress: this.dwellEnabled || this.gesture.mode !== 'off' ? this.lastDwellProgress : 0,
         edgeScroll: this.edgeScrollEnabled,
       });
+
+      if (token !== this.sessionToken) {
+        return null;
+      }
 
       if (response && response.status === 'OK') {
         this.lastTabErrorMsg = '';

@@ -729,11 +729,13 @@ async function main() {
     });
 
     await runTest('15. Head-tracking Tremor Smoothing + 1.2s Dwell-Click with live circular SVG ring', async () => {
-      // Configure full-screen 0..1 calibration & strong smoothing (alpha=0.20) via UI slider
+      // Configure full-screen 0..1 calibration, enable 1.2s dwell & strong smoothing (alpha=0.20)
       await sidepanelPage.evaluate(() => {
         window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
         window.QolqanatHead.setSensitivity(1.0);
         window.QolqanatHead.setAlpha(0.2);
+        window.QolqanatHead.setDwellEnabled(true);
+        window.QolqanatHead.setDwellMs(1200);
       });
 
       const targetCoords = await demoPage.evaluate(() => {
@@ -1073,7 +1075,16 @@ async function main() {
       );
       assert.ok(gentleLabel.includes('0.50'), `Expected 0.50x sensitivity label, got "${gentleLabel}"`);
 
-      // Select Long Blink gesture via UI button & disable dwell so ONLY the gesture clicks
+      // Verify clicking "Off" in Click Gesture disables BOTH gesture AND auto-click dwell!
+      await sidepanelPage.evaluate(() => window.QolqanatHead.setDwellEnabled(true));
+      await clickInPanel(sidepanelPage, '.gesture-btn[data-gesture="off"]');
+      const dwellAfterOff = await sidepanelPage.evaluate(
+        () => ({ checked: document.getElementById('dwell-enabled-check')?.checked, enabled: window.QolqanatHead.tracker.dwellEnabled })
+      );
+      assert.equal(dwellAfterOff.checked, false, 'Clicking Gesture Off must also turn off auto-click dwell');
+      assert.equal(dwellAfterOff.enabled, false);
+
+      // Select Long Blink gesture via UI button (dwell stays off so ONLY the gesture clicks)
       await clickInPanel(sidepanelPage, '.gesture-btn[data-gesture="blink"]');
       await sidepanelPage.evaluate(() => {
         window.QolqanatHead.setDwellEnabled(false);
