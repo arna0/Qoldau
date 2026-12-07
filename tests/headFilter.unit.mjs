@@ -323,5 +323,75 @@ test('GazeRegressor fits 5-point on-page calibration and maps gaze accurately on
   assert.ok(Math.abs(pred2.x - predCenter.x) < 1e-6);
 });
 
+test('extractPupilGazePoint uses 5-landmark iris centroid, lower-lid anchor, and avoids false blink when looking down', () => {
+  const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+  m[151] = { x: 0.5, y: 0.25 };
+  m[9] = { x: 0.5, y: 0.30 };
+  m[107] = { x: 0.45, y: 0.28 };
+  m[336] = { x: 0.55, y: 0.28 };
+  // Right eye with narrow lid aperture (user looking downward!) + full 5-point iris ring
+  m[33] = { x: 0.36, y: 0.40 };
+  m[133] = { x: 0.44, y: 0.40 };
+  m[159] = { x: 0.40, y: 0.396 }; // upper lid drooped while looking down
+  m[145] = { x: 0.40, y: 0.404 };
+  m[468] = { x: 0.40, y: 0.405 };
+  m[469] = { x: 0.41, y: 0.405 };
+  m[470] = { x: 0.40, y: 0.395 };
+  m[471] = { x: 0.39, y: 0.405 };
+  m[472] = { x: 0.40, y: 0.415 };
+  // Left eye + full 5-point iris ring
+  m[362] = { x: 0.56, y: 0.40 };
+  m[263] = { x: 0.64, y: 0.40 };
+  m[386] = { x: 0.60, y: 0.396 };
+  m[374] = { x: 0.60, y: 0.404 };
+  m[473] = { x: 0.60, y: 0.405 };
+  m[474] = { x: 0.61, y: 0.405 };
+  m[475] = { x: 0.60, y: 0.395 };
+  m[476] = { x: 0.59, y: 0.405 };
+  m[477] = { x: 0.60, y: 0.415 };
+
+  // Neural blink scores low (eyes open, just looking down) -> MUST NOT freeze as blinking!
+  const lookingDown = extractPupilGazePoint(m, { aspect: 16 / 9, blendScores: { blinkL: 0.12, blinkR: 0.1 } });
+  assert.equal(lookingDown.blinking, false, 'Looking downward with open eyes must not false-trigger blink freeze');
+  assert.ok(lookingDown.irisRadius > 0.005, '5-landmark iris perimeter should compute positive irisRadius');
+  assert.equal(lookingDown.rightCorners.length, 2);
+
+  // Real neural blink -> MUST freeze
+  const realBlink = extractPupilGazePoint(m, { aspect: 16 / 9, blendScores: { blinkL: 0.78, blinkR: 0.81 } });
+  assert.equal(realBlink.blinking, true, 'High neural blink scores must flag blinking=true');
+});
+
+test('PupilVerifier survives brief dropped frames/blinks via grace period and outputs personal neutral offset', () => {
+  const verifier = new PupilVerifier({ minEyeWidth: 0.036, holdMs: 1200 });
+  verifier.start();
+
+  const sample = {
+    x: 0.52,
+    y: 0.48,
+    eyeWidth: 0.045,
+    blinking: false,
+    pupilOffsetX: 0.04,
+    pupilOffsetY: -0.03,
+    eyeLookX: 0.05,
+    eyeLookY: -0.02,
+    yaw: 0.01,
+    pitch: 0.02,
+  };
+  assert.equal(verifier.update(sample, 1000).status, 'holding');
+  // Brief 100ms dropped/null frame must NOT reset progress to 0!
+  const dropped = verifier.update(null, 1100);
+  assert.equal(dropped.status, 'holding');
+  // Quick blink at 1500ms must pause, NOT reset progress!
+  const blink = verifier.update({ ...sample, blinking: true }, 1500);
+  assert.equal(blink.status, 'blinking');
+  assert.ok(blink.progress >= 0.35);
+
+  verifier.update(sample, 1800);
+  const done = verifier.update(sample, 2250);
+  assert.equal(done.status, 'verified');
+  assert.ok(done.baseline?.neutral, 'Should output personal neutral eye-socket offset');
+  assert.ok(Math.abs(done.baseline.neutral.pupilOffsetX - 0.04) < 1e-6);
+});
+
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exit(1);

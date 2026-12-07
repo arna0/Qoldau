@@ -1158,11 +1158,28 @@ function handlePupilVerificationUpdate({ active, status, progress, message }) {
 
   if (active && calibrationBanner) {
     calibrationBanner.hidden = false;
-    calibrationArrow.textContent = status === 'too_far' ? '⤢' : '◎';
-    calibrationText.textContent = status === 'too_far' ? 'Move Closer' : 'Hold Still · Center';
+    calibrationBanner.classList.add('is-pupil-verify');
+    calibrationArrow.textContent = status === 'too_far' ? '⤢' : status === 'blinking' ? '◉' : '◎';
+    calibrationText.textContent =
+      status === 'too_far'
+        ? 'Move Closer'
+        : status === 'no_face'
+          ? 'Look at Camera'
+          : status === 'blinking'
+            ? 'Open Eyes'
+            : 'Locked · Hold Steady';
     calibrationSec.textContent = `${Math.round((progress || 0) * 100)}%`;
   } else if (!headTracker.calibrating && calibrationBanner) {
+    calibrationBanner.classList.remove('is-pupil-verify');
     calibrationBanner.hidden = true;
+  }
+
+  if (verifyPupilsBtn) {
+    verifyPupilsBtn.textContent = active
+      ? 'Cancel Verification'
+      : status === 'verified'
+        ? 'Re-Verify Pupils (Close-Up)'
+        : 'Verify Pupils (Close-Up)';
   }
 }
 
@@ -1193,12 +1210,15 @@ const headTracker = new HeadTrackingController({
       }
     }
   },
-  onStateChange: ({ running, status, detail, calibration, gazeModel }) => {
+  onStateChange: ({ running, status, detail, calibration, gazeModel, pupilBaseline }) => {
     cameraToggleBtn.dataset.active = String(Boolean(running));
     cameraToggleLabel.textContent = running ? 'STOP CAMERA' : 'START CAMERA';
     if (recenterBtn) recenterBtn.disabled = !running;
     calibrateBtn.disabled = !running;
-    if (verifyPupilsBtn) verifyPupilsBtn.disabled = !running;
+    if (verifyPupilsBtn) {
+      verifyPupilsBtn.disabled = !running;
+      if (!running) verifyPupilsBtn.textContent = 'Verify Pupils (Close-Up)';
+    }
     cameraPreviewWrap.hidden = !running;
 
     headChip.dataset.state = status || (running ? 'tracking' : 'off');
@@ -1212,17 +1232,22 @@ const headTracker = new HeadTrackingController({
       latestHeadCursor = { active: false, normX: 0.5, normY: 0.5, snapped: false, label: null };
       updateCursorTelemetry({ normX: 0.5, normY: 0.5, snapped: false, label: null, dwellProgress: 0, tabError: null });
       if (headTargetLabel) headTargetLabel.textContent = 'Turn on camera on any regular website';
+      if (calibrationBanner) {
+        calibrationBanner.classList.remove('is-pupil-verify');
+        calibrationBanner.hidden = true;
+      }
     }
 
     if (detail) {
       orbLabel.textContent = detail;
     }
 
-    if (calibration || gazeModel) {
+    if (calibration || gazeModel || pupilBaseline) {
       try {
         const toSave = {};
         if (calibration) toSave.qolqanatHeadCalibration = calibration;
         if (gazeModel) toSave.qolqanatGazeModel = gazeModel;
+        if (pupilBaseline) toSave.qolqanatPupilBaseline = pupilBaseline;
         chrome.storage.local.set(toSave);
       } catch {
         // Ignore optional storage failure
@@ -1230,6 +1255,7 @@ const headTracker = new HeadTrackingController({
     }
   },
   onCalibrationTick: ({ active, remainingSec, step }) => {
+    calibrationBanner.classList.remove('is-pupil-verify');
     calibrationBanner.hidden = !active;
     if (active && step) {
       calibrationArrow.textContent = step.arrow;
@@ -1292,6 +1318,7 @@ async function restoreHeadSettings() {
       'qolqanatTrackingMode',
       'qolqanatHeadCalibration',
       'qolqanatGazeModel',
+      'qolqanatPupilBaseline',
       'qolqanatGestureMode',
       'qolqanatDwellEnabled',
       'qolqanatDwellMs',
@@ -1316,6 +1343,9 @@ async function restoreHeadSettings() {
     }
     if (stored?.qolqanatGazeModel) {
       headTracker.setGazeModel(stored.qolqanatGazeModel);
+    }
+    if (stored?.qolqanatPupilBaseline) {
+      headTracker.setPupilNeutral(stored.qolqanatPupilBaseline);
     }
     if (typeof stored?.qolqanatGestureMode === 'string') {
       headTracker.setGestureMode(stored.qolqanatGestureMode);
@@ -1371,6 +1401,11 @@ cameraToggleBtn.addEventListener('click', toggleCameraTracking);
 recenterBtn?.addEventListener('click', () => headTracker.recenterOnCurrentNose());
 calibrateBtn.addEventListener('click', () => headTracker.startCalibration());
 verifyPupilsBtn?.addEventListener('click', () => {
+  if (headTracker.pupilVerifier.active) {
+    headTracker.pupilVerifier.stop();
+    handlePupilVerificationUpdate({ active: false, status: 'idle', progress: 0, message: '' });
+    return;
+  }
   applyTrackingModeUI('pupils');
   headTracker.startPupilVerification();
 });

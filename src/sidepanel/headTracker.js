@@ -61,6 +61,7 @@ export class HeadTrackingController {
     this.gesture = new GestureClickDetector({ mode: 'blink' });
     this.pupilVerifier = new PupilVerifier();
     this.pupilsVerified = false;
+    this.pupilNeutral = null;
     this.trackingMode = 'pupils'; // 'pupils' (iris gaze) | 'forehead' (rigid frontal lobe)
     this.dwellEnabled = true;
     this.lastGestureProgress = 0;
@@ -227,6 +228,26 @@ export class HeadTrackingController {
 
   getGazeModel() {
     return this.gazeRegressor.toJSON();
+  }
+
+  setPupilNeutral(neutral) {
+    if (neutral && typeof neutral === 'object') {
+      this.pupilNeutral = {
+        pupilOffsetX: Number(neutral.pupilOffsetX) || 0,
+        pupilOffsetY: Number(neutral.pupilOffsetY) || 0,
+        eyeLookX: Number(neutral.eyeLookX) || 0,
+        eyeLookY: Number(neutral.eyeLookY) || 0,
+        yaw: Number(neutral.yaw) || 0,
+        pitch: Number(neutral.pitch) || 0,
+      };
+      this.pupilsVerified = true;
+      return true;
+    }
+    return false;
+  }
+
+  getPupilNeutral() {
+    return this.pupilNeutral ? { ...this.pupilNeutral } : null;
   }
 
   setTrackingMode(mode) {
@@ -402,6 +423,7 @@ export class HeadTrackingController {
   async stop({ silent = false } = {}) {
     this.running = false;
     this.calibrating = false;
+    this.pupilVerifier.stop();
     this.sessionToken += 1;
 
     if (this.rafId !== null) {
@@ -542,78 +564,186 @@ export class HeadTrackingController {
     });
   }
 
+  /**
+   * Maps a normalized mirrored video coordinate (0..1, 0..1) onto canvas pixel
+   * coordinates while accounting for CSS `object-fit: cover` aspect-ratio cropping!
+   * Without this, 4:3 webcams inside a 16:9 preview render pupil rings shifted vertically.
+   */
+  mapVideoToCanvas(normX, normY, canvasW, canvasH) {
+    const vw = this.videoEl?.videoWidth || canvasW || 16;
+    const vh = this.videoEl?.videoHeight || canvasH || 9;
+    const scale = Math.max(canvasW / vw, canvasH / vh);
+    const drawW = vw * scale;
+    const drawH = vh * scale;
+    const offsetX = (canvasW - drawW) / 2;
+    const offsetY = (canvasH - drawH) / 2;
+    return {
+      x: offsetX + normX * drawW,
+      y: offsetY + normY * drawH,
+    };
+  }
+
+  drawEyeLoupe(pupil, boxX, boxY, boxSize) {
+    if (!this.ctx || !this.videoEl || this.videoEl.videoWidth <= 0 || !pupil) return;
+    const vw = this.videoEl.videoWidth;
+    const vh = this.videoEl.videoHeight;
+    // Unmirror X to sample from the raw video element, then mirror draw horizontally
+    const rawCenterX = (1 - pupil.x) * vw;
+    const rawCenterY = pupil.y * vh;
+    const cropSize = Math.max(36, Math.round(vw * 0.085));
+    const sx = Math.max(0, Math.min(vw - cropSize, rawCenterX - cropSize / 2));
+    const sy = Math.max(0, Math.min(vh - cropSize, rawCenterY - cropSize / 2));
+
+    this.ctx.save();
+    this.ctx.beginPath();
+    this.ctx.roundRect(boxX, boxY, boxSize, boxSize, 8);
+    this.ctx.clip();
+
+    // Draw mirrored zoomed eye patch
+    this.ctx.translate(boxX + boxSize, boxY);
+    this.ctx.scale(-1, 1);
+    this.ctx.drawImage(this.videoEl, sx, sy, cropSize, cropSize, 0, 0, boxSize, boxSize);
+    this.ctx.restore();
+
+    // Exact sub-pixel pupil crosshair inside the zoomed loupe
+    const relX = 1 - (rawCenterX - sx) / cropSize;
+    const relY = (rawCenterY - sy) / cropSize;
+    const cx = boxX + relX * boxSize;
+    const cy = boxY + relY * boxSize;
+
+    this.ctx.save();
+    this.ctx.strokeStyle = 'rgba(44, 230, 245, 0.9)';
+    this.ctx.lineWidth = 1.25;
+    this.ctx.beginPath();
+    this.ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+    this.ctx.stroke();
+
+    this.ctx.beginPath();
+    this.ctx.moveTo(cx - 10, cy);
+    this.ctx.lineTo(cx - 3.5, cy);
+    this.ctx.moveTo(cx + 3.5, cy);
+    this.ctx.lineTo(cx + 10, cy);
+    this.ctx.moveTo(cx, cy - 10);
+    this.ctx.lineTo(cx, cy - 3.5);
+    this.ctx.moveTo(cx, cy + 3.5);
+    this.ctx.lineTo(cx, cy + 10);
+    this.ctx.stroke();
+
+    this.ctx.beginPath();
+    this.ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
+    this.ctx.fillStyle = '#34d399';
+    this.ctx.fill();
+
+    // Crisp border around the loupe
+    this.ctx.strokeStyle = 'rgba(44, 230, 245, 0.72)';
+    this.ctx.lineWidth = 1.5;
+    this.ctx.beginPath();
+    this.ctx.roundRect(boxX, boxY, boxSize, boxSize, 8);
+    this.ctx.stroke();
+    this.ctx.restore();
+  }
+
   drawPreviewOverlay(nose) {
     if (!this.ctx || !this.canvasEl) return;
+    // Keep canvas pixel buffer crisp & matched to rendered CSS aspect ratio (prevents blurry/offset rings)
+    const rectW = Math.round(this.canvasEl.clientWidth || 240);
+    const rectH = Math.round(this.canvasEl.clientHeight || 135);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const targetW = Math.max(160, Math.round(rectW * dpr));
+    const targetH = Math.max(90, Math.round(rectH * dpr));
+    if (this.canvasEl.width !== targetW || this.canvasEl.height !== targetH) {
+      this.canvasEl.width = targetW;
+      this.canvasEl.height = targetH;
+    }
     const w = this.canvasEl.width;
     const h = this.canvasEl.height;
     this.ctx.clearRect(0, 0, w, h);
 
-    // Draw effective sensitivity bounding box guide (reflects both calibration and sensitivity slider)
-    const { minX, maxX, minY, maxY } = this.filter.calibration;
-    const midX = (minX + maxX) / 2;
-    const midY = (minY + maxY) / 2;
-    const effHalfW = ((maxX - minX) / 2) / Math.max(0.3, this.filter.sensitivity);
-    const effHalfH = ((maxY - minY) / 2) / Math.max(0.3, this.filter.sensitivity);
-    const boxLeft = Math.max(0, midX - effHalfW);
-    const boxTop = Math.max(0, midY - effHalfH);
-    const boxW = Math.min(1 - boxLeft, effHalfW * 2);
-    const boxH = Math.min(1 - boxTop, effHalfH * 2);
-    this.ctx.strokeStyle = this.calibrating ? 'rgba(250, 204, 21, 0.85)' : 'rgba(44, 230, 245, 0.52)';
-    this.ctx.lineWidth = 1.5;
-    this.ctx.setLineDash([4, 3]);
-    this.ctx.strokeRect(boxLeft * w, boxTop * h, boxW * w, boxH * h);
-    this.ctx.setLineDash([]);
+    // Draw effective sensitivity bounding box guide in Forehead mode (in Pupils mode it clutters the eye view)
+    if (this.trackingMode === 'forehead') {
+      const { minX, maxX, minY, maxY } = this.filter.calibration;
+      const midX = (minX + maxX) / 2;
+      const midY = (minY + maxY) / 2;
+      const effHalfW = ((maxX - minX) / 2) / Math.max(0.3, this.filter.sensitivity);
+      const effHalfH = ((maxY - minY) / 2) / Math.max(0.3, this.filter.sensitivity);
+      const tl = this.mapVideoToCanvas(Math.max(0, midX - effHalfW), Math.max(0, midY - effHalfH), w, h);
+      const br = this.mapVideoToCanvas(Math.min(1, midX + effHalfW), Math.min(1, midY + effHalfH), w, h);
+      this.ctx.strokeStyle = this.calibrating ? 'rgba(250, 204, 21, 0.85)' : 'rgba(44, 230, 245, 0.52)';
+      this.ctx.lineWidth = 1.5 * dpr;
+      this.ctx.setLineDash([4 * dpr, 3 * dpr]);
+      this.ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+      this.ctx.setLineDash([]);
+    }
 
     if (!nose) return;
 
     const accentColor = this.gesture.engaged ? '#E83DFF' : '#2CE6F5';
 
-    // In Pupils mode, draw crisp micro-precision iris rings directly on BOTH pupils!
+    // In Pupils mode, draw pixel-accurate iris rings + bone-anchored eye-corner ticks on BOTH pupils!
     if (this.trackingMode === 'pupils' && nose.rightPupil && nose.leftPupil) {
       if (this.pupilVerifier.active) {
         // Subtle close-up face framing oval guide while verifying distance
-        this.ctx.strokeStyle = nose.closeEnough ? 'rgba(52, 211, 153, 0.85)' : 'rgba(255, 189, 46, 0.85)';
-        this.ctx.lineWidth = 1.6;
-        this.ctx.setLineDash([5, 4]);
+        this.ctx.strokeStyle = nose.closeEnough ? 'rgba(52, 211, 153, 0.9)' : 'rgba(255, 189, 46, 0.9)';
+        this.ctx.lineWidth = 1.8 * dpr;
+        this.ctx.setLineDash([5 * dpr, 4 * dpr]);
         this.ctx.beginPath();
-        this.ctx.ellipse(w / 2, h / 2, w * 0.24, h * 0.38, 0, 0, Math.PI * 2);
+        this.ctx.ellipse(w / 2, h * 0.44, w * 0.21, h * 0.34, 0, 0, Math.PI * 2);
         this.ctx.stroke();
         this.ctx.setLineDash([]);
       }
 
-      for (const pupil of [nose.rightPupil, nose.leftPupil]) {
-        const px = pupil.x * w;
-        const py = pupil.y * h;
+      // Draw subtle eye-corner anchor axis lines so user can verify exact socket lock
+      for (const corners of [nose.rightCorners, nose.leftCorners]) {
+        if (!Array.isArray(corners) || corners.length !== 2) continue;
+        const c0 = this.mapVideoToCanvas(corners[0].x, corners[0].y, w, h);
+        const c1 = this.mapVideoToCanvas(corners[1].x, corners[1].y, w, h);
+        this.ctx.strokeStyle = 'rgba(44, 230, 245, 0.38)';
+        this.ctx.lineWidth = 1 * dpr;
         this.ctx.beginPath();
-        this.ctx.arc(px, py, 3.8, 0, Math.PI * 2);
+        this.ctx.moveTo(c0.x, c0.y);
+        this.ctx.lineTo(c1.x, c1.y);
+        this.ctx.stroke();
+      }
+
+      for (const pupil of [nose.rightPupil, nose.leftPupil]) {
+        const pt = this.mapVideoToCanvas(pupil.x, pupil.y, w, h);
+        this.ctx.beginPath();
+        this.ctx.arc(pt.x, pt.y, 4.2 * dpr, 0, Math.PI * 2);
         this.ctx.strokeStyle = accentColor;
-        this.ctx.lineWidth = 1.25;
+        this.ctx.lineWidth = 1.35 * dpr;
         this.ctx.stroke();
 
         this.ctx.beginPath();
-        this.ctx.arc(px, py, 1.35, 0, Math.PI * 2);
+        this.ctx.arc(pt.x, pt.y, 1.45 * dpr, 0, Math.PI * 2);
         this.ctx.fillStyle = nose.blinking ? '#FFBD2E' : '#34d399';
         this.ctx.fill();
+      }
+
+      // During Pupil Verification, render crisp magnified dual-eye zoom loupes in top corners!
+      if (this.pupilVerifier.active) {
+        const loupeSize = Math.round(Math.min(w * 0.22, h * 0.38));
+        const pad = Math.round(6 * dpr);
+        this.drawEyeLoupe(nose.leftPupil, pad, pad, loupeSize);
+        this.drawEyeLoupe(nose.rightPupil, w - loupeSize - pad, pad, loupeSize);
       }
       return;
     }
 
     // Forehead mode: draw tracked forehead point with a small crosshair
-    const px = nose.x * w;
-    const py = nose.y * h;
+    const pt = this.mapVideoToCanvas(nose.x, nose.y, w, h);
     this.ctx.strokeStyle = 'rgba(44, 230, 245, 0.85)';
-    this.ctx.lineWidth = 1.5;
+    this.ctx.lineWidth = 1.5 * dpr;
     this.ctx.beginPath();
-    this.ctx.moveTo(px - 11, py);
-    this.ctx.lineTo(px + 11, py);
-    this.ctx.moveTo(px, py - 11);
-    this.ctx.lineTo(px, py + 11);
+    this.ctx.moveTo(pt.x - 11 * dpr, pt.y);
+    this.ctx.lineTo(pt.x + 11 * dpr, pt.y);
+    this.ctx.moveTo(pt.x, pt.y - 11 * dpr);
+    this.ctx.lineTo(pt.x, pt.y + 11 * dpr);
     this.ctx.stroke();
     this.ctx.beginPath();
-    this.ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+    this.ctx.arc(pt.x, pt.y, 4.5 * dpr, 0, Math.PI * 2);
     this.ctx.fillStyle = this.gesture.engaged ? '#E83DFF' : '#34d399';
     this.ctx.fill();
-    this.ctx.lineWidth = 2;
+    this.ctx.lineWidth = 2 * dpr;
     this.ctx.strokeStyle = '#1c1e33';
     this.ctx.stroke();
   }
@@ -716,6 +846,7 @@ export class HeadTrackingController {
     if (!this.running) return;
 
     const nowPerf = performance.now();
+    let didInfer = false;
     let trackPoint = null;
     let safetyHeadPoint = null;
     let gestureScores = null;
@@ -729,8 +860,10 @@ export class HeadTrackingController {
       this.videoEl.currentTime !== this.lastVideoTime &&
       nowPerf - this.lastInferenceTs >= INFERENCE_INTERVAL_MS
     ) {
+      didInfer = true;
       this.lastInferenceTs = nowPerf;
       this.lastVideoTime = this.videoEl.currentTime;
+      const videoAspect = this.videoEl.videoWidth / this.videoEl.videoHeight;
       try {
         const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
         const landmarks = result?.faceLandmarks?.[0];
@@ -740,7 +873,10 @@ export class HeadTrackingController {
         safetyHeadPoint = extractForeheadPoint(landmarks);
         trackPoint =
           this.trackingMode === 'pupils'
-            ? extractGazeFeatures(landmarks, gestureScores) || extractPupilGazePoint(landmarks)
+            ? extractGazeFeatures(landmarks, gestureScores, {
+                aspect: videoAspect,
+                baseline: this.pupilNeutral,
+              }) || extractPupilGazePoint(landmarks, { aspect: videoAspect, blendScores: gestureScores })
             : safetyHeadPoint;
       } catch (err) {
         if (!this.loggedInferenceError) {
@@ -750,92 +886,105 @@ export class HeadTrackingController {
       }
     }
 
-    if (this.pupilVerifier.active) {
-      const vRes = this.pupilVerifier.update(trackPoint, Date.now());
-      this.drawPreviewOverlay(trackPoint);
-      if (vRes.status === 'verified' && vRes.baseline) {
-        this.pupilsVerified = true;
-        this.hasAutoCentered = true;
-        this.hasCustomCalibration = true;
-        this.filter.setCalibration(vRes.baseline.range);
-        this.filter.reset();
-        this.onSpeakCue('Pupils verified');
-        this.onPupilVerification({ active: false, ...vRes });
-        this.onStateChange({
-          running: true,
-          status: 'tracking',
-          detail: 'Pupils verified — precise eye tracking active',
-          calibration: vRes.baseline.range,
-        });
-        this.onLog(
-          'HEAD',
-          `Pupils verified at close-up (eyeWidth=${vRes.baseline.eyeWidth.toFixed(3)}) — precision baseline locked.`
-        );
+    // CRITICAL: Only process tracking/verification/calibration when a fresh inference frame ran!
+    // Otherwise non-inference rAF frames feed null -> resetting PupilVerifier & flickering the canvas.
+    if (didInfer) {
+      if (this.pupilVerifier.active) {
+        const vRes = this.pupilVerifier.update(trackPoint, Date.now());
+        this.drawPreviewOverlay(trackPoint);
+        if (vRes.status === 'verified' && vRes.baseline) {
+          this.pupilsVerified = true;
+          this.pupilNeutral = vRes.baseline.neutral || null;
+          this.hasAutoCentered = true;
+          this.hasCustomCalibration = true;
+          // Preserve a fitted 5-point GazeRegressor (never squeeze it into a tiny box!)
+          const nextRange = this.gazeRegressor.isFitted
+            ? { minX: 0, maxX: 1, minY: 0, maxY: 1 }
+            : vRes.baseline.range;
+          this.filter.setCalibration(nextRange);
+          this.filter.reset();
+          this.onSpeakCue('Pupils verified');
+          this.onPupilVerification({ active: false, ...vRes });
+          this.onStateChange({
+            running: true,
+            status: 'tracking',
+            detail: 'Pupils verified — sub-pixel iris lock active',
+            calibration: nextRange,
+            pupilBaseline: this.pupilNeutral,
+          });
+          this.onLog(
+            'HEAD',
+            `Pupils verified (eyeWidth=${vRes.baseline.eyeWidth.toFixed(3)}) — neutral eye-socket baseline saved.`
+          );
+        } else {
+          this.onPupilVerification({ active: true, ...vRes });
+        }
+      } else if (this.calibrating) {
+        this.updateCalibrationProgress(nowPerf, trackPoint && !trackPoint.blinking ? trackPoint : null);
+        this.drawPreviewOverlay(trackPoint);
       } else {
-        this.onPupilVerification({ active: true, ...vRes });
+        // Live distance quality hint when in Pupils mode
+        if (this.trackingMode === 'pupils' && trackPoint && typeof trackPoint.eyeWidth === 'number') {
+          this.onPupilVerification({
+            active: false,
+            status: this.pupilsVerified ? 'verified' : trackPoint.closeEnough ? 'optimal' : 'too_far',
+            eyeWidth: trackPoint.eyeWidth,
+            progress: this.pupilsVerified ? 1 : 0,
+          });
+        }
+        // Feed rigid head presence (not eye glances!) to the non-medical safety monitor so looking down doesn't false-trigger
+        const suppressCursor = this.onFrameSample(safetyHeadPoint, this.filter.calibration, Date.now()) === true;
+        this.drawPreviewOverlay(trackPoint);
+
+        if (trackPoint && !suppressCursor) {
+          if (!trackPoint.blinking) {
+            this.lastNose = trackPoint;
+          }
+          if (!this.hasAutoCentered && !trackPoint.blinking) {
+            this.recenterOnCurrentNose();
+          }
+
+          // Freeze cursor while a click gesture is engaged OR while eyes are blinking in Pupils mode
+          let freezeCursor = Boolean(this.trackingMode === 'pupils' && trackPoint.blinking);
+          if (gestureScores && this.gesture.mode !== 'off') {
+            this.processGestureScores(gestureScores, Date.now());
+            if (this.gesture.engaged) freezeCursor = true;
+          }
+
+          if (!freezeCursor) {
+            // Use 5-point on-page Ridge Regression prediction when calibrated (maps directly to visible webpage!)
+            let inputX = trackPoint.x;
+            let inputY = trackPoint.y;
+            if (this.trackingMode === 'pupils' && this.gazeRegressor.isFitted && Array.isArray(trackPoint.vector)) {
+              const pred = this.gazeRegressor.predict(trackPoint.vector);
+              if (pred) {
+                inputX = pred.x;
+                inputY = pred.y;
+              }
+            }
+            const filtered = this.filter.update(inputX, inputY);
+            this.onFilterSample({
+              rawX: filtered.mappedX,
+              normX: filtered.normX,
+              suppressedByDeadzone: filtered.suppressedByDeadzone,
+              faceDetected: true,
+            });
+            if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
+              this.lastSendTs = nowPerf;
+              this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
+            }
+          } else if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
+            // Keep the on-page ring showing gesture progress at the frozen position
+            this.lastSendTs = nowPerf;
+            this.streamPointToPage(this.filter.committedX, this.filter.committedY, Date.now());
+          }
+        } else if (!trackPoint) {
+          this.onFilterSample({ faceDetected: false });
+        }
       }
     } else if (this.calibrating) {
-      this.updateCalibrationProgress(nowPerf, trackPoint && !trackPoint.blinking ? trackPoint : null);
-      this.drawPreviewOverlay(trackPoint);
-    } else {
-      // Live distance quality hint when in Pupils mode
-      if (this.trackingMode === 'pupils' && trackPoint && typeof trackPoint.eyeWidth === 'number') {
-        this.onPupilVerification({
-          active: false,
-          status: this.pupilsVerified ? 'verified' : trackPoint.closeEnough ? 'optimal' : 'too_far',
-          eyeWidth: trackPoint.eyeWidth,
-          progress: this.pupilsVerified ? 1 : 0,
-        });
-      }
-      // Feed rigid head presence (not eye glances!) to the non-medical safety monitor so looking down doesn't false-trigger
-      const suppressCursor = this.onFrameSample(safetyHeadPoint, this.filter.calibration, Date.now()) === true;
-      this.drawPreviewOverlay(trackPoint);
-
-      if (trackPoint && !suppressCursor) {
-        if (!trackPoint.blinking) {
-          this.lastNose = trackPoint;
-        }
-        if (!this.hasAutoCentered && !trackPoint.blinking) {
-          this.recenterOnCurrentNose();
-        }
-
-        // Freeze cursor while a click gesture is engaged OR while eyes are blinking in Pupils mode
-        let freezeCursor = Boolean(this.trackingMode === 'pupils' && trackPoint.blinking);
-        if (gestureScores && this.gesture.mode !== 'off') {
-          this.processGestureScores(gestureScores, Date.now());
-          if (this.gesture.engaged) freezeCursor = true;
-        }
-
-        if (!freezeCursor) {
-          // Use 5-point on-page Ridge Regression prediction when calibrated (maps directly to visible webpage!)
-          let inputX = trackPoint.x;
-          let inputY = trackPoint.y;
-          if (this.trackingMode === 'pupils' && this.gazeRegressor.isFitted && Array.isArray(trackPoint.vector)) {
-            const pred = this.gazeRegressor.predict(trackPoint.vector);
-            if (pred) {
-              inputX = pred.x;
-              inputY = pred.y;
-            }
-          }
-          const filtered = this.filter.update(inputX, inputY);
-          this.onFilterSample({
-            rawX: filtered.mappedX,
-            normX: filtered.normX,
-            suppressedByDeadzone: filtered.suppressedByDeadzone,
-            faceDetected: true,
-          });
-          if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
-            this.lastSendTs = nowPerf;
-            this.streamPointToPage(filtered.normX, filtered.normY, Date.now());
-          }
-        } else if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
-          // Keep the on-page ring showing gesture progress at the frozen position
-          this.lastSendTs = nowPerf;
-          this.streamPointToPage(this.filter.committedX, this.filter.committedY, Date.now());
-        }
-      } else if (!trackPoint) {
-        this.onFilterSample({ faceDetected: false });
-      }
+      // Keep calibration countdown timer & step transitions smooth between inference frames
+      this.updateCalibrationProgress(nowPerf, null);
     }
 
     this.rafId = window.requestAnimationFrame(() => this.loop());

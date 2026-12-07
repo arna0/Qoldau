@@ -29,7 +29,7 @@ export const DEFAULT_UI_SENSITIVITY = 0.75;
 export const DEFAULT_DWELL_MS = 1200;
 export const DEFAULT_UI_DWELL_MS = 2200;
 export const DEFAULT_DWELL_COOLDOWN_MS = 1400;
-export const MIN_CLOSEUP_EYE_WIDTH = 0.048;
+export const MIN_CLOSEUP_EYE_WIDTH = 0.036;
 export const PUPIL_VERIFY_HOLD_MS = 1200;
 
 export function clamp01(value) {
@@ -62,59 +62,113 @@ export function extractNosePoint(landmarks) {
 export const TRACKING_MODES = Object.freeze(['pupils', 'forehead']);
 
 /**
- * Extracts mirrored eye-gaze coordinates (0..1) directly from MediaPipe's 478-point
- * Face Landmarker iris/pupil landmarks (468 = right pupil, 473 = left pupil),
- * normalized against the rigid eye corners (33/133 and 362/263) with roll-invariant
- * projection and blink detection (EAR < 0.14 freezes gaze so blinks never jump).
- *
- * Also returns mirrored `rightPupil` & `leftPupil` frame positions for drawing live
- * pupil rings on the camera preview.
+ * Computes a sub-pixel iris center by averaging MediaPipe's iris center landmark
+ * (468 or 473) with its 4 perimeter landmarks (469..472 or 474..477) whenever all
+ * 478 landmarks are populated. Falls back cleanly to the single center landmark
+ * for sparse synthetic meshes.
  */
-export function extractPupilGazePoint(landmarks) {
+function computeIrisCenterAndRadius(landmarks, centerIdx, ringIndices, aspect = 1) {
+  const c = landmarks[centerIdx];
+  if (!c) return null;
+
+  let sumX = 0;
+  let sumY = 0;
+  let validRing = 0;
+  const ringPts = [];
+  for (const idx of ringIndices) {
+    const p = landmarks[idx];
+    if (!p) continue;
+    const d = Math.hypot((p.x - c.x) * aspect, p.y - c.y);
+    // Real MediaPipe iris perimeter points sit ~0.003..0.06 around the iris center
+    if (d > 1e-4 && d < 0.09) {
+      sumX += p.x;
+      sumY += p.y;
+      validRing += 1;
+      ringPts.push(p);
+    }
+  }
+
+  if (validRing === 4) {
+    const ringMeanX = sumX / 4;
+    const ringMeanY = sumY / 4;
+    const cx = c.x * 0.5 + ringMeanX * 0.5;
+    const cy = c.y * 0.5 + ringMeanY * 0.5;
+    let rSum = 0;
+    for (const p of ringPts) {
+      rSum += Math.hypot((p.x - cx) * aspect, p.y - cy);
+    }
+    return { x: cx, y: cy, radius: rSum / 4 };
+  }
+
+  return { x: c.x, y: c.y, radius: 0 };
+}
+
+/**
+ * Extracts mirrored eye-gaze coordinates (0..1) directly from MediaPipe's 478-point
+ * Face Landmarker iris/pupil landmarks (468..472 = right iris, 473..477 = left iris),
+ * normalized in aspect-ratio-corrected space against the bone-anchored eye corners
+ * (33/133 and 362/263) + stable lower eyelids (145 & 374).
+ *
+ * Uses MediaPipe neural eyeBlink blendshapes when provided so looking downward
+ * never falsely triggers a blink-freeze.
+ */
+export function extractPupilGazePoint(landmarks, { aspect = 1, blendScores = null } = {}) {
   if (!Array.isArray(landmarks) || landmarks.length < 474) {
     return extractForeheadPoint(landmarks);
   }
-  const pupilR = landmarks[468];
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.3 && aspect < 4 ? aspect : 1;
+
+  const irisR = computeIrisCenterAndRadius(landmarks, 468, [469, 470, 471, 472], safeAspect);
   const outerR = landmarks[33];
   const innerR = landmarks[133];
   const upperR = landmarks[159];
   const lowerR = landmarks[145];
 
-  const pupilL = landmarks[473];
+  const irisL = computeIrisCenterAndRadius(landmarks, 473, [474, 475, 476, 477], safeAspect);
   const innerL = landmarks[362];
   const outerL = landmarks[263];
   const upperL = landmarks[386];
   const lowerL = landmarks[374];
 
-  if (!pupilR || !outerR || !innerR || !upperR || !lowerR || !pupilL || !innerL || !outerL || !upperL || !lowerL) {
+  if (!irisR || !outerR || !innerR || !upperR || !lowerR || !irisL || !innerL || !outerL || !upperL || !lowerL) {
     return extractForeheadPoint(landmarks);
   }
 
-  const measureEye = (pupil, leftCorner, rightCorner, upper, lower) => {
-    const vx = rightCorner.x - leftCorner.x;
+  const measureEye = (iris, leftCorner, rightCorner, upper, lower) => {
+    // Aspect-corrected isotropic coordinates so head roll & vertical distances are geometrically exact
+    const vx = (rightCorner.x - leftCorner.x) * safeAspect;
     const vy = rightCorner.y - leftCorner.y;
     const eyeW = Math.hypot(vx, vy);
+    const rawEyeW = Math.hypot(rightCorner.x - leftCorner.x, rightCorner.y - leftCorner.y);
     if (eyeW < 1e-4) return null;
 
-    // Horizontal ratio along eye-corner axis (0 = leftCorner, 0.5 = center, 1 = rightCorner)
-    const relX = ((pupil.x - leftCorner.x) * vx + (pupil.y - leftCorner.y) * vy) / (eyeW * eyeW);
+    // Horizontal ratio along bone-anchored eye-corner axis (0 = leftCorner, 0.5 = center, 1 = rightCorner)
+    const dx = (iris.x - leftCorner.x) * safeAspect;
+    const dy = iris.y - leftCorner.y;
+    const relX = (dx * vx + dy * vy) / (eyeW * eyeW);
 
-    // Vertical offset perpendicular to eye-corner baseline (immune to upper eyelid twitch!)
-    const midX = (leftCorner.x + rightCorner.x) / 2;
+    // Vertical offset perpendicular to eye-corner baseline (immune to upper eyelid droop)
+    const midX = ((leftCorner.x + rightCorner.x) / 2) * safeAspect;
     const midY = (leftCorner.y + rightCorner.y) / 2;
     const nx = -vy / eyeW;
     const ny = vx / eyeW; // points downward (+y) when vx > 0
-    const perp = ((pupil.x - midX) * nx + (pupil.y - midY) * ny) / eyeW;
-    const relY = 0.5 + perp * 2.8;
+    const perpCorner = ((iris.x * safeAspect - midX) * nx + (iris.y - midY) * ny) / eyeW;
 
-    const eyeH = Math.hypot(lower.x - upper.x, lower.y - upper.y);
+    // Secondary vertical anchor against the lower eyelid (barely moves during gaze or blink)
+    const lowerPerp = ((lower.x * safeAspect - midX) * nx + (lower.y - midY) * ny) / eyeW;
+    const irisAboveLower = lowerPerp - perpCorner; // shrinks when looking down, grows when looking up
+    const relYCorner = 0.5 + perpCorner * 3.0;
+    const relYLower = 0.5 + (0.14 - irisAboveLower) * 2.4;
+    const relY = lowerPerp > 0.04 ? relYCorner * 0.65 + relYLower * 0.35 : relYCorner;
+
+    const eyeH = Math.hypot((lower.x - upper.x) * safeAspect, lower.y - upper.y);
     const ear = eyeH / eyeW;
 
-    return { relX, relY, ear, eyeW };
+    return { relX, relY, ear, eyeW: rawEyeW, isoEyeW: eyeW, irisRadius: iris.radius };
   };
 
-  const right = measureEye(pupilR, outerR, innerR, upperR, lowerR);
-  const left = measureEye(pupilL, innerL, outerL, upperL, lowerL);
+  const right = measureEye(irisR, outerR, innerR, upperR, lowerR);
+  const left = measureEye(irisL, innerL, outerL, upperL, lowerL);
   if (!right || !left) {
     return extractForeheadPoint(landmarks);
   }
@@ -123,32 +177,51 @@ export function extractPupilGazePoint(landmarks) {
   const avgRelY = (right.relY + left.relY) / 2;
   const ear = (right.ear + left.ear) / 2;
   const eyeWidth = (right.eyeW + left.eyeW) / 2;
-  const blinking = ear < 0.14;
+  const irisRadius = (right.irisRadius + left.irisRadius) / 2;
+
+  // Prefer neural MediaPipe blink blendshapes when available so looking DOWN never falsely freezes gaze!
+  const hasNeuralBlink =
+    blendScores && typeof blendScores.blinkL === 'number' && typeof blendScores.blinkR === 'number';
+  const blinking = hasNeuralBlink
+    ? blendScores.blinkL > 0.62 && blendScores.blinkR > 0.62
+    : ear < 0.14;
 
   // Mirror X so looking toward the left of the screen moves the cursor left
-  const gazeX = clamp01(1 - avgRelX);
-  const gazeY = clamp01(avgRelY);
+  const pureGazeX = clamp01(1 - avgRelX);
+  const pureGazeY = clamp01(avgRelY);
 
-  // Blend 85% pure relative pupil gaze + 15% head orientation so little eye glances respond sharply
+  // Legacy composite x/y (kept for backwards compatibility when extractPupilGazePoint is called standalone)
   const head = extractForeheadPoint(landmarks) || { x: 0.5, y: 0.5 };
-  const x = clamp01(gazeX * 0.85 + head.x * 0.15);
-  const y = clamp01(gazeY * 0.85 + head.y * 0.15);
+  const x = clamp01(pureGazeX * 0.85 + head.x * 0.15);
+  const y = clamp01(pureGazeY * 0.85 + head.y * 0.15);
 
   return {
     x,
     y,
+    pureGazeX,
+    pureGazeY,
     blinking,
     ear,
     eyeWidth,
+    irisRadius,
     closeEnough: eyeWidth >= MIN_CLOSEUP_EYE_WIDTH,
-    rightPupil: { x: clamp01(1 - pupilR.x), y: clamp01(pupilR.y) },
-    leftPupil: { x: clamp01(1 - pupilL.x), y: clamp01(pupilL.y) },
+    rightPupil: { x: clamp01(1 - irisR.x), y: clamp01(irisR.y) },
+    leftPupil: { x: clamp01(1 - irisL.x), y: clamp01(irisL.y) },
+    rightCorners: [
+      { x: clamp01(1 - outerR.x), y: clamp01(outerR.y) },
+      { x: clamp01(1 - innerR.x), y: clamp01(innerR.y) },
+    ],
+    leftCorners: [
+      { x: clamp01(1 - innerL.x), y: clamp01(innerL.y) },
+      { x: clamp01(1 - outerL.x), y: clamp01(outerL.y) },
+    ],
   };
 }
 
 /**
- * Guides the user to move close enough to the camera so their pupils occupy enough
- * webcam pixels for precise micro-movement tracking, then locks a verified baseline range.
+ * Guides the user to position their eyes clearly in the webcam, verifies crisp sub-pixel
+ * pupil lock without resetting on single dropped frames or quick blinks, and captures
+ * their personal neutral eye-socket baseline (subtracting anatomical resting offset).
  */
 export class PupilVerifier {
   constructor({ minEyeWidth = MIN_CLOSEUP_EYE_WIDTH, holdMs = PUPIL_VERIFY_HOLD_MS } = {}) {
@@ -160,9 +233,11 @@ export class PupilVerifier {
   reset() {
     this.active = false;
     this.holdStartTs = 0;
+    this.lastGoodTs = 0;
     this.samplesX = [];
     this.samplesY = [];
     this.eyeWidths = [];
+    this.neutralSamples = [];
   }
 
   start() {
@@ -178,16 +253,31 @@ export class PupilVerifier {
     if (!this.active) {
       return { status: 'idle', progress: 0, message: '' };
     }
-    if (!pupilPoint || typeof pupilPoint.eyeWidth !== 'number') {
+    const GRACE_MS = 350;
+    if (!pupilPoint || typeof pupilPoint.eyeWidth !== 'number' || pupilPoint.eyeWidth <= 0) {
+      if (this.holdStartTs && nowMs - this.lastGoodTs <= GRACE_MS) {
+        const progress = Math.min(0.95, Math.max(0, (nowMs - this.holdStartTs) / this.holdMs));
+        return {
+          status: 'holding',
+          progress,
+          eyeWidth: this.eyeWidths.length ? this.eyeWidths[this.eyeWidths.length - 1] : 0,
+          message: 'Keep looking straight ahead...',
+        };
+      }
       this.holdStartTs = 0;
+      this.samplesX = [];
+      this.samplesY = [];
+      this.eyeWidths = [];
+      this.neutralSamples = [];
       return {
         status: 'no_face',
         progress: 0,
         eyeWidth: 0,
-        message: 'Look toward the camera so both eyes are visible',
+        message: 'Look toward the camera so both eyes are clearly visible',
       };
     }
     if (pupilPoint.blinking) {
+      // Do NOT reset progress on a natural blink — simply pause sample collection!
       return {
         status: 'blinking',
         progress: this.holdStartTs ? Math.min(0.95, (nowMs - this.holdStartTs) / this.holdMs) : 0,
@@ -196,39 +286,70 @@ export class PupilVerifier {
       };
     }
     if (pupilPoint.eyeWidth < this.minEyeWidth) {
+      // Allow tiny momentary distance fluctuation if already holding
+      if (this.holdStartTs && pupilPoint.eyeWidth >= this.minEyeWidth * 0.88 && nowMs - this.lastGoodTs <= GRACE_MS) {
+        const progress = Math.min(0.95, Math.max(0, (nowMs - this.holdStartTs) / this.holdMs));
+        return {
+          status: 'holding',
+          progress,
+          eyeWidth: pupilPoint.eyeWidth,
+          message: 'Almost locked — hold steady...',
+        };
+      }
       this.holdStartTs = 0;
       this.samplesX = [];
       this.samplesY = [];
       this.eyeWidths = [];
-      const pctClose = Math.round((pupilPoint.eyeWidth / this.minEyeWidth) * 100);
+      this.neutralSamples = [];
+      const pctClose = Math.min(99, Math.round((pupilPoint.eyeWidth / this.minEyeWidth) * 100));
       return {
         status: 'too_far',
         progress: Math.min(0.35, (pctClose / 100) * 0.35),
         eyeWidth: pupilPoint.eyeWidth,
-        message: `Move closer to the camera (${pctClose}% — aim for 100%)`,
+        message: `Move a little closer to the camera (${pctClose}% — aim for 100%)`,
       };
     }
 
     if (!this.holdStartTs) {
       this.holdStartTs = nowMs;
     }
+    this.lastGoodTs = nowMs;
     this.samplesX.push(pupilPoint.x);
     this.samplesY.push(pupilPoint.y);
     this.eyeWidths.push(pupilPoint.eyeWidth);
+    this.neutralSamples.push({
+      pupilOffsetX: Number(pupilPoint.pupilOffsetX) || 0,
+      pupilOffsetY: Number(pupilPoint.pupilOffsetY) || 0,
+      eyeLookX: Number(pupilPoint.eyeLookX) || 0,
+      eyeLookY: Number(pupilPoint.eyeLookY) || 0,
+      yaw: Number(pupilPoint.yaw) || 0,
+      pitch: Number(pupilPoint.pitch) || 0,
+    });
 
     const elapsed = Math.max(0, nowMs - this.holdStartTs);
     const progress = Math.min(1, elapsed / this.holdMs);
 
     if (progress >= 1 && this.samplesX.length >= 3) {
-      const sortedX = [...this.samplesX].sort((a, b) => a - b);
-      const sortedY = [...this.samplesY].sort((a, b) => a - b);
-      const midX = sortedX[Math.floor(sortedX.length / 2)];
-      const midY = sortedY[Math.floor(sortedY.length / 2)];
+      const median = (arr) => {
+        const s = [...arr].sort((a, b) => a - b);
+        return s[Math.floor(s.length / 2)];
+      };
+      const midX = median(this.samplesX);
+      const midY = median(this.samplesY);
       const avgEyeW = this.eyeWidths.reduce((a, b) => a + b, 0) / this.eyeWidths.length;
 
-      // Precision tight pupil range centered on verified resting gaze
-      const halfSpanX = 0.072;
-      const halfSpanY = 0.056;
+      const neutral = {
+        pupilOffsetX: median(this.neutralSamples.map((s) => s.pupilOffsetX)),
+        pupilOffsetY: median(this.neutralSamples.map((s) => s.pupilOffsetY)),
+        eyeLookX: median(this.neutralSamples.map((s) => s.eyeLookX)),
+        eyeLookY: median(this.neutralSamples.map((s) => s.eyeLookY)),
+        yaw: median(this.neutralSamples.map((s) => s.yaw)),
+        pitch: median(this.neutralSamples.map((s) => s.pitch)),
+      };
+
+      // Comfortable range centered on verified resting gaze (used only when 5-point GazeRegressor isn't fitted)
+      const halfSpanX = 0.14;
+      const halfSpanY = 0.11;
       const range = {
         minX: clamp01(midX - halfSpanX),
         maxX: clamp01(midX + halfSpanX),
@@ -240,8 +361,8 @@ export class PupilVerifier {
         status: 'verified',
         progress: 1,
         eyeWidth: avgEyeW,
-        message: 'Pupils verified! High-precision eye tracking locked.',
-        baseline: { x: midX, y: midY, eyeWidth: avgEyeW, range },
+        message: 'Pupils verified! Now tap Calibrate Gaze (5 Dots) on any webpage for pinpoint aim.',
+        baseline: { x: midX, y: midY, eyeWidth: avgEyeW, range, neutral },
       };
     }
 
@@ -249,7 +370,7 @@ export class PupilVerifier {
       status: 'holding',
       progress,
       eyeWidth: pupilPoint.eyeWidth,
-      message: 'Great distance! Hold gaze steady at the center...',
+      message: 'Locked on both pupils! Hold steady...',
     };
   }
 }
@@ -371,9 +492,10 @@ export function readBlendshapeScores(categories) {
  *   negative X = looking toward LEFT of screen,  positive X = looking toward RIGHT of screen
  *   negative Y = looking toward TOP of screen,   positive Y = looking toward BOTTOM of screen
  */
-export function extractGazeFeatures(landmarks, blendScores = null) {
+export function extractGazeFeatures(landmarks, blendScores = null, { aspect = 1, baseline = null } = {}) {
   if (!Array.isArray(landmarks) || landmarks.length < 455) return null;
 
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.3 && aspect < 4 ? aspect : 1;
   const nose = landmarks[1];
   const cheekR = landmarks[234];
   const cheekL = landmarks[454];
@@ -381,14 +503,14 @@ export function extractGazeFeatures(landmarks, blendScores = null) {
   const chin = landmarks[152];
   if (!nose || !cheekR || !cheekL || !topHead || !chin) return null;
 
-  // 1. Translation-invariant 3D Head Yaw & Pitch (sliding in your chair does NOT shift gaze!)
-  const faceW = Math.max(0.04, Math.hypot(cheekL.x - cheekR.x, cheekL.y - cheekR.y));
-  const faceH = Math.max(0.05, Math.hypot(chin.x - topHead.x, chin.y - topHead.y));
+  // 1. Translation-invariant 3D Head Yaw & Pitch in aspect-corrected space
+  const faceW = Math.max(0.04, Math.hypot((cheekL.x - cheekR.x) * safeAspect, cheekL.y - cheekR.y));
+  const faceH = Math.max(0.05, Math.hypot((chin.x - topHead.x) * safeAspect, chin.y - topHead.y));
   const midCheekX = (cheekR.x + cheekL.x) / 2;
   const midCheekY = (cheekR.y + cheekL.y) / 2;
 
   // Looking LEFT turns nose toward +x in unmirrored camera frame -> negate so LEFT is negative
-  const yaw = -((nose.x - midCheekX) / faceW);
+  const yaw = -(((nose.x - midCheekX) * safeAspect) / faceW);
   // Tilting head DOWN drops nose below cheek/ear midpoint -> positive = DOWN
   const pitch = (nose.y - midCheekY) / faceH;
 
@@ -397,15 +519,28 @@ export function extractGazeFeatures(landmarks, blendScores = null) {
   const eyeLookX = (((b.lookOutR || 0) + (b.lookInL || 0)) - ((b.lookInR || 0) + (b.lookOutL || 0))) / 2;
   const eyeLookY = (((b.lookDownL || 0) + (b.lookDownR || 0)) - ((b.lookUpL || 0) + (b.lookUpR || 0))) / 2;
 
-  // 3. Relative Pupil-in-Socket Offset + Eye Width + Blink Flag
-  const pupil = extractPupilGazePoint(landmarks);
-  const pupilOffsetX = pupil ? pupil.x - 0.5 : 0;
-  const pupilOffsetY = pupil ? pupil.y - 0.5 : 0;
-  const blinking = Boolean(pupil?.blinking || ((b.blinkL || 0) > 0.55 && (b.blinkR || 0) > 0.55));
+  // 3. 100% Pure Translation-Invariant Pupil-in-Socket Offset (zero raw webcam position leak!)
+  const pupil = extractPupilGazePoint(landmarks, { aspect: safeAspect, blendScores });
+  const rawPupilOffsetX = pupil ? (typeof pupil.pureGazeX === 'number' ? pupil.pureGazeX : pupil.x) - 0.5 : 0;
+  const rawPupilOffsetY = pupil ? (typeof pupil.pureGazeY === 'number' ? pupil.pureGazeY : pupil.y) - 0.5 : 0;
 
-  // Uncalibrated zero-translation default estimate (tracks WHERE YOU LOOK even before 5-point calibration!)
-  const estX = clamp01(0.5 + eyeLookX * 0.42 + yaw * 0.95 + pupilOffsetX * 0.55);
-  const estY = clamp01(0.5 + eyeLookY * 0.42 + pitch * 1.1 + pupilOffsetY * 0.55);
+  // Subtract verified personal neutral eye-socket resting offset (when available)
+  const base = baseline || {};
+  const pupilOffsetX = rawPupilOffsetX - (Number(base.pupilOffsetX) || 0);
+  const pupilOffsetY = rawPupilOffsetY - (Number(base.pupilOffsetY) || 0);
+  const relEyeLookX = eyeLookX - (Number(base.eyeLookX) || 0);
+  const relEyeLookY = eyeLookY - (Number(base.eyeLookY) || 0);
+  const relYaw = yaw - (Number(base.yaw) || 0);
+  const relPitch = pitch - (Number(base.pitch) || 0);
+
+  const hasNeuralBlink = typeof b.blinkL === 'number' && typeof b.blinkR === 'number' && blendScores !== null;
+  const blinking = hasNeuralBlink
+    ? b.blinkL > 0.62 && b.blinkR > 0.62
+    : Boolean(pupil?.blinking);
+
+  // Uncalibrated zero-translation estimate (tracks WHERE YOU LOOK even before 5-point calibration!)
+  const estX = clamp01(0.5 + relEyeLookX * 0.48 + relYaw * 0.95 + pupilOffsetX * 0.85);
+  const estY = clamp01(0.5 + relEyeLookY * 0.48 + relPitch * 1.15 + pupilOffsetY * 0.85);
 
   return {
     x: estX,
@@ -414,14 +549,17 @@ export function extractGazeFeatures(landmarks, blendScores = null) {
     pitch,
     eyeLookX,
     eyeLookY,
-    pupilOffsetX,
-    pupilOffsetY,
+    pupilOffsetX: rawPupilOffsetX,
+    pupilOffsetY: rawPupilOffsetY,
     blinking,
     eyeWidth: pupil?.eyeWidth ?? 0,
+    irisRadius: pupil?.irisRadius ?? 0,
     closeEnough: Boolean(pupil?.closeEnough),
     rightPupil: pupil?.rightPupil || null,
     leftPupil: pupil?.leftPupil || null,
-    vector: [1, eyeLookX, eyeLookY, yaw, pitch, pupilOffsetX, pupilOffsetY],
+    rightCorners: pupil?.rightCorners || null,
+    leftCorners: pupil?.leftCorners || null,
+    vector: [1, eyeLookX, eyeLookY, yaw, pitch, rawPupilOffsetX, rawPupilOffsetY],
   };
 }
 

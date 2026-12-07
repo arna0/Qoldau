@@ -62,7 +62,7 @@
 ```bash
 npm install
 npm run build      # Builds unpacked MV3 extension into dist/
-npm test           # Runs 41 unit tests + production build + 27 live Chrome E2E tests (68 total)
+npm test           # Runs 43 unit tests + production build + 27 live Chrome E2E tests (70 total)
 ```
 
 ## Privacy
