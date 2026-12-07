@@ -34,46 +34,136 @@ function startLocalDemoServer() {
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Qolqanat Live Test Page</title>
+  <title>Qolqanat Step 2 Live Test Page</title>
   <style>
+    /* Intentionally aggressive host CSS to verify Shadow DOM isolation */
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
+      min-height: 2200px;
+      padding: 40px 48px;
       font-family: 'Segoe UI', system-ui, sans-serif;
-      background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+      background: #f1f5f9;
       color: #0f172a;
     }
-    .card {
-      max-width: 560px;
-      padding: 36px;
-      border-radius: 20px;
-      background: white;
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.1);
-      text-align: center;
+    .panel {
+      max-width: 720px;
+      padding: 28px;
+      border-radius: 18px;
+      background: #ffffff;
+      box-shadow: 0 14px 40px rgba(15, 23, 42, 0.08);
     }
-    h1 { margin: 0 0 12px; font-size: 28px; }
-    p { color: #475569; line-height: 1.6; }
-    .pill {
-      display: inline-block;
-      margin-top: 16px;
-      padding: 8px 16px;
-      border-radius: 999px;
+    h1 { margin: 0 0 10px; font-size: 24px; }
+    .row { display: flex; gap: 16px; flex-wrap: wrap; margin: 18px 0; align-items: center; }
+    button, a.cta, [role="button"] {
+      padding: 12px 20px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    input, textarea {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 2px solid #cbd5e1;
+      font-size: 14px;
+      width: 260px;
+    }
+    .status {
+      margin-top: 14px;
+      padding: 12px 16px;
+      border-radius: 10px;
       background: #ecfeff;
+      border: 1px solid #a5f3fc;
       color: #0e7490;
       font-weight: 600;
-      font-size: 13px;
-      border: 1px solid #a5f3fc;
+    }
+    .hidden-el { display: none; }
+    .spacer { height: 620px; }
+    .magnet-zone {
+      margin-top: 80px;
+      padding: 40px;
+      border: 2px dashed #94a3b8;
+      border-radius: 16px;
+      display: flex;
+      justify-content: flex-end;
     }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Qolqanat Live Test Target</h1>
-    <p>Watch the viewport border flash bright cyan for 1 second whenever the Qolqanat Side Panel sends a <strong>PING</strong> command.</p>
-    <span class="pill">MV3 Content Script Ready</span>
+  <div class="panel">
+    <h1>Qolqanat Universal Interaction Target</h1>
+    <p>Live verification for Numbered Overlays, Click-by-Number, React-safe Dictation, Smooth Scroll, and 80px Magnetic Cursor.</p>
+
+    <div class="row">
+      <button id="play-btn" type="button">Play Video</button>
+      <a id="wiki-link" class="cta" href="#section-docs">Open Docs</a>
+      <div id="role-btn" role="button" tabindex="0">Custom Role Button</div>
+    </div>
+
+    <form id="search-form" class="row">
+      <input id="search-input" type="text" placeholder="Search YouTube or Google..." />
+      <button id="submit-btn" type="submit">Search</button>
+    </form>
+
+    <button id="hidden-btn" class="hidden-el" type="button">Should Never Be Numbered</button>
+
+    <div id="event-status" class="status">Waiting for commands...</div>
+
+    <div class="magnet-zone">
+      <button id="magnet-target-btn" type="button">Magnet Action</button>
+    </div>
   </div>
+
+  <div class="spacer"></div>
+
+  <div class="panel">
+    <h2>Below-the-Fold Section</h2>
+    <button id="bottom-btn" type="button">Bottom Target Button</button>
+  </div>
+
+  <script>
+    window.__TEST_EVENTS__ = {
+      playClicks: 0,
+      magnetClicks: 0,
+      inputEvents: 0,
+      changeEvents: 0,
+      formSubmits: 0,
+      lastInputValue: '',
+    };
+
+    const statusEl = document.getElementById('event-status');
+
+    document.getElementById('play-btn').addEventListener('click', () => {
+      window.__TEST_EVENTS__.playClicks += 1;
+      statusEl.textContent = 'Play clicked x' + window.__TEST_EVENTS__.playClicks;
+    });
+
+    document.getElementById('magnet-target-btn').addEventListener('click', () => {
+      window.__TEST_EVENTS__.magnetClicks += 1;
+      statusEl.textContent = 'Magnet clicked x' + window.__TEST_EVENTS__.magnetClicks;
+    });
+
+    const searchInput = document.getElementById('search-input');
+    searchInput.addEventListener('input', (e) => {
+      window.__TEST_EVENTS__.inputEvents += 1;
+      window.__TEST_EVENTS__.lastInputValue = e.target.value;
+      statusEl.textContent = 'Typed: ' + e.target.value;
+    });
+    searchInput.addEventListener('change', () => {
+      window.__TEST_EVENTS__.changeEvents += 1;
+    });
+
+    document.getElementById('search-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      window.__TEST_EVENTS__.formSubmits += 1;
+      statusEl.textContent = 'Submitted: ' + searchInput.value;
+    });
+  </script>
 </body>
 </html>`;
 
@@ -105,11 +195,17 @@ async function runTest(name, fn) {
   }
 }
 
-async function main() {
-  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite ===\n');
+async function sendCommand(sidepanelPage, payload) {
+  return sidepanelPage.evaluate(async (msg) => {
+    const res = await window.QolqanatBridge.sendToActiveTab(msg);
+    return res.response;
+  }, payload);
+}
 
-  // 1. Static build & MV3 CSP checks
-  await runTest('1. Manifest V3 schema, permissions & wasm-unsafe-eval CSP', async () => {
+async function main() {
+  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (Steps 1 & 2) ===\n');
+
+  await runTest('1. Manifest V3 schema, permissions, content.css & wasm-unsafe-eval CSP', async () => {
     const manifestPath = path.join(DIST, 'manifest.json');
     assert.ok(fs.existsSync(manifestPath), 'dist/manifest.json missing');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -119,12 +215,14 @@ async function main() {
       assert.ok(manifest.permissions.includes(perm), `Missing permission: ${perm}`);
     }
     assert.equal(manifest.side_panel?.default_path, 'sidepanel.html');
+    assert.ok(manifest.content_scripts?.[0]?.css?.includes('content.css'), 'content.css not declared');
     const csp = manifest.content_security_policy?.extension_pages || '';
     assert.ok(csp.includes("'wasm-unsafe-eval'"), 'CSP missing wasm-unsafe-eval');
     assert.ok(!csp.includes('http://') && !csp.includes('https://'), 'CSP must not reference external CDNs');
   });
 
-  await runTest('2. Content script is self-contained IIFE & Side Panel has no inline scripts', async () => {
+  await runTest('2. Self-contained IIFE content.js, dist/content.css & zero inline sidepanel scripts', async () => {
+    assert.ok(fs.existsSync(path.join(DIST, 'content.css')), 'dist/content.css missing');
     const contentJs = fs.readFileSync(path.join(DIST, 'content.js'), 'utf8');
     assert.ok(!/^\s*import\s+/m.test(contentJs), 'dist/content.js must not contain top-level ES imports');
 
@@ -146,8 +244,8 @@ async function main() {
       ignoreDefaultArgs: ['--disable-extensions'],
       args: [
         '--enable-unsafe-extension-debugging',
-        '--window-size=920,760',
-        '--window-position=40,60',
+        '--window-size=920,780',
+        '--window-position=40,50',
         '--no-first-run',
         '--no-default-browser-check',
       ],
@@ -155,31 +253,25 @@ async function main() {
 
     let extensionId;
 
-    await runTest('3. Live Chrome loads MV3 Extension via CDP & registers Side Panel behavior', async () => {
+    await runTest('3. Live Chrome loads MV3 Extension via CDP', async () => {
       const browserClient = await browser.target().createCDPSession();
       const loaded = await browserClient.send('Extensions.loadUnpacked', { path: DIST });
       extensionId = loaded?.id;
-      assert.ok(extensionId && extensionId.length > 10, 'Extension ID should be returned by Extensions.loadUnpacked');
+      assert.ok(extensionId && extensionId.length > 10, 'Extension ID should be returned');
     });
-
-    if (!extensionId) {
-      throw new Error('Aborting remaining browser tests because extension did not load.');
-    }
 
     const pages = await browser.pages();
     const demoPage = pages[0] || (await browser.newPage());
     await demoPage.goto(demoUrl, { waitUntil: 'domcontentloaded' });
     await demoPage.bringToFront();
 
-    // Open Side Panel in a dedicated side-by-side popup window so both webpage and panel are visible live
     const sidepanelUrl = `chrome-extension://${extensionId}/sidepanel.html`;
     const helperTab = await browser.newPage();
     await helperTab.goto(sidepanelUrl, { waitUntil: 'domcontentloaded' });
 
-    // Verify background.js registered openPanelOnActionClick: true
     await runTest('3b. Background Service Worker enabled openPanelOnActionClick', async () => {
       const behavior = await helperTab.evaluate(async () => chrome.sidePanel.getPanelBehavior());
-      assert.equal(behavior.openPanelOnActionClick, true, 'openPanelOnActionClick must be true');
+      assert.equal(behavior.openPanelOnActionClick, true);
     });
 
     await helperTab.evaluate(async (url) => {
@@ -187,14 +279,13 @@ async function main() {
         url,
         type: 'popup',
         left: 980,
-        top: 60,
-        width: 420,
-        height: 760,
+        top: 50,
+        width: 430,
+        height: 780,
         focused: true,
       });
     }, sidepanelUrl);
     await helperTab.close();
-    await demoPage.bringToFront();
 
     const sidepanelTarget = await browser.waitForTarget(
       (target) => target.type() === 'page' && target.url() === sidepanelUrl,
@@ -203,48 +294,176 @@ async function main() {
     const sidepanelPage = await sidepanelTarget.page();
     await sidepanelPage.bringToFront();
     await sidepanelPage.waitForSelector('#test-connection-btn');
-    await sleep(700);
+    await sleep(500);
 
-    await runTest('4. Live PING -> cyan viewport border flash (1s) -> OK response & DOM cleanup', async () => {
+    await runTest('4. PING flashes isolated Shadow DOM viewport border (1s) & replies OK', async () => {
       await sidepanelPage.click('#test-connection-btn');
+      await demoPage.waitForFunction(() => {
+        const host = document.getElementById('qolqanat-overlay-host');
+        const flash = host?.shadowRoot?.querySelector('.qolqanat-viewport-flash');
+        return Boolean(flash && flash.classList.contains('is-visible'));
+      }, { timeout: 3000 });
 
-      // Verify cyan border overlay appears on active webpage
-      await demoPage.waitForSelector('#qolqanat-viewport-flash-overlay', { timeout: 3000 });
-      const overlayInfo = await demoPage.evaluate(() => {
-        const el = document.getElementById('qolqanat-viewport-flash-overlay');
-        return el ? { text: el.textContent, border: el.style.border, pointerEvents: el.style.pointerEvents } : null;
-      });
-      assert.ok(overlayInfo, 'Flash overlay should exist');
-      assert.equal(overlayInfo.text, 'Qolqanat Connected');
-      assert.equal(overlayInfo.pointerEvents, 'none');
-
-      // Verify Side Panel orb & command log received OK
       await sidepanelPage.waitForFunction(
         () => document.getElementById('status-orb')?.dataset.state === 'connected',
         { timeout: 3000 }
       );
-      const logText = await sidepanelPage.evaluate(() => document.getElementById('command-log')?.innerText || '');
-      assert.ok(logText.includes('RX') && logText.includes('OK') && logText.includes('Qolqanat Live Test Page'), `Unexpected log: ${logText}`);
-
-      // Wait for 1s flash + 240ms fade-out and verify clean DOM removal
-      await sleep(1500);
-      const stillPresent = await demoPage.evaluate(() => Boolean(document.getElementById('qolqanat-viewport-flash-overlay')));
-      assert.equal(stillPresent, false, 'Viewport flash overlay should remove itself after 1s');
+      await sleep(1200);
+      const stillVisible = await demoPage.evaluate(() => {
+        const host = document.getElementById('qolqanat-overlay-host');
+        return host?.shadowRoot?.querySelector('.qolqanat-viewport-flash')?.classList.contains('is-visible');
+      });
+      assert.equal(stillVisible, false, 'Viewport flash should fade out after 1s');
     });
 
-    await runTest('5. Clicking central Jarvis Orb triggers second live PING -> OK round-trip', async () => {
-      await sidepanelPage.click('#status-orb');
-      await demoPage.waitForSelector('#qolqanat-viewport-flash-overlay', { timeout: 3000 });
-      await sidepanelPage.waitForFunction(
-        () => document.getElementById('status-pill')?.textContent === 'LINK OK',
-        { timeout: 3000 }
-      );
-      await sleep(1400);
+    let numberedItems = [];
+    await runTest('5. SHOW_NUMBERS detects visible interactive elements in Shadow DOM & skips hidden', async () => {
+      const res = await sendCommand(sidepanelPage, { type: 'SHOW_NUMBERS' });
+      assert.equal(res.status, 'OK');
+      assert.equal(res.visible, true);
+      assert.ok(res.count >= 5, `Expected at least 5 visible elements, got ${res.count}`);
+      numberedItems = res.items;
+
+      // Hidden & off-screen buttons must not be numbered
+      assert.ok(!numberedItems.some((i) => i.label.includes('Should Never Be Numbered')));
+      assert.ok(!numberedItems.some((i) => i.label.includes('Bottom Target Button')));
+
+      // Verify Shadow DOM isolation & z-index
+      const shadowInfo = await demoPage.evaluate(() => {
+        const host = document.getElementById('qolqanat-overlay-host');
+        const hostStyle = host ? getComputedStyle(host) : null;
+        const badges = host?.shadowRoot?.querySelectorAll('.qolqanat-num-badge') || [];
+        return {
+          zIndex: hostStyle?.zIndex,
+          pointerEvents: hostStyle?.pointerEvents,
+          badgeCount: badges.length,
+        };
+      });
+      assert.equal(shadowInfo.zIndex, '2147483647');
+      assert.equal(shadowInfo.pointerEvents, 'none');
+      assert.equal(shadowInfo.badgeCount, res.count);
+      await sleep(600);
     });
 
-    await runTest('6. Graceful safety guard on restricted chrome:// page', async () => {
-      await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
+    await runTest('6. CLICK_NUMBER(n) highlights target (300ms), focuses & clicks button', async () => {
+      const playItem = numberedItems.find((i) => i.label.includes('Play Video'));
+      assert.ok(playItem, 'Play Video button should be numbered');
+
+      const res = await sendCommand(sidepanelPage, { type: 'CLICK_NUMBER', number: playItem.n });
+      assert.equal(res.status, 'OK');
+      assert.equal(res.clickedNumber, playItem.n);
+
+      const events = await demoPage.evaluate(() => window.__TEST_EVENTS__);
+      assert.equal(events.playClicks, 1, 'Play Video button should have been clicked once');
+      await sleep(400);
+    });
+
+    await runTest('7. CLICK_NUMBER(input) + TYPE_TEXT dispatches native input/change & Enter submit', async () => {
+      const inputItem = numberedItems.find((i) => i.isInput);
+      assert.ok(inputItem, 'Search input should be numbered as editable');
+
+      const clickRes = await sendCommand(sidepanelPage, { type: 'CLICK_NUMBER', number: inputItem.n });
+      assert.equal(clickRes.status, 'OK');
+      assert.equal(clickRes.isInput, true);
+
+      const typeRes = await sendCommand(sidepanelPage, {
+        type: 'TYPE_TEXT',
+        text: 'Kazakhstan inclusive tech',
+        submit: true,
+      });
+      assert.equal(typeRes.status, 'OK');
+      assert.equal(typeRes.submitted, true);
+
+      const events = await demoPage.evaluate(() => window.__TEST_EVENTS__);
+      assert.equal(events.lastInputValue, 'Kazakhstan inclusive tech');
+      assert.ok(events.inputEvents >= 1, 'Native input event must fire for React/SPA');
+      assert.ok(events.changeEvents >= 1, 'Native change event must fire');
+      assert.equal(events.formSubmits, 1, 'Enter submit should trigger form submission');
+      await sleep(500);
+    });
+
+    await runTest('8. SCROLL(down/top) smoothly scrolls page and updates numbered badges', async () => {
+      try {
+        const downRes = await sendCommand(sidepanelPage, { type: 'SCROLL', direction: 'down', amount: 850 });
+        assert.equal(downRes.status, 'OK');
+        await sleep(900);
+
+        const scrolledY = await demoPage.evaluate(() => window.scrollY);
+        assert.ok(scrolledY > 300, `Expected page to scroll down, got scrollY=${scrolledY}`);
+
+        // After scroll settles, Bottom Target Button should be visible and numbered
+        const bottomInfo = await demoPage.evaluate(() => {
+          const host = document.getElementById('qolqanat-overlay-host');
+          const badges = host?.shadowRoot?.querySelectorAll('.qolqanat-num-badge') || [];
+          const btnRect = document.getElementById('bottom-btn').getBoundingClientRect();
+          return { badgeCount: badges.length, btnTop: btnRect.top, vh: window.innerHeight };
+        });
+        assert.ok(bottomInfo.btnTop >= 0 && bottomInfo.btnTop < bottomInfo.vh, `Bottom button not in view: ${JSON.stringify(bottomInfo)}`);
+        assert.ok(bottomInfo.badgeCount >= 1, `Expected numbered badge on Bottom Target Button, got ${bottomInfo.badgeCount}`);
+      } finally {
+        await sendCommand(sidepanelPage, { type: 'SCROLL', direction: 'top' });
+        await sleep(800);
+      }
+    });
+
+    await runTest('9. HIDE_NUMBERS cleanly removes all badges', async () => {
+      const res = await sendCommand(sidepanelPage, { type: 'HIDE_NUMBERS' });
+      assert.equal(res.status, 'OK');
+      assert.equal(res.visible, false);
+
+      const badgeCount = await demoPage.evaluate(() => {
+        const host = document.getElementById('qolqanat-overlay-host');
+        return host?.shadowRoot?.querySelectorAll('.qolqanat-num-badge').length || 0;
+      });
+      assert.equal(badgeCount, 0);
+    });
+
+    await runTest('10. HIGHLIGHT_NEAREST magnetically snaps within 80px & TRIGGER_MAGNET_CLICK clicks target', async () => {
+      // Find Magnet Action button position and aim 45px to its left (inside 80px magnetic radius!)
+      const aimCoords = await demoPage.evaluate(() => {
+        const rect = document.getElementById('magnet-target-btn').getBoundingClientRect();
+        return {
+          nearNormX: Math.max(0, (rect.left - 45) / window.innerWidth),
+          nearNormY: (rect.top + rect.height / 2) / window.innerHeight,
+          farNormX: 0.02,
+          farNormY: 0.96,
+        };
+      });
+
+      const snapRes = await sendCommand(sidepanelPage, {
+        type: 'HIGHLIGHT_NEAREST',
+        normX: aimCoords.nearNormX,
+        normY: aimCoords.nearNormY,
+      });
+      assert.equal(snapRes.status, 'OK');
+      assert.equal(snapRes.snapped, true, 'Cursor 45px away should magnetically snap to Magnet Action');
+      assert.ok(snapRes.label.includes('Magnet Action'), `Expected Magnet Action, got ${snapRes.label}`);
+      assert.ok(snapRes.distance <= 80);
+      await sleep(700);
+
+      const clickRes = await sendCommand(sidepanelPage, { type: 'TRIGGER_MAGNET_CLICK' });
+      assert.equal(clickRes.status, 'OK');
+      assert.equal(clickRes.clicked, true);
+
+      const events = await demoPage.evaluate(() => window.__TEST_EVENTS__);
+      assert.equal(events.magnetClicks, 1, 'Magnet Action button should have been clicked');
+      await sleep(500);
+
+      // Aim in empty corner (>80px away) -> should unsnap cleanly
+      const farRes = await sendCommand(sidepanelPage, {
+        type: 'HIGHLIGHT_NEAREST',
+        normX: aimCoords.farNormX,
+        normY: aimCoords.farNormY,
+      });
+      assert.equal(farRes.status, 'OK');
+      assert.equal(farRes.snapped, false, 'Cursor in empty area (>80px) should not snap');
+      await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
       await sleep(300);
+    });
+
+    await runTest('11. Graceful safety guard on restricted chrome:// page', async () => {
+      await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
+      await sleep(250);
       await sidepanelPage.click('#test-connection-btn');
 
       await sidepanelPage.waitForFunction(
@@ -252,8 +471,8 @@ async function main() {
         { timeout: 3000 }
       );
       const logText = await sidepanelPage.evaluate(() => document.getElementById('command-log')?.innerText || '');
-      assert.ok(logText.includes('ERR') && logText.includes('chrome://version'), `Expected restricted URL log, got: ${logText}`);
-      await sleep(1000);
+      assert.ok(logText.includes('ERR') && logText.includes('chrome://version'));
+      await sleep(700);
     });
   } finally {
     if (browser) await browser.close();

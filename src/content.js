@@ -1,5 +1,8 @@
-// Qolqanat Content Script (injected into <all_urls>)
-// Listens for commands from the Side Panel and performs safe DOM feedback/actions.
+// Qolqanat Universal Webpage Interaction Engine (Content Script)
+// Isolated inside an open Shadow DOM root (z-index: 2147483647, pointer-events: none)
+// so host site styles never interfere and host layouts never shift.
+
+import overlayStyles from './content.css';
 
 (() => {
   if (window.__QOLQANAT_CONTENT_INITIALIZED__) {
@@ -7,83 +10,884 @@
   }
   window.__QOLQANAT_CONTENT_INITIALIZED__ = true;
 
-  const OVERLAY_ID = 'qolqanat-viewport-flash-overlay';
+  const HOST_ID = 'qolqanat-overlay-host';
+  const MAGNET_RADIUS_PX = 80;
+  const CLICK_HIGHLIGHT_MS = 300;
   const FLASH_DURATION_MS = 1000;
-  let clearTimerId = null;
 
-  function flashViewportBorder() {
-    let overlay = document.getElementById(OVERLAY_ID);
+  const INTERACTIVE_SELECTOR = [
+    'a[href]',
+    'a[onclick]',
+    'button',
+    'input:not([type="hidden"])',
+    'textarea',
+    'select',
+    '[role="button"]',
+    '[role="link"]',
+    '[role="tab"]',
+    '[role="menuitem"]',
+    '[role="checkbox"]',
+    '[role="radio"]',
+    '[role="combobox"]',
+    '[role="searchbox"]',
+    '[contenteditable="true"]',
+    '[onclick]',
+    'summary',
+  ].join(', ');
 
-    if (!overlay) {
-      overlay = document.createElement('div');
-      overlay.id = OVERLAY_ID;
-      overlay.setAttribute('aria-hidden', 'true');
-      Object.assign(overlay.style, {
+  // State
+  let shadowRoot = null;
+  let rootLayer = null;
+  let viewportFlashEl = null;
+  let badgesLayerEl = null;
+  let actionHighlightEl = null;
+  let magnetBoxEl = null;
+  let magnetLabelEl = null;
+  let cursorEl = null;
+
+  let numbersVisible = false;
+  const numberedElements = new Map(); // number -> HTMLElement
+  const badgeNodes = new Map(); // number -> HTMLElement (inside shadowRoot)
+
+  let activeInput = null;
+  let magnetTarget = null;
+  let lastCursorPos = { x: 0, y: 0 };
+
+  let flashTimerId = null;
+  let actionHighlightTimerId = null;
+  let magnetClickTimerId = null;
+  let rafRepositionId = null;
+  let scrollRescanTimerId = null;
+
+  // =========================================================================
+  // Shadow DOM Overlay Bootstrap
+  // =========================================================================
+
+  function ensureOverlay() {
+    if (shadowRoot && document.getElementById(HOST_ID)) {
+      return;
+    }
+
+    let host = document.getElementById(HOST_ID);
+    if (!host) {
+      host = document.createElement('div');
+      host.id = HOST_ID;
+      host.setAttribute('aria-hidden', 'true');
+      Object.assign(host.style, {
+        all: 'initial',
         position: 'fixed',
         inset: '0',
+        width: '100vw',
+        height: '100vh',
         zIndex: '2147483647',
         pointerEvents: 'none',
-        boxSizing: 'border-box',
-        border: '6px solid #22d3ee',
-        boxShadow: 'inset 0 0 28px rgba(34, 211, 238, 0.55)',
-        borderRadius: '4px',
-        opacity: '1',
-        transition: 'opacity 220ms ease-out',
       });
-
-      const badge = document.createElement('div');
-      badge.textContent = 'Qolqanat Connected';
-      Object.assign(badge.style, {
-        position: 'fixed',
-        top: '14px',
-        right: '14px',
-        padding: '6px 12px',
-        borderRadius: '999px',
-        background: 'rgba(7, 11, 20, 0.9)',
-        border: '1px solid rgba(34, 211, 238, 0.7)',
-        color: '#67e8f9',
-        fontFamily: 'system-ui, -apple-system, Segoe UI, sans-serif',
-        fontSize: '12px',
-        fontWeight: '600',
-        letterSpacing: '0.04em',
-        boxShadow: '0 6px 20px rgba(0, 0, 0, 0.35)',
-      });
-      overlay.appendChild(badge);
-      document.documentElement.appendChild(overlay);
-    } else {
-      overlay.style.opacity = '1';
+      (document.documentElement || document.body).appendChild(host);
     }
 
-    if (clearTimerId !== null) {
-      window.clearTimeout(clearTimerId);
+    shadowRoot = host.shadowRoot || host.attachShadow({ mode: 'open' });
+    shadowRoot.innerHTML = '';
+
+    const styleEl = document.createElement('style');
+    styleEl.textContent = overlayStyles;
+
+    rootLayer = document.createElement('div');
+    rootLayer.className = 'qolqanat-root';
+
+    // 1. Viewport flash (PING)
+    viewportFlashEl = document.createElement('div');
+    viewportFlashEl.className = 'qolqanat-viewport-flash';
+    const flashBadge = document.createElement('div');
+    flashBadge.className = 'qolqanat-viewport-badge';
+    flashBadge.textContent = 'Qolqanat Connected';
+    viewportFlashEl.appendChild(flashBadge);
+
+    // 2. Numbered badges layer
+    badgesLayerEl = document.createElement('div');
+    badgesLayerEl.className = 'qolqanat-badges-layer';
+
+    // 3. Action highlight box (CLICK_NUMBER / TYPE_TEXT)
+    actionHighlightEl = document.createElement('div');
+    actionHighlightEl.className = 'qolqanat-action-highlight';
+
+    // 4. Magnetic snap target highlight box
+    magnetBoxEl = document.createElement('div');
+    magnetBoxEl.className = 'qolqanat-magnet-box';
+    magnetLabelEl = document.createElement('div');
+    magnetLabelEl.className = 'qolqanat-magnet-label';
+    magnetBoxEl.appendChild(magnetLabelEl);
+
+    // 5. Smooth custom cursor
+    cursorEl = document.createElement('div');
+    cursorEl.className = 'qolqanat-cursor';
+
+    rootLayer.append(
+      viewportFlashEl,
+      badgesLayerEl,
+      actionHighlightEl,
+      magnetBoxEl,
+      cursorEl
+    );
+
+    shadowRoot.append(styleEl, rootLayer);
+  }
+
+  // =========================================================================
+  // Element Inspection & Visibility Helpers
+  // =========================================================================
+
+  function isEditableElement(el) {
+    if (!el || !(el instanceof Element)) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (el.isContentEditable) return true;
+    if (tag === 'INPUT') {
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      return !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'image', 'hidden'].includes(type);
+    }
+    return false;
+  }
+
+  function getAccessibleLabel(el) {
+    if (!el) return '';
+    const raw =
+      el.getAttribute('aria-label') ||
+      el.getAttribute('title') ||
+      el.getAttribute('placeholder') ||
+      el.getAttribute('alt') ||
+      (el.tagName === 'INPUT' ? el.value : '') ||
+      el.innerText ||
+      el.textContent ||
+      el.tagName.toLowerCase();
+    return String(raw).replace(/\s+/g, ' ').trim().slice(0, 48) || el.tagName.toLowerCase();
+  }
+
+  function isElementVisibleInViewport(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.id === HOST_ID || el.closest(`#${HOST_ID}`)) return false;
+    if (el.disabled === true || el.getAttribute('aria-disabled') === 'true') return false;
+    if (el.getAttribute('aria-hidden') === 'true') return false;
+
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 6 || rect.height < 6) return false;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (rect.bottom <= 2 || rect.top >= vh - 2 || rect.right <= 2 || rect.left >= vw - 2) {
+      return false;
     }
 
-    clearTimerId = window.setTimeout(() => {
-      const activeOverlay = document.getElementById(OVERLAY_ID);
-      if (!activeOverlay) return;
-      activeOverlay.style.opacity = '0';
-      window.setTimeout(() => {
-        activeOverlay.remove();
-      }, 240);
-      clearTimerId = null;
+    const style = window.getComputedStyle(el);
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse' ||
+      style.pointerEvents === 'none' ||
+      parseFloat(style.opacity) <= 0.05
+    ) {
+      return false;
+    }
+
+    // Check visible clipped center point isn't fully occluded by a modal/overlay
+    const visLeft = Math.max(0, rect.left);
+    const visRight = Math.min(vw, rect.right);
+    const visTop = Math.max(0, rect.top);
+    const visBottom = Math.min(vh, rect.bottom);
+    if (visRight - visLeft < 4 || visBottom - visTop < 4) return false;
+
+    const cx = Math.min(vw - 1, Math.max(1, (visLeft + visRight) / 2));
+    const cy = Math.min(vh - 1, Math.max(1, (visTop + visBottom) / 2));
+    const topEl = document.elementFromPoint(cx, cy);
+    if (topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el)) {
+      // Allow labels wrapping/associated with inputs
+      const isAssociatedLabel =
+        topEl.tagName === 'LABEL' &&
+        ((el.id && topEl.htmlFor === el.id) || topEl.contains(el));
+      if (!isAssociatedLabel) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  function scanVisibleInteractiveElements() {
+    const candidates = Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR));
+    const visible = [];
+
+    for (const el of candidates) {
+      if (!isElementVisibleInViewport(el)) continue;
+      visible.push({ el, rect: el.getBoundingClientRect() });
+    }
+
+    // Deduplicate nested interactive elements sharing nearly identical boxes
+    const deduped = visible.filter((item, idx) => {
+      for (let j = 0; j < visible.length; j += 1) {
+        if (idx === j) continue;
+        const other = visible[j];
+        if (other.el.contains(item.el)) {
+          const sameBox =
+            Math.abs(other.rect.left - item.rect.left) < 6 &&
+            Math.abs(other.rect.top - item.rect.top) < 6 &&
+            Math.abs(other.rect.width - item.rect.width) < 12 &&
+            Math.abs(other.rect.height - item.rect.height) < 12;
+          if (sameBox) return false;
+        }
+      }
+      return true;
+    });
+
+    // Sort in natural visual reading order (row bands of 14px, then left-to-right)
+    deduped.sort((a, b) => {
+      const rowDiff = Math.round(a.rect.top / 14) - Math.round(b.rect.top / 14);
+      if (rowDiff !== 0) return rowDiff;
+      return a.rect.left - b.rect.left;
+    });
+
+    return deduped;
+  }
+
+  function positionBox(boxEl, rect, pad = 3) {
+    const left = Math.max(2, rect.left - pad);
+    const top = Math.max(2, rect.top - pad);
+    const width = Math.max(12, rect.width + pad * 2);
+    const height = Math.max(12, rect.height + pad * 2);
+    boxEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+    boxEl.style.width = `${Math.round(width)}px`;
+    boxEl.style.height = `${Math.round(height)}px`;
+  }
+
+  function showActionHighlight(rect, durationMs = CLICK_HIGHLIGHT_MS) {
+    ensureOverlay();
+    positionBox(actionHighlightEl, rect, 4);
+    actionHighlightEl.classList.add('is-visible');
+
+    if (actionHighlightTimerId !== null) {
+      window.clearTimeout(actionHighlightTimerId);
+    }
+    actionHighlightTimerId = window.setTimeout(() => {
+      actionHighlightEl.classList.remove('is-visible');
+      actionHighlightTimerId = null;
+    }, durationMs);
+  }
+
+  function triggerRealisticClick(el) {
+    const rect = el.getBoundingClientRect();
+    const clientX = rect.left + rect.width / 2;
+    const clientY = rect.top + rect.height / 2;
+    const pointerInit = {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      clientX,
+      clientY,
+    };
+
+    try {
+      el.focus({ preventScroll: true });
+    } catch {
+      el.focus?.();
+    }
+
+    el.dispatchEvent(new PointerEvent('pointerdown', pointerInit));
+    el.dispatchEvent(new MouseEvent('mousedown', pointerInit));
+    el.dispatchEvent(new PointerEvent('pointerup', pointerInit));
+    el.dispatchEvent(new MouseEvent('mouseup', pointerInit));
+    el.click();
+  }
+
+  // =========================================================================
+  // Feature 1: Viewport Flash (PING)
+  // =========================================================================
+
+  function flashViewportBorder() {
+    ensureOverlay();
+    viewportFlashEl.classList.add('is-visible');
+
+    if (flashTimerId !== null) {
+      window.clearTimeout(flashTimerId);
+    }
+    flashTimerId = window.setTimeout(() => {
+      viewportFlashEl.classList.remove('is-visible');
+      flashTimerId = null;
     }, FLASH_DURATION_MS);
   }
+
+  // =========================================================================
+  // Feature 2: Smart Element Detection & Numbering (SHOW_NUMBERS / HIDE_NUMBERS)
+  // =========================================================================
+
+  function positionBadgeForElement(badgeEl, rect) {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const x = Math.max(4, Math.min(vw - 34, rect.left - 4));
+    const y = Math.max(4, Math.min(vh - 32, rect.top - 10));
+    badgeEl.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+  }
+
+  function repositionVisibleBadges() {
+    if (!numbersVisible) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    for (const [num, el] of numberedElements.entries()) {
+      const badgeEl = badgeNodes.get(num);
+      if (!badgeEl) continue;
+
+      if (!el.isConnected) {
+        badgeEl.style.display = 'none';
+        continue;
+      }
+
+      const rect = el.getBoundingClientRect();
+      const inView =
+        rect.width >= 6 &&
+        rect.height >= 6 &&
+        rect.bottom > 0 &&
+        rect.top < vh &&
+        rect.right > 0 &&
+        rect.left < vw;
+
+      if (!inView) {
+        badgeEl.style.display = 'none';
+      } else {
+        badgeEl.style.display = 'inline-flex';
+        positionBadgeForElement(badgeEl, rect);
+      }
+    }
+  }
+
+  function handleViewportChange() {
+    if (!numbersVisible) return;
+    if (rafRepositionId === null) {
+      rafRepositionId = window.requestAnimationFrame(() => {
+        rafRepositionId = null;
+        repositionVisibleBadges();
+      });
+    }
+
+    if (scrollRescanTimerId !== null) {
+      window.clearTimeout(scrollRescanTimerId);
+    }
+    scrollRescanTimerId = window.setTimeout(() => {
+      scrollRescanTimerId = null;
+      if (numbersVisible) {
+        showNumbers();
+      }
+    }, 220);
+  }
+
+  function attachViewportListeners() {
+    window.addEventListener('scroll', handleViewportChange, { capture: true, passive: true });
+    window.addEventListener('resize', handleViewportChange, { passive: true });
+  }
+
+  function detachViewportListeners() {
+    window.removeEventListener('scroll', handleViewportChange, { capture: true });
+    window.removeEventListener('resize', handleViewportChange);
+    if (rafRepositionId !== null) {
+      window.cancelAnimationFrame(rafRepositionId);
+      rafRepositionId = null;
+    }
+    if (scrollRescanTimerId !== null) {
+      window.clearTimeout(scrollRescanTimerId);
+      scrollRescanTimerId = null;
+    }
+  }
+
+  function showNumbers() {
+    ensureOverlay();
+    numberedElements.clear();
+    badgeNodes.clear();
+    badgesLayerEl.innerHTML = '';
+
+    const items = scanVisibleInteractiveElements();
+    const fragment = document.createDocumentFragment();
+    const summary = [];
+
+    items.forEach(({ el, rect }, index) => {
+      const num = index + 1;
+      const editable = isEditableElement(el);
+      numberedElements.set(num, el);
+
+      const badge = document.createElement('div');
+      badge.className = editable ? 'qolqanat-num-badge is-input' : 'qolqanat-num-badge';
+      badge.dataset.qolqanatNumber = String(num);
+      badge.textContent = String(num);
+      positionBadgeForElement(badge, rect);
+
+      badgeNodes.set(num, badge);
+      fragment.appendChild(badge);
+      summary.push({
+        n: num,
+        tag: el.tagName.toLowerCase(),
+        label: getAccessibleLabel(el),
+        isInput: editable,
+      });
+    });
+
+    badgesLayerEl.appendChild(fragment);
+    if (!numbersVisible) {
+      numbersVisible = true;
+      attachViewportListeners();
+    }
+
+    return {
+      status: 'OK',
+      visible: true,
+      count: summary.length,
+      items: summary.slice(0, 50),
+    };
+  }
+
+  function hideNumbers() {
+    numbersVisible = false;
+    detachViewportListeners();
+    numberedElements.clear();
+    badgeNodes.clear();
+    if (badgesLayerEl) {
+      badgesLayerEl.innerHTML = '';
+    }
+    return { status: 'OK', visible: false, count: 0 };
+  }
+
+  // =========================================================================
+  // Feature 3: CLICK_NUMBER(n)
+  // =========================================================================
+
+  async function clickNumber(rawNum) {
+    const n = Number(rawNum);
+    if (!Number.isInteger(n) || n < 1) {
+      return { status: 'ERROR', error: `Invalid element number: ${rawNum}` };
+    }
+
+    if (!numbersVisible || numberedElements.size === 0) {
+      showNumbers();
+    }
+
+    const target = numberedElements.get(n);
+    if (!target || !target.isConnected) {
+      return { status: 'ERROR', error: `Element #${n} not found in current viewport.` };
+    }
+
+    const rect = target.getBoundingClientRect();
+    const editable = isEditableElement(target);
+    const label = getAccessibleLabel(target);
+
+    if (editable) {
+      activeInput = target;
+    }
+
+    const badge = badgeNodes.get(n);
+    if (badge) badge.classList.add('is-active');
+    showActionHighlight(rect, CLICK_HIGHLIGHT_MS);
+
+    await new Promise((resolve) => window.setTimeout(resolve, CLICK_HIGHLIGHT_MS));
+
+    if (badge) badge.classList.remove('is-active');
+    if (target.isConnected) {
+      triggerRealisticClick(target);
+    }
+
+    return {
+      status: 'OK',
+      clickedNumber: n,
+      tag: target.tagName.toLowerCase(),
+      label,
+      isInput: editable,
+    };
+  }
+
+  // =========================================================================
+  // Feature 4: SCROLL(direction, amount)
+  // =========================================================================
+
+  function findScrollableContainer() {
+    const docEl = document.scrollingElement || document.documentElement;
+    if (docEl && docEl.scrollHeight > window.innerHeight + 8) {
+      return window;
+    }
+
+    // Fallback for SPA layouts whose main scroll lives in a nested container
+    let bestEl = null;
+    let bestArea = 0;
+    for (const el of document.querySelectorAll('main, [role="main"], div, section')) {
+      const style = window.getComputedStyle(el);
+      const canScrollY =
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+        el.scrollHeight > el.clientHeight + 20;
+      if (!canScrollY) continue;
+      const area = el.clientWidth * el.clientHeight;
+      if (area > bestArea) {
+        bestArea = area;
+        bestEl = el;
+      }
+    }
+    return bestEl || window;
+  }
+
+  function handleScroll(direction = 'down', rawAmount) {
+    const dir = String(direction || 'down').toLowerCase();
+    const amount =
+      typeof rawAmount === 'number' && Number.isFinite(rawAmount) && rawAmount > 0
+        ? rawAmount
+        : Math.round(window.innerHeight * 0.65);
+
+    const scroller = findScrollableContainer();
+
+    if (dir === 'top') {
+      scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (dir === 'bottom') {
+      const maxY =
+        scroller === window
+          ? document.documentElement.scrollHeight
+          : scroller.scrollHeight;
+      scroller.scrollTo({ top: maxY, behavior: 'smooth' });
+    } else {
+      const delta = dir === 'up' ? -amount : amount;
+      scroller.scrollBy({ top: delta, behavior: 'smooth' });
+    }
+
+    return {
+      status: 'OK',
+      direction: dir,
+      amount,
+      scrollY: scroller === window ? Math.round(window.scrollY) : Math.round(scroller.scrollTop),
+    };
+  }
+
+  // =========================================================================
+  // Feature 5: TYPE_TEXT(text, submit) — React & SPA Compatible
+  // =========================================================================
+
+  function resolveTargetInput() {
+    if (activeInput && activeInput.isConnected && isEditableElement(activeInput)) {
+      return activeInput;
+    }
+    if (document.activeElement && isEditableElement(document.activeElement)) {
+      activeInput = document.activeElement;
+      return activeInput;
+    }
+    // Helpful fallback: pick first visible editable input on screen
+    const visibleItems = scanVisibleInteractiveElements();
+    const firstInput = visibleItems.find(({ el }) => isEditableElement(el));
+    if (firstInput) {
+      activeInput = firstInput.el;
+      return activeInput;
+    }
+    return null;
+  }
+
+  function setNativeInputValue(el, value) {
+    if (el.isContentEditable) {
+      el.textContent = value;
+      return;
+    }
+    const proto =
+      el instanceof HTMLTextAreaElement
+        ? window.HTMLTextAreaElement.prototype
+        : el instanceof HTMLSelectElement
+          ? window.HTMLSelectElement.prototype
+          : window.HTMLInputElement.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (descriptor && typeof descriptor.set === 'function') {
+      descriptor.set.call(el, value);
+    } else {
+      el.value = value;
+    }
+  }
+
+  function handleTypeText(text, submit = false, append = false) {
+    const inputEl = resolveTargetInput();
+    if (!inputEl) {
+      return {
+        status: 'ERROR',
+        error: 'No active input field found. Select an input with CLICK_NUMBER or Magnet Click first.',
+      };
+    }
+
+    const strText = String(text ?? '');
+    try {
+      inputEl.focus({ preventScroll: true });
+    } catch {
+      inputEl.focus?.();
+    }
+
+    const currentVal = inputEl.isContentEditable ? inputEl.textContent || '' : inputEl.value || '';
+    const nextVal = append && currentVal ? `${currentVal} ${strText}` : strText;
+
+    setNativeInputValue(inputEl, nextVal);
+
+    // Move caret to end where supported
+    if (typeof inputEl.setSelectionRange === 'function') {
+      try {
+        inputEl.setSelectionRange(nextVal.length, nextVal.length);
+      } catch {
+        // Ignore for input types like email/number that disallow setSelectionRange
+      }
+    }
+
+    // Dispatch native input + change events so React/YouTube/Google controlled inputs update
+    const inputEvt =
+      typeof InputEvent === 'function'
+        ? new InputEvent('input', {
+            bubbles: true,
+            cancelable: true,
+            data: strText,
+            inputType: 'insertText',
+          })
+        : new Event('input', { bubbles: true, cancelable: true });
+
+    inputEl.dispatchEvent(inputEvt);
+    inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+
+    showActionHighlight(inputEl.getBoundingClientRect(), 420);
+
+    let submitted = false;
+    if (submit) {
+      const enterInit = {
+        key: 'Enter',
+        code: 'Enter',
+        keyCode: 13,
+        which: 13,
+        bubbles: true,
+        cancelable: true,
+      };
+      const keydownNotCanceled = inputEl.dispatchEvent(new KeyboardEvent('keydown', enterInit));
+      inputEl.dispatchEvent(new KeyboardEvent('keypress', enterInit));
+      inputEl.dispatchEvent(new KeyboardEvent('keyup', enterInit));
+
+      if (keydownNotCanceled && inputEl.form) {
+        if (typeof inputEl.form.requestSubmit === 'function') {
+          inputEl.form.requestSubmit();
+        } else {
+          inputEl.form.submit();
+        }
+      }
+      submitted = true;
+    }
+
+    return {
+      status: 'OK',
+      text: nextVal,
+      submitted,
+      tag: inputEl.tagName.toLowerCase(),
+      label: getAccessibleLabel(inputEl),
+    };
+  }
+
+  // =========================================================================
+  // Feature 6: Magnetic Cursor (HIGHLIGHT_NEAREST & TRIGGER_MAGNET_CLICK)
+  // =========================================================================
+
+  function pointToRectDistance(px, py, rect) {
+    const dx = Math.max(rect.left - px, 0, px - rect.right);
+    const dy = Math.max(rect.top - py, 0, py - rect.bottom);
+    return Math.hypot(dx, dy);
+  }
+
+  function findNearestInteractive(px, py, radiusPx = MAGNET_RADIUS_PX) {
+    const items = scanVisibleInteractiveElements();
+    let best = null;
+    let bestEdgeDist = Infinity;
+    let bestCenterDist = Infinity;
+
+    for (const item of items) {
+      const edgeDist = pointToRectDistance(px, py, item.rect);
+      if (edgeDist > radiusPx) continue;
+
+      const cx = item.rect.left + item.rect.width / 2;
+      const cy = item.rect.top + item.rect.height / 2;
+      const centerDist = Math.hypot(px - cx, py - cy);
+
+      if (
+        edgeDist < bestEdgeDist - 0.5 ||
+        (Math.abs(edgeDist - bestEdgeDist) <= 0.5 && centerDist < bestCenterDist)
+      ) {
+        best = item;
+        bestEdgeDist = edgeDist;
+        bestCenterDist = centerDist;
+      }
+    }
+
+    return best ? { ...best, distance: Math.round(bestEdgeDist) } : null;
+  }
+
+  function handleHighlightNearest(normX, normY) {
+    ensureOverlay();
+
+    const clampedX = Math.max(0, Math.min(1, Number(normX) || 0));
+    const clampedY = Math.max(0, Math.min(1, Number(normY) || 0));
+    const rawX = clampedX * window.innerWidth;
+    const rawY = clampedY * window.innerHeight;
+
+    const nearest = findNearestInteractive(rawX, rawY, MAGNET_RADIUS_PX);
+
+    if (nearest) {
+      magnetTarget = nearest.el;
+      const cx = nearest.rect.left + nearest.rect.width / 2;
+      const cy = nearest.rect.top + nearest.rect.height / 2;
+
+      // Magnetic snap pull: glide cursor straight onto target center
+      lastCursorPos = { x: cx, y: cy };
+      cursorEl.style.transform = `translate3d(${Math.round(cx)}px, ${Math.round(cy)}px, 0)`;
+      cursorEl.classList.add('is-visible', 'is-snapped');
+
+      positionBox(magnetBoxEl, nearest.rect, 4);
+      const label = getAccessibleLabel(nearest.el);
+      magnetLabelEl.textContent = label;
+      // Flip label below target if target is near the top edge of viewport
+      if (nearest.rect.top < 36) {
+        magnetLabelEl.style.bottom = 'auto';
+        magnetLabelEl.style.top = 'calc(100% + 6px)';
+      } else {
+        magnetLabelEl.style.top = 'auto';
+        magnetLabelEl.style.bottom = 'calc(100% + 6px)';
+      }
+      magnetBoxEl.classList.add('is-visible');
+
+      return {
+        status: 'OK',
+        snapped: true,
+        distance: nearest.distance,
+        tag: nearest.el.tagName.toLowerCase(),
+        label,
+        x: Math.round(cx),
+        y: Math.round(cy),
+      };
+    }
+
+    magnetTarget = null;
+    lastCursorPos = { x: rawX, y: rawY };
+    cursorEl.style.transform = `translate3d(${Math.round(rawX)}px, ${Math.round(rawY)}px, 0)`;
+    cursorEl.classList.add('is-visible');
+    cursorEl.classList.remove('is-snapped');
+    magnetBoxEl.classList.remove('is-visible');
+
+    return {
+      status: 'OK',
+      snapped: false,
+      distance: null,
+      tag: null,
+      label: null,
+      x: Math.round(rawX),
+      y: Math.round(rawY),
+    };
+  }
+
+  function handleTriggerMagnetClick() {
+    ensureOverlay();
+
+    if (!magnetTarget || !magnetTarget.isConnected) {
+      return { status: 'NO_TARGET', clicked: false };
+    }
+
+    const target = magnetTarget;
+    const editable = isEditableElement(target);
+    const label = getAccessibleLabel(target);
+
+    if (editable) {
+      activeInput = target;
+    }
+
+    cursorEl.classList.add('is-clicking');
+    magnetBoxEl.classList.add('is-clicking');
+
+    if (magnetClickTimerId !== null) {
+      window.clearTimeout(magnetClickTimerId);
+    }
+    magnetClickTimerId = window.setTimeout(() => {
+      cursorEl.classList.remove('is-clicking');
+      magnetBoxEl.classList.remove('is-clicking');
+      magnetClickTimerId = null;
+    }, 260);
+
+    triggerRealisticClick(target);
+
+    return {
+      status: 'OK',
+      clicked: true,
+      tag: target.tagName.toLowerCase(),
+      label,
+      isInput: editable,
+    };
+  }
+
+  function handleHideCursor() {
+    magnetTarget = null;
+    if (cursorEl) {
+      cursorEl.classList.remove('is-visible', 'is-snapped', 'is-clicking');
+    }
+    if (magnetBoxEl) {
+      magnetBoxEl.classList.remove('is-visible', 'is-clicking');
+    }
+    return { status: 'OK', visible: false };
+  }
+
+  // =========================================================================
+  // Chrome Runtime Message Router
+  // =========================================================================
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || typeof message !== 'object') {
       return false;
     }
 
-    if (message.type === 'PING') {
-      flashViewportBorder();
-      sendResponse({
-        status: 'OK',
-        title: document.title || window.location.hostname,
-        url: window.location.href,
-      });
-      return false;
-    }
+    switch (message.type) {
+      case 'PING': {
+        flashViewportBorder();
+        sendResponse({
+          status: 'OK',
+          title: document.title || window.location.hostname,
+          url: window.location.href,
+        });
+        return false;
+      }
 
-    return false;
+      case 'SHOW_NUMBERS': {
+        sendResponse(showNumbers());
+        return false;
+      }
+
+      case 'HIDE_NUMBERS': {
+        sendResponse(hideNumbers());
+        return false;
+      }
+
+      case 'CLICK_NUMBER': {
+        clickNumber(message.number ?? message.n)
+          .then((res) => sendResponse(res))
+          .catch((err) => sendResponse({ status: 'ERROR', error: String(err) }));
+        return true; // Keep message channel open for 300ms highlight + click
+      }
+
+      case 'SCROLL': {
+        sendResponse(handleScroll(message.direction, message.amount));
+        return false;
+      }
+
+      case 'TYPE_TEXT': {
+        sendResponse(handleTypeText(message.text, Boolean(message.submit), Boolean(message.append)));
+        return false;
+      }
+
+      case 'HIGHLIGHT_NEAREST': {
+        sendResponse(handleHighlightNearest(message.normX, message.normY));
+        return false;
+      }
+
+      case 'TRIGGER_MAGNET_CLICK': {
+        sendResponse(handleTriggerMagnetClick());
+        return false;
+      }
+
+      case 'HIDE_CURSOR': {
+        sendResponse(handleHideCursor());
+        return false;
+      }
+
+      default:
+        return false;
+    }
   });
 })();

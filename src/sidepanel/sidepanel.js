@@ -5,14 +5,22 @@ const statusOrb = document.getElementById('status-orb');
 const statusPill = document.getElementById('status-pill');
 const orbLabel = document.getElementById('orb-label');
 const testBtn = document.getElementById('test-connection-btn');
+const toggleNumbersBtn = document.getElementById('toggle-numbers-btn');
+const scrollUpBtn = document.getElementById('scroll-up-btn');
+const scrollDownBtn = document.getElementById('scroll-down-btn');
+const clickNumberInput = document.getElementById('click-number-input');
+const clickNumberBtn = document.getElementById('click-number-btn');
+const dictateTextInput = document.getElementById('dictate-text-input');
+const typeTextBtn = document.getElementById('type-text-btn');
 const clearLogBtn = document.getElementById('clear-log-btn');
 const commandLog = document.getElementById('command-log');
 
 let resetStateTimer = null;
+let numbersShown = false;
 
 const STATE_PILL_TEXT = {
   idle: 'READY',
-  pinging: 'PINGING',
+  pinging: 'ACTIVE',
   connected: 'LINK OK',
   error: 'BLOCKED',
 };
@@ -88,8 +96,6 @@ async function getTargetActiveTab() {
     return currentTab;
   }
 
-  // Fallback when sidepanel.html is opened in a standalone test/devtools window:
-  // target the active webpage tab in a normal browser window.
   const activeNormalTabs = await chrome.tabs.query({
     active: true,
     windowType: 'normal',
@@ -100,75 +106,145 @@ async function getTargetActiveTab() {
   return webTab || currentTab || null;
 }
 
-async function sendPingToTab(tabId) {
+async function sendToActiveTab(payload) {
+  const activeTab = await getTargetActiveTab();
+
+  if (!activeTab || typeof activeTab.id !== 'number') {
+    throw new Error('No active browser tab found.');
+  }
+
+  if (isRestrictedUrl(activeTab.url)) {
+    const err = new Error(
+      `Cannot access ${activeTab.url || 'internal page'}. Open any regular website and retry.`
+    );
+    err.code = 'RESTRICTED_URL';
+    throw err;
+  }
+
   const startedAt = performance.now();
-  const response = await chrome.tabs.sendMessage(tabId, {
-    type: 'PING',
-    source: 'qolqanat-sidepanel',
-    timestamp: Date.now(),
-  });
+  const message = { ...payload, source: 'qolqanat-sidepanel', timestamp: Date.now() };
+
+  let response;
+  try {
+    response = await chrome.tabs.sendMessage(activeTab.id, message);
+  } catch {
+    appendLog('SYS', 'Content script not yet attached; injecting content.js...');
+    await chrome.scripting.executeScript({
+      target: { tabId: activeTab.id },
+      files: ['content.js'],
+    });
+    response = await chrome.tabs.sendMessage(activeTab.id, message);
+  }
+
   const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
-  return { response, latencyMs };
+  return { response, latencyMs, tab: activeTab };
+}
+
+async function runTabCommand(payload, txSummary, onSuccess) {
+  setUIState('pinging', `Running ${payload.type}...`);
+  try {
+    appendLog('TX', txSummary);
+    const result = await sendToActiveTab(payload);
+    if (result?.response?.status === 'OK') {
+      onSuccess(result);
+    } else {
+      throw new Error(result?.response?.error || `Command ${payload.type} returned ${result?.response?.status}`);
+    }
+  } catch (error) {
+    const label =
+      error?.code === 'RESTRICTED_URL'
+        ? 'Restricted browser page (switch to a normal website)'
+        : 'Command failed — see log';
+    setUIState('error', label, 3000);
+    appendLog('ERR', error instanceof Error ? error.message : String(error));
+  }
 }
 
 async function testPageConnection() {
   testBtn.disabled = true;
-  setUIState('pinging', 'Sending PING to active tab...');
+  await runTabCommand({ type: 'PING' }, 'PING -> Active Tab', ({ response, latencyMs }) => {
+    setUIState('connected', `Connected (${latencyMs} ms) — Viewport flashed`, 2500);
+    appendLog('RX', `OK (${latencyMs} ms) from "${response.title || 'Active Page'}"`);
+  });
+  testBtn.disabled = false;
+}
 
-  try {
-    const activeTab = await getTargetActiveTab();
+async function toggleNumbers() {
+  const nextType = numbersShown ? 'HIDE_NUMBERS' : 'SHOW_NUMBERS';
+  await runTabCommand({ type: nextType }, nextType, ({ response, latencyMs }) => {
+    numbersShown = Boolean(response.visible);
+    toggleNumbersBtn.dataset.active = String(numbersShown);
+    toggleNumbersBtn.textContent = numbersShown ? `Hide Numbers (${response.count})` : 'Show Numbers';
+    setUIState(
+      'connected',
+      numbersShown ? `Showing ${response.count} numbered targets` : 'Number badges hidden',
+      2000
+    );
+    appendLog('RX', `${nextType} OK (${latencyMs} ms) — ${response.count} elements`);
+  });
+}
 
-    if (!activeTab || typeof activeTab.id !== 'number') {
-      throw new Error('No active browser tab found.');
-    }
-
-    if (isRestrictedUrl(activeTab.url)) {
-      setUIState('error', 'Restricted browser page (switch to a normal website)', 3500);
-      appendLog(
-        'ERR',
-        `Cannot access ${activeTab.url || 'internal page'}. Open any regular website (e.g. wikipedia.org) and retry.`
-      );
-      return;
-    }
-
-    appendLog('TX', `PING -> Tab #${activeTab.id} (${activeTab.title || activeTab.url})`);
-
-    let result;
-    try {
-      result = await sendPingToTab(activeTab.id);
-    } catch (firstError) {
-      // Tab may have been open prior to loading/reloading the extension.
-      // Dynamically inject content.js and retry once.
-      appendLog('SYS', 'Content script not yet attached; injecting content.js...');
-      await chrome.scripting.executeScript({
-        target: { tabId: activeTab.id },
-        files: ['content.js'],
-      });
-      result = await sendPingToTab(activeTab.id);
-    }
-
-    if (result?.response?.status === 'OK') {
-      setUIState('connected', `Connected (${result.latencyMs} ms) — Viewport flashed`, 2500);
-      appendLog(
-        'RX',
-        `OK (${result.latencyMs} ms) from "${result.response.title || 'Active Page'}"`
-      );
-    } else {
-      throw new Error('Unexpected response from content script.');
-    }
-  } catch (error) {
-    setUIState('error', 'Connection failed — see log', 3000);
-    appendLog('ERR', error instanceof Error ? error.message : String(error));
-  } finally {
-    testBtn.disabled = false;
+async function clickNumberFromInput() {
+  const n = Number(clickNumberInput.value);
+  if (!Number.isInteger(n) || n < 1) {
+    appendLog('ERR', 'Enter a valid element number (1, 2, 3...) before clicking.');
+    return;
   }
+  await runTabCommand({ type: 'CLICK_NUMBER', number: n }, `CLICK_NUMBER(${n})`, ({ response }) => {
+    setUIState('connected', `Clicked #${n}: ${response.label}`, 2200);
+    appendLog(
+      'RX',
+      `CLICK_NUMBER(${n}) OK -> <${response.tag}> "${response.label}"${response.isInput ? ' [active input]' : ''}`
+    );
+  });
+}
+
+async function typeTextFromInput(submit = false) {
+  const text = dictateTextInput.value;
+  if (!text) {
+    appendLog('ERR', 'Type text to dictate first.');
+    return;
+  }
+  await runTabCommand(
+    { type: 'TYPE_TEXT', text, submit },
+    `TYPE_TEXT("${text}"${submit ? ', submit' : ''})`,
+    ({ response }) => {
+      setUIState('connected', `Typed into <${response.tag}>`, 2000);
+      appendLog('RX', `TYPE_TEXT OK -> "${response.text}"${response.submitted ? ' [submitted]' : ''}`);
+    }
+  );
 }
 
 testBtn.addEventListener('click', testPageConnection);
 statusOrb.addEventListener('click', testPageConnection);
+toggleNumbersBtn.addEventListener('click', toggleNumbers);
+scrollUpBtn.addEventListener('click', () =>
+  runTabCommand({ type: 'SCROLL', direction: 'up', amount: 420 }, 'SCROLL(up, 420)', ({ response }) => {
+    setUIState('connected', 'Scrolled up smoothly', 1500);
+    appendLog('RX', `SCROLL OK (scrollY=${response.scrollY})`);
+  })
+);
+scrollDownBtn.addEventListener('click', () =>
+  runTabCommand(
+    { type: 'SCROLL', direction: 'down', amount: 420 },
+    'SCROLL(down, 420)',
+    ({ response }) => {
+      setUIState('connected', 'Scrolled down smoothly', 1500);
+      appendLog('RX', `SCROLL OK (scrollY=${response.scrollY})`);
+    }
+  )
+);
+clickNumberBtn.addEventListener('click', clickNumberFromInput);
+typeTextBtn.addEventListener('click', () => typeTextFromInput(false));
+dictateTextInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') typeTextFromInput(true);
+});
 clearLogBtn.addEventListener('click', () => {
   commandLog.innerHTML = '';
   appendLog('SYS', 'Command log cleared.');
 });
 
-appendLog('SYS', 'Qolqanat Side Panel initialized (MV3). Click "Test Page Connection" on any webpage.');
+// Expose clean messaging bridge for automated live E2E tests & upcoming voice/head modules
+window.QolqanatBridge = { sendToActiveTab };
+
+appendLog('SYS', 'Qolqanat Side Panel initialized (MV3). Ready for commands.');

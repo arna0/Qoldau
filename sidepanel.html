@@ -43,11 +43,41 @@
         </div>
       </section>
 
-      <section class="controls">
+      <section class="controls" aria-label="Page interaction controls">
         <button id="test-connection-btn" class="primary-btn" type="button">
           <span class="btn-icon" aria-hidden="true">&#x26A1;</span>
           <span>Test Page Connection</span>
         </button>
+
+        <div class="action-grid">
+          <button id="toggle-numbers-btn" class="secondary-btn" type="button" data-active="false">
+            Show Numbers
+          </button>
+          <button id="scroll-up-btn" class="secondary-btn" type="button">Scroll Up</button>
+          <button id="scroll-down-btn" class="secondary-btn" type="button">Scroll Down</button>
+        </div>
+
+        <div class="inline-row">
+          <input
+            id="click-number-input"
+            class="field-input field-num"
+            type="number"
+            min="1"
+            placeholder="#"
+            aria-label="Element number to click"
+          />
+          <button id="click-number-btn" class="secondary-btn" type="button">Click #</button>
+          <input
+            id="dictate-text-input"
+            class="field-input"
+            type="text"
+            placeholder="Dictate text..."
+            aria-label="Text to type into active input"
+          />
+          <button id="type-text-btn" class="secondary-btn" type="button" title="Insert text">
+            Type
+          </button>
+        </div>
       </section>
 
       <section class="log-panel" aria-label="Command log">

@@ -1,0 +1,248 @@
+/* Qolqanat Scoped & Shadow-DOM Isolated Overlay Styles
+ * Loaded both as a scoped host-anchor stylesheet and inside Shadow DOM
+ * so host website CSS (YouTube, Google, etc.) can never interfere.
+ */
+
+/* Host page anchor isolation (applies cleanly to the single overlay root) */
+#qolqanat-overlay-host {
+  all: initial !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+  overflow: visible !important;
+  contain: layout style !important;
+}
+
+/* === Shadow DOM internal styles === */
+:host {
+  all: initial;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 2147483647;
+  pointer-events: none;
+  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.qolqanat-root,
+.qolqanat-root * {
+  box-sizing: border-box;
+  pointer-events: none;
+  user-select: none;
+}
+
+.qolqanat-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 1. PING Viewport Flash */
+.qolqanat-viewport-flash {
+  position: fixed;
+  inset: 0;
+  border: 6px solid #22d3ee;
+  box-shadow: inset 0 0 28px rgba(34, 211, 238, 0.55);
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.qolqanat-viewport-flash.is-visible {
+  opacity: 1;
+}
+
+.qolqanat-viewport-badge {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.92);
+  border: 1.5px solid rgba(34, 211, 238, 0.8);
+  color: #67e8f9;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+}
+
+/* 2. Numbered Element Badges Layer */
+.qolqanat-badges-layer {
+  position: fixed;
+  inset: 0;
+}
+
+.qolqanat-num-badge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #facc15;
+  color: #090d16;
+  border: 2.5px solid #090d16;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.45),
+    0 0 0 2px rgba(250, 204, 21, 0.55);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  will-change: transform;
+}
+
+.qolqanat-num-badge.is-input {
+  background: #38bdf8;
+  color: #082f49;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.45),
+    0 0 0 2px rgba(56, 189, 248, 0.55);
+}
+
+.qolqanat-num-badge.is-active {
+  background: #34d399;
+  color: #022c22;
+  transform: scale(1.18);
+  box-shadow:
+    0 0 18px rgba(52, 211, 153, 0.9),
+    0 0 0 3px #ffffff;
+}
+
+/* 3. Click / Dictation Target Highlight Box (300ms confirmation) */
+.qolqanat-action-highlight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  border-radius: 8px;
+  border: 3.5px solid #34d399;
+  background: rgba(52, 211, 153, 0.22);
+  box-shadow:
+    0 0 0 4px rgba(52, 211, 153, 0.3),
+    0 0 24px rgba(52, 211, 153, 0.65);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.qolqanat-action-highlight.is-visible {
+  opacity: 1;
+}
+
+/* 4. Magnetic Snap Highlight Box */
+.qolqanat-magnet-box {
+  position: fixed;
+  top: 0;
+  left: 0;
+  border-radius: 10px;
+  border: 3px solid #22d3ee;
+  background: rgba(34, 211, 238, 0.14);
+  box-shadow:
+    0 0 0 3px rgba(7, 11, 20, 0.55),
+    0 0 22px rgba(34, 211, 238, 0.65);
+  opacity: 0;
+  transition:
+    transform 80ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 80ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 80ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease-out,
+    border-color 120ms ease;
+}
+
+.qolqanat-magnet-box.is-visible {
+  opacity: 1;
+}
+
+.qolqanat-magnet-box.is-clicking {
+  border-color: #34d399;
+  background: rgba(52, 211, 153, 0.28);
+  box-shadow:
+    0 0 0 4px rgba(52, 211, 153, 0.35),
+    0 0 28px rgba(52, 211, 153, 0.85);
+}
+
+.qolqanat-magnet-label {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  max-width: 240px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(7, 11, 20, 0.94);
+  border: 1.5px solid #22d3ee;
+  color: #ecfeff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* 5. Smooth Custom Head-Tracking / Magnetic Cursor */
+.qolqanat-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -19px;
+  border-radius: 50%;
+  border: 3.5px solid #22d3ee;
+  background: rgba(34, 211, 238, 0.16);
+  box-shadow:
+    0 0 0 2px rgba(7, 11, 20, 0.85),
+    0 0 22px rgba(34, 211, 238, 0.85);
+  opacity: 0;
+  will-change: transform;
+  transition:
+    transform 65ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.qolqanat-cursor.is-visible {
+  opacity: 1;
+}
+
+.qolqanat-cursor::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #090d16;
+}
+
+.qolqanat-cursor.is-snapped {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.22);
+  box-shadow:
+    0 0 0 2.5px rgba(7, 11, 20, 0.9),
+    0 0 26px rgba(250, 204, 21, 0.9);
+}
+
+.qolqanat-cursor.is-clicking {
+  border-color: #34d399;
+  background: rgba(52, 211, 153, 0.4);
+  box-shadow:
+    0 0 0 6px rgba(52, 211, 153, 0.35),
+    0 0 32px rgba(52, 211, 153, 0.95);
+}

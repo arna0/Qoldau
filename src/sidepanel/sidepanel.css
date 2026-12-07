@@ -269,6 +269,63 @@ body {
   outline-offset: 2px;
 }
 
+.action-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  gap: 8px;
+}
+
+.inline-row {
+  display: grid;
+  grid-template-columns: 52px auto 1fr auto;
+  gap: 6px;
+}
+
+.secondary-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(19, 31, 56, 0.85);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.secondary-btn:hover:not(:disabled) {
+  border-color: rgba(34, 211, 238, 0.55);
+  background: rgba(24, 42, 74, 0.95);
+}
+
+.secondary-btn[data-active='true'] {
+  border-color: rgba(250, 204, 21, 0.75);
+  background: rgba(250, 204, 21, 0.16);
+  color: #fef08a;
+}
+
+.field-input {
+  min-height: 36px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(7, 11, 20, 0.85);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.field-input:focus {
+  border-color: var(--cyan);
+}
+
+.field-num {
+  text-align: center;
+  padding: 6px 4px;
+}
+
 /* Command Log */
 .log-panel {
   flex: 1;
