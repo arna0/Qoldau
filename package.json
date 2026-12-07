@@ -1,9 +1,9 @@
 {
-  "name": "qolqanat-handsfree-extension",
+  "name": "tirek-handsfree-extension",
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Qolqanat — Chrome Extension (MV3) enabling hands-free web browsing via Gemini AI voice commands and local between-eyes head-tracking with gesture click.",
+  "description": "Tirek — Chrome Extension (MV3) enabling hands-free web browsing via Gemini AI voice commands and local between-eyes head-tracking with gesture click.",
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build",

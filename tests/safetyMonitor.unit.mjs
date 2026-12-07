@@ -16,7 +16,7 @@ function test(name, fn) {
   }
 }
 
-console.log('\n=== Qolqanat Safety Monitor — Anomaly Triggers & Recovery Unit Tests ===\n');
+console.log('\n=== Tirek Safety Monitor — Anomaly Triggers & Recovery Unit Tests ===\n');
 
 const cal = { minX: 0.35, maxX: 0.65, minY: 0.35, maxY: 0.65 };
 

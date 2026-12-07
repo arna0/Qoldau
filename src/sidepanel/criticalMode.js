@@ -1,4 +1,4 @@
-// Qolqanat Critical Mode (Safety & Support Mode) Controller
+// Tirek Critical Mode (Safety & Support Mode) Controller
 // Non-medical accessibility safety check-in flow:
 //   Phase 1: 6-second calm soft check-in (gentle dim, calm TTS, "I'm Okay (Cancel)" button, voice/gaze cancel)
 //   Phase 2: SOS Support Card, gentle Web Audio chime (mutable), optional Webhook / Telegram notification, local event log
@@ -255,7 +255,7 @@ export class CriticalModeController {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          app: 'Qolqanat',
+          app: 'Tirek',
           category: 'accessibility_safety_checkin',
           nonMedicalNotice: 'Automated presence/stability check-in only; not a medical diagnosis.',
           ...eventRecord,
@@ -276,7 +276,7 @@ export class CriticalModeController {
       id: `test-${Date.now()}`,
       timestamp: new Date().toISOString(),
       triggerType: 'TEST_PING',
-      summary: 'Qolqanat Test Alert — Webhook / Telegram connection check',
+      summary: 'Tirek Test Alert — Webhook / Telegram connection check',
       trustedContact: this.settings.contactName || 'Trusted Caregiver (Demo)',
     };
     const [webhookStatus, telegramStatus] = await Promise.all([
@@ -293,7 +293,7 @@ export class CriticalModeController {
 
     try {
       const text = [
-        `Qolqanat Safety Check-In Alert`,
+        `Tirek Safety Check-In Alert`,
         `Contact: ${eventRecord.trustedContact}`,
         `Details: ${eventRecord.summary}`,
         `Time: ${eventRecord.timestamp}`,
@@ -317,10 +317,10 @@ export class CriticalModeController {
 
   async persistEventLog(eventRecord) {
     try {
-      const stored = await chrome.storage.local.get('qolqanatSafetyLog');
-      const existing = Array.isArray(stored?.qolqanatSafetyLog) ? stored.qolqanatSafetyLog : [];
+      const stored = await chrome.storage.local.get('tirekSafetyLog');
+      const existing = Array.isArray(stored?.tirekSafetyLog) ? stored.tirekSafetyLog : [];
       const updated = [eventRecord, ...existing].slice(0, 30);
-      await chrome.storage.local.set({ qolqanatSafetyLog: updated });
+      await chrome.storage.local.set({ tirekSafetyLog: updated });
     } catch {
       // Ignore optional storage errors
     }

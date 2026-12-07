@@ -1,4 +1,4 @@
-// Qolqanat Local MediaPipe Face Landmarker Head-Tracking Controller
+// Tirek Local MediaPipe Face Landmarker Head-Tracking Controller
 // Runs 100% locally inside the MV3 Side Panel using bundled dist/wasm & dist/models/face_landmarker.task.
 
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
@@ -193,7 +193,7 @@ export class HeadTrackingController {
 
   recenterOnCurrentNose() {
     if (!this.lastNose) {
-      this.onLog('ERR', 'Look at the camera first so Qolqanat can lock your face before re-centering.');
+      this.onLog('ERR', 'Look at the camera first so Tirek can lock your face before re-centering.');
       return false;
     }
     // If 5-edge GazeRegressor is fitted, shift only its center so current look maps to exact center (0.5, 0.5)

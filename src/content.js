@@ -1,16 +1,16 @@
-// Qolqanat Universal Webpage Interaction Engine (Content Script)
+// Tirek Universal Webpage Interaction Engine (Content Script)
 // Isolated inside an open Shadow DOM root (z-index: 2147483647, pointer-events: none)
 // so host site styles never interfere and host layouts never shift.
 
 import overlayStyles from './content.css';
 
 (() => {
-  if (window.__QOLQANAT_CONTENT_INITIALIZED__) {
+  if (window.__TIREK_CONTENT_INITIALIZED__) {
     return;
   }
-  window.__QOLQANAT_CONTENT_INITIALIZED__ = true;
+  window.__TIREK_CONTENT_INITIALIZED__ = true;
 
-  const HOST_ID = 'qolqanat-overlay-host';
+  const HOST_ID = 'tirek-overlay-host';
   const MAGNET_RADIUS_PX = 110;
   const MAGNET_RELEASE_RADIUS_PX = 138;
   const MAGNET_SWITCH_MARGIN_PX = 24;
@@ -212,48 +212,48 @@ import overlayStyles from './content.css';
     styleEl.textContent = overlayStyles;
 
     rootLayer = document.createElement('div');
-    rootLayer.className = 'qolqanat-root';
+    rootLayer.className = 'tirek-root';
 
     // 1. Viewport flash (PING)
     viewportFlashEl = document.createElement('div');
-    viewportFlashEl.className = 'qolqanat-viewport-flash';
+    viewportFlashEl.className = 'tirek-viewport-flash';
     const flashBadge = document.createElement('div');
-    flashBadge.className = 'qolqanat-viewport-badge';
-    flashBadge.textContent = 'Qolqanat Connected';
+    flashBadge.className = 'tirek-viewport-badge';
+    flashBadge.textContent = 'Tirek Connected';
     viewportFlashEl.appendChild(flashBadge);
 
     // 2. Numbered badges layer
     badgesLayerEl = document.createElement('div');
-    badgesLayerEl.className = 'qolqanat-badges-layer';
+    badgesLayerEl.className = 'tirek-badges-layer';
 
     // 3. Action highlight box (CLICK_NUMBER / TYPE_TEXT)
     actionHighlightEl = document.createElement('div');
-    actionHighlightEl.className = 'qolqanat-action-highlight';
+    actionHighlightEl.className = 'tirek-action-highlight';
 
     // 4. Magnetic snap target highlight box
     magnetBoxEl = document.createElement('div');
-    magnetBoxEl.className = 'qolqanat-magnet-box';
+    magnetBoxEl.className = 'tirek-magnet-box';
     magnetLabelEl = document.createElement('div');
-    magnetLabelEl.className = 'qolqanat-magnet-label';
+    magnetLabelEl.className = 'tirek-magnet-label';
     magnetBoxEl.appendChild(magnetLabelEl);
 
     // 5. Smooth custom cursor + circular SVG dwell-click progress ring
     cursorEl = document.createElement('div');
-    cursorEl.className = 'qolqanat-cursor';
+    cursorEl.className = 'tirek-cursor';
 
     const svgNS = 'http://www.w3.org/2000/svg';
     dwellRingEl = document.createElementNS(svgNS, 'svg');
-    dwellRingEl.setAttribute('class', 'qolqanat-dwell-ring');
+    dwellRingEl.setAttribute('class', 'tirek-dwell-ring');
     dwellRingEl.setAttribute('viewBox', '0 0 54 54');
 
     const trackCircle = document.createElementNS(svgNS, 'circle');
-    trackCircle.setAttribute('class', 'qolqanat-dwell-track');
+    trackCircle.setAttribute('class', 'tirek-dwell-track');
     trackCircle.setAttribute('cx', '27');
     trackCircle.setAttribute('cy', '27');
     trackCircle.setAttribute('r', String(DWELL_RADIUS));
 
     dwellArcEl = document.createElementNS(svgNS, 'circle');
-    dwellArcEl.setAttribute('class', 'qolqanat-dwell-arc');
+    dwellArcEl.setAttribute('class', 'tirek-dwell-arc');
     dwellArcEl.setAttribute('cx', '27');
     dwellArcEl.setAttribute('cy', '27');
     dwellArcEl.setAttribute('r', String(DWELL_RADIUS));
@@ -265,26 +265,26 @@ import overlayStyles from './content.css';
 
     // 6. Calm non-flashing Critical Mode webpage veil
     criticalVeilEl = document.createElement('div');
-    criticalVeilEl.className = 'qolqanat-critical-veil';
+    criticalVeilEl.className = 'tirek-critical-veil';
     const criticalBanner = document.createElement('div');
-    criticalBanner.className = 'qolqanat-critical-banner';
+    criticalBanner.className = 'tirek-critical-banner';
     criticalTitleEl = document.createElement('div');
-    criticalTitleEl.className = 'qolqanat-critical-title';
+    criticalTitleEl.className = 'tirek-critical-title';
     criticalSubEl = document.createElement('div');
-    criticalSubEl.className = 'qolqanat-critical-sub';
+    criticalSubEl.className = 'tirek-critical-sub';
     criticalBanner.append(criticalTitleEl, criticalSubEl);
     criticalVeilEl.appendChild(criticalBanner);
 
     // 7. Hands-free Head Edge-Scroll indicator
     edgeScrollEl = document.createElement('div');
-    edgeScrollEl.className = 'qolqanat-edge-scroll';
+    edgeScrollEl.className = 'tirek-edge-scroll';
 
     calDotEl = document.createElement('div');
-    calDotEl.className = 'qolqanat-cal-dot';
+    calDotEl.className = 'tirek-cal-dot';
     const calDotInner = document.createElement('span');
-    calDotInner.className = 'qolqanat-cal-dot-inner';
+    calDotInner.className = 'tirek-cal-dot-inner';
     calDotLabelEl = document.createElement('span');
-    calDotLabelEl.className = 'qolqanat-cal-dot-label';
+    calDotLabelEl.className = 'tirek-cal-dot-label';
     calDotEl.append(calDotInner, calDotLabelEl);
 
     rootLayer.append(
@@ -803,8 +803,8 @@ import overlayStyles from './content.css';
       numberedElements.set(num, el);
 
       const badge = document.createElement('div');
-      badge.className = editable ? 'qolqanat-num-badge is-input' : 'qolqanat-num-badge';
-      badge.dataset.qolqanatNumber = String(num);
+      badge.className = editable ? 'tirek-num-badge is-input' : 'tirek-num-badge';
+      badge.dataset.tirekNumber = String(num);
       badge.textContent = String(num);
       positionBadgeForElement(badge, rect);
 
@@ -1503,7 +1503,7 @@ import overlayStyles from './content.css';
     criticalVeilEl.classList.toggle('is-sos', isSos);
 
     if (isSos) {
-      criticalTitleEl.textContent = `Qolqanat Support Active — ${message.contactName || 'Trusted Contact'}`;
+      criticalTitleEl.textContent = `Tirek Support Active — ${message.contactName || 'Trusted Contact'}`;
       criticalSubEl.textContent = message.message || 'Safety check-in escalated. Use Side Panel to resolve or mute.';
     } else {
       const sec = typeof message.remainingSec === 'number' ? ` (${message.remainingSec}s)` : '';

@@ -1,9 +1,9 @@
-/* Qolqanat Accessible Webpage Overlays (Shadow-DOM Isolated)
+/* Tirek Accessible Webpage Overlays (Shadow-DOM Isolated)
  * Matches the Canva Black-Purple-Magenta theme while preserving ultra-high contrast
  * and large readable badges on both light (Wikipedia/Google) and dark (YouTube) websites.
  */
 
-#qolqanat-overlay-host {
+#tirek-overlay-host {
   all: initial !important;
   position: fixed !important;
   inset: 0 !important;
@@ -26,14 +26,14 @@
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 
-.qolqanat-root,
-.qolqanat-root * {
+.tirek-root,
+.tirek-root * {
   box-sizing: border-box;
   pointer-events: none;
   user-select: none;
 }
 
-.qolqanat-root {
+.tirek-root {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -42,7 +42,7 @@
 }
 
 /* 1. PING Viewport Confirmation Border */
-.qolqanat-viewport-flash {
+.tirek-viewport-flash {
   position: fixed;
   inset: 0;
   border: 6px solid #df36b0;
@@ -51,11 +51,11 @@
   transition: opacity 180ms ease-out;
 }
 
-.qolqanat-viewport-flash.is-visible {
+.tirek-viewport-flash.is-visible {
   opacity: 1;
 }
 
-.qolqanat-viewport-badge {
+.tirek-viewport-badge {
   position: fixed;
   top: 16px;
   right: 16px;
@@ -70,12 +70,12 @@
 }
 
 /* 2. Large High-Contrast Numbered Badges */
-.qolqanat-badges-layer {
+.tirek-badges-layer {
   position: fixed;
   inset: 0;
 }
 
-.qolqanat-num-badge {
+.tirek-num-badge {
   position: fixed;
   top: 0;
   left: 0;
@@ -96,13 +96,13 @@
   will-change: transform;
 }
 
-.qolqanat-num-badge.is-input {
+.tirek-num-badge.is-input {
   background: #b00b8c;
   color: #ffffff;
   border-color: #ffffff;
 }
 
-.qolqanat-num-badge.is-active {
+.tirek-num-badge.is-active {
   background: #10b981;
   color: #ffffff;
   border-color: #ffffff;
@@ -110,7 +110,7 @@
 }
 
 /* 3. Click / Dictation Confirmation Highlight */
-.qolqanat-action-highlight {
+.tirek-action-highlight {
   position: fixed;
   top: 0;
   left: 0;
@@ -122,12 +122,12 @@
   transition: opacity 120ms ease-out;
 }
 
-.qolqanat-action-highlight.is-visible {
+.tirek-action-highlight.is-visible {
   opacity: 1;
 }
 
 /* 4. Magnetic Target Snap Box */
-.qolqanat-magnet-box {
+.tirek-magnet-box {
   position: fixed;
   top: 0;
   left: 0;
@@ -144,16 +144,16 @@
     border-color 110ms ease;
 }
 
-.qolqanat-magnet-box.is-visible {
+.tirek-magnet-box.is-visible {
   opacity: 1;
 }
 
-.qolqanat-magnet-box.is-clicking {
+.tirek-magnet-box.is-clicking {
   border-color: #34d399;
   background: rgba(16, 185, 129, 0.25);
 }
 
-.qolqanat-magnet-label {
+.tirek-magnet-label {
   position: absolute;
   left: 0;
   bottom: calc(100% + 8px);
@@ -172,7 +172,7 @@
 }
 
 /* 5. Sleek Precision Head/Pupil Pointer + Circular Dwell Arc */
-.qolqanat-cursor {
+.tirek-cursor {
   position: fixed;
   top: 0;
   left: 0;
@@ -191,11 +191,11 @@
     border-color 110ms ease;
 }
 
-.qolqanat-cursor.is-visible {
+.tirek-cursor.is-visible {
   opacity: 1;
 }
 
-.qolqanat-cursor::after {
+.tirek-cursor::after {
   content: '';
   position: absolute;
   top: 50%;
@@ -209,16 +209,16 @@
   border: 1px solid #1c1e33;
 }
 
-.qolqanat-cursor.is-snapped {
+.tirek-cursor.is-snapped {
   border-color: #34d399;
 }
 
-.qolqanat-cursor.is-clicking {
+.tirek-cursor.is-clicking {
   border-color: #ffffff;
   background: rgba(16, 185, 129, 0.42);
 }
 
-.qolqanat-dwell-ring {
+.tirek-dwell-ring {
   position: absolute;
   top: -9.5px;
   left: -9.5px;
@@ -230,17 +230,17 @@
   pointer-events: none;
 }
 
-.qolqanat-dwell-ring.is-active {
+.tirek-dwell-ring.is-active {
   opacity: 1;
 }
 
-.qolqanat-dwell-track {
+.tirek-dwell-track {
   fill: none;
   stroke: rgba(28, 30, 51, 0.68);
   stroke-width: 5;
 }
 
-.qolqanat-dwell-arc {
+.tirek-dwell-arc {
   fill: none;
   stroke: #34d399;
   stroke-width: 5;
@@ -249,7 +249,7 @@
 }
 
 /* 6. Calm Non-Flashing Critical Mode Webpage Veil */
-.qolqanat-critical-veil {
+.tirek-critical-veil {
   position: fixed;
   inset: 0;
   background: rgba(24, 26, 46, 0.66);
@@ -262,15 +262,15 @@
   transition: opacity 280ms ease;
 }
 
-.qolqanat-critical-veil.is-visible {
+.tirek-critical-veil.is-visible {
   opacity: 1;
 }
 
-.qolqanat-critical-veil.is-sos {
+.tirek-critical-veil.is-sos {
   background: rgba(28, 28, 48, 0.74);
 }
 
-.qolqanat-critical-banner {
+.tirek-critical-banner {
   max-width: 480px;
   padding: 16px 24px;
   border-radius: 18px;
@@ -281,24 +281,24 @@
   box-shadow: 0 14px 36px rgba(10, 12, 28, 0.5);
 }
 
-.qolqanat-critical-veil.is-sos .qolqanat-critical-banner {
+.tirek-critical-veil.is-sos .tirek-critical-banner {
   border-color: #ffbd2e;
 }
 
-.qolqanat-critical-title {
+.tirek-critical-title {
   font-size: 18px;
   font-weight: 700;
   color: #ffffff;
   margin-bottom: 4px;
 }
 
-.qolqanat-critical-sub {
+.tirek-critical-sub {
   font-size: 14px;
   color: #d5d9f0;
 }
 
 /* 7. Head Edge-Scroll Indicator */
-.qolqanat-edge-scroll {
+.tirek-edge-scroll {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
@@ -314,20 +314,20 @@
   transition: opacity 130ms ease;
 }
 
-.qolqanat-edge-scroll.is-top {
+.tirek-edge-scroll.is-top {
   top: 12px;
 }
 
-.qolqanat-edge-scroll.is-bottom {
+.tirek-edge-scroll.is-bottom {
   bottom: 12px;
 }
 
-.qolqanat-edge-scroll.is-visible {
+.tirek-edge-scroll.is-visible {
   opacity: 1;
 }
 
 /* 8. On-Page 5-Point Gaze Calibration Bullseye Target */
-.qolqanat-cal-dot {
+.tirek-cal-dot {
   position: fixed;
   top: 0;
   left: 0;
@@ -345,7 +345,7 @@
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
 }
 
-@keyframes qolqanat-cal-pulse {
+@keyframes tirek-cal-pulse {
   0%, 100% {
     box-shadow: 0 0 0 3px #ffffff, 0 0 22px rgba(223, 54, 176, 0.88);
   }
@@ -354,12 +354,12 @@
   }
 }
 
-.qolqanat-cal-dot.is-visible {
+.tirek-cal-dot.is-visible {
   opacity: 1;
-  animation: qolqanat-cal-pulse 1.1s ease-in-out infinite;
+  animation: tirek-cal-pulse 1.1s ease-in-out infinite;
 }
 
-.qolqanat-cal-dot-inner {
+.tirek-cal-dot-inner {
   width: 11px;
   height: 11px;
   border-radius: 50%;
@@ -367,7 +367,7 @@
   border: 2px solid #ffffff;
 }
 
-.qolqanat-cal-dot-label {
+.tirek-cal-dot-label {
   position: absolute;
   top: calc(100% + 10px);
   left: 50%;
@@ -383,17 +383,17 @@
   box-shadow: 0 6px 18px rgba(10, 2, 22, 0.6);
 }
 
-.qolqanat-cal-dot.is-bottom-edge .qolqanat-cal-dot-label {
+.tirek-cal-dot.is-bottom-edge .tirek-cal-dot-label {
   top: auto;
   bottom: calc(100% + 10px);
 }
 
-.qolqanat-cal-dot.is-left-edge .qolqanat-cal-dot-label {
+.tirek-cal-dot.is-left-edge .tirek-cal-dot-label {
   left: 0;
   transform: none;
 }
 
-.qolqanat-cal-dot.is-right-edge .qolqanat-cal-dot-label {
+.tirek-cal-dot.is-right-edge .tirek-cal-dot-label {
   left: auto;
   right: 0;
   transform: none;

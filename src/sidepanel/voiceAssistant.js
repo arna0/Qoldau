@@ -1,4 +1,4 @@
-// Qolqanat "Mila" Voice Assistant Engine
+// Tirek "Mila" Voice Assistant Engine
 // Runs inside the MV3 Side Panel using Web Speech API (SpeechRecognition + speechSynthesis).
 // Features: continuous listening, EN/RU/KK switching, wake-word + 8s active window,
 // chained commands, automatic restart, and strict dual-layer TTS self-echo muting.

@@ -1,4 +1,4 @@
-﻿// Qolqanat AI Brain — Google Gemini API (free tier via Google AI Studio key)
+﻿// Tirek AI Brain — Google Gemini API (free tier via Google AI Studio key)
 // Turns ANY natural phrase (EN / RU / KZ) into a safe, validated browser action plus a
 // short, friendly spoken reply generated live by Gemini (no hardcoded answers).
 //
@@ -59,7 +59,7 @@ export const RESPONSE_SCHEMA = {
 export function buildSystemInstruction(lang = 'en-US') {
   const language = LANG_NAMES[lang] || 'English';
   return [
-    'You are Mila, the multimodal voice & vision brain of Qolqanat — a hands-free web assistant for people with motor and speech impairments.',
+    'You are Mila, the multimodal voice & vision brain of Tirek — a hands-free web assistant for people with motor and speech impairments.',
     'You may receive a LIVE SCREENSHOT of the user\'s current browser tab along with a list of visible elements ([n] with 0..1000 x,y center coordinates) and page text.',
     'The user speaks or types a request; choose exactly ONE browser action and write a short friendly spoken reply.',
     `Always write "reply" in ${language}, max 24 words, warm, simple everyday words, no markdown, no emojis.`,
@@ -129,7 +129,7 @@ export function normalizeUrl(raw) {
 }
 
 /**
- * Validates raw Gemini JSON and converts it to an internal Qolqanat command.
+ * Validates raw Gemini JSON and converts it to an internal Tirek command.
  * Anything malformed or unsafe is rejected (returns null) or downgraded to ANSWER.
  */
 export function sanitizeAiCommand(obj, { transcript = '', items = [] } = {}) {

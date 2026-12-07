@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Qolqanat — Hands-Free Web Assistant",
+  "name": "Tirek — Hands-Free Web Assistant",
   "version": "2.0.0",
   "description": "Hands-free web assistant with dynamic Gemini AI voice control (EN/RU/KZ), between-eyes local head-tracking with blink/mouth click gestures, tremor smoothing, and non-medical safety check-in.",
   "permissions": [
@@ -14,7 +14,7 @@
     "<all_urls>"
   ],
   "action": {
-    "default_title": "Open Qolqanat Assistant",
+    "default_title": "Open Tirek Assistant",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -39,7 +39,7 @@
         "default": "Ctrl+Shift+S",
         "mac": "Command+Shift+S"
       },
-      "description": "Trigger Qolqanat Critical Mode safety check-in globally"
+      "description": "Trigger Tirek Critical Mode safety check-in globally"
     }
   },
   "content_scripts": [

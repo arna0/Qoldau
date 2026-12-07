@@ -34,7 +34,7 @@ function startLocalDemoServer() {
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Qolqanat Step 2 Live Test Page</title>
+  <title>Tirek Step 2 Live Test Page</title>
   <style>
     /* Intentionally aggressive host CSS to verify Shadow DOM isolation */
     * { box-sizing: border-box; }
@@ -96,7 +96,7 @@ function startLocalDemoServer() {
 </head>
 <body>
   <div class="panel">
-    <h1>Qolqanat Universal Interaction Target</h1>
+    <h1>Tirek Universal Interaction Target</h1>
     <p>Live verification for Numbered Overlays, Click-by-Number, React-safe Dictation, Smooth Scroll, and 80px Magnetic Cursor.</p>
 
     <div class="row">
@@ -256,7 +256,7 @@ function startLocalDemoServer() {
           } else if (said.includes('what is this page') || said.includes('about')) {
             aiJson = {
               action: 'ANSWER',
-              reply: 'This is the Qolqanat test page with interactive buttons and a search form.',
+              reply: 'This is the Tirek test page with interactive buttons and a search form.',
             };
           } else {
             aiJson = {
@@ -276,7 +276,7 @@ function startLocalDemoServer() {
       }
       if (req.url === '/page2') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end('<!DOCTYPE html><html><head><title>Qolqanat Page 2</title></head><body style="font-family:sans-serif;padding:48px;"><h1>Page 2 — Testing Mila Back Command</h1></body></html>');
+        res.end('<!DOCTYPE html><html><head><title>Tirek Page 2</title></head><body style="font-family:sans-serif;padding:48px;"><h1>Page 2 — Testing Mila Back Command</h1></body></html>');
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -314,7 +314,7 @@ async function runTest(name, fn) {
 
 async function sendCommand(sidepanelPage, payload) {
   return sidepanelPage.evaluate(async (msg) => {
-    const res = await window.QolqanatBridge.sendToActiveTab(msg);
+    const res = await window.TirekBridge.sendToActiveTab(msg);
     return res.response;
   }, payload);
 }
@@ -330,7 +330,7 @@ async function clickInPanel(page, selector) {
 }
 
 async function main() {
-  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (10/10 Release) ===\n');
+  console.log('\n=== Tirek MV3 Extension — Live Real-Time E2E Test Suite (10/10 Release) ===\n');
 
   await runTest('1. Manifest V3 schema, permissions, global commands, content.css & wasm-unsafe-eval CSP', async () => {
     const manifestPath = path.join(DIST, 'manifest.json');
@@ -432,8 +432,8 @@ async function main() {
     await runTest('4. PING flashes isolated Shadow DOM viewport border (1s) & replies OK', async () => {
       await sidepanelPage.click('#test-connection-btn');
       await demoPage.waitForFunction(() => {
-        const host = document.getElementById('qolqanat-overlay-host');
-        const flash = host?.shadowRoot?.querySelector('.qolqanat-viewport-flash');
+        const host = document.getElementById('tirek-overlay-host');
+        const flash = host?.shadowRoot?.querySelector('.tirek-viewport-flash');
         return Boolean(flash && flash.classList.contains('is-visible'));
       }, { timeout: 3000 });
 
@@ -443,8 +443,8 @@ async function main() {
       );
       await sleep(1200);
       const stillVisible = await demoPage.evaluate(() => {
-        const host = document.getElementById('qolqanat-overlay-host');
-        return host?.shadowRoot?.querySelector('.qolqanat-viewport-flash')?.classList.contains('is-visible');
+        const host = document.getElementById('tirek-overlay-host');
+        return host?.shadowRoot?.querySelector('.tirek-viewport-flash')?.classList.contains('is-visible');
       });
       assert.equal(stillVisible, false, 'Viewport flash should fade out after 1s');
     });
@@ -467,9 +467,9 @@ async function main() {
 
       // Verify Shadow DOM isolation & z-index
       const shadowInfo = await demoPage.evaluate(() => {
-        const host = document.getElementById('qolqanat-overlay-host');
+        const host = document.getElementById('tirek-overlay-host');
         const hostStyle = host ? getComputedStyle(host) : null;
-        const badges = host?.shadowRoot?.querySelectorAll('.qolqanat-num-badge') || [];
+        const badges = host?.shadowRoot?.querySelectorAll('.tirek-num-badge') || [];
         return {
           zIndex: hostStyle?.zIndex,
           pointerEvents: hostStyle?.pointerEvents,
@@ -530,8 +530,8 @@ async function main() {
 
         // After scroll settles, Bottom Target Button should be visible and numbered
         const bottomInfo = await demoPage.evaluate(() => {
-          const host = document.getElementById('qolqanat-overlay-host');
-          const badges = host?.shadowRoot?.querySelectorAll('.qolqanat-num-badge') || [];
+          const host = document.getElementById('tirek-overlay-host');
+          const badges = host?.shadowRoot?.querySelectorAll('.tirek-num-badge') || [];
           const btnRect = document.getElementById('bottom-btn').getBoundingClientRect();
           return { badgeCount: badges.length, btnTop: btnRect.top, vh: window.innerHeight };
         });
@@ -549,8 +549,8 @@ async function main() {
       assert.equal(res.visible, false);
 
       const badgeCount = await demoPage.evaluate(() => {
-        const host = document.getElementById('qolqanat-overlay-host');
-        return host?.shadowRoot?.querySelectorAll('.qolqanat-num-badge').length || 0;
+        const host = document.getElementById('tirek-overlay-host');
+        return host?.shadowRoot?.querySelectorAll('.tirek-num-badge').length || 0;
       });
       assert.equal(badgeCount, 0);
     });
@@ -601,20 +601,20 @@ async function main() {
     await runTest('11. Mila Voice: standby filter, wake-word 8s activation & TTS self-echo muting', async () => {
       // Standby ignores casual non-wake speech
       const ignored = await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('just talking in the room', { isFinal: true })
+        window.TirekVoice.simulateTranscript('just talking in the room', { isFinal: true })
       );
       assert.equal(ignored.ignored, true);
       assert.equal(ignored.reason, 'standby_no_wakeword');
 
       // Trigger wake-word "Mila" (begins TTS reply "Listening" and mutes input during speech)
       const echoCheck = await sidepanelPage.evaluate(async () => {
-        const wakePromise = window.QolqanatVoice.simulateTranscript('Mila', { isFinal: true });
+        const wakePromise = window.TirekVoice.simulateTranscript('Mila', { isFinal: true });
         // Immediately fire an echo utterance while Mila is speaking -> MUST be dropped!
-        const echoDuringSpeak = await window.QolqanatVoice.simulateTranscript('Mila, show numbers', {
+        const echoDuringSpeak = await window.TirekVoice.simulateTranscript('Mila, show numbers', {
           isFinal: true,
         });
         await wakePromise;
-        const postState = window.QolqanatVoice.getState();
+        const postState = window.TirekVoice.getState();
         return { echoDuringSpeak, postState };
       });
 
@@ -629,39 +629,39 @@ async function main() {
       // Switch to Russian & say "покажи номера" in active mode
       await sidepanelPage.click('.lang-btn[data-lang="ru-RU"]');
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('покажи номера', { isFinal: true })
+        window.TirekVoice.simulateTranscript('покажи номера', { isFinal: true })
       );
       const ruBadgeCount = await demoPage.evaluate(() => {
-        const host = document.getElementById('qolqanat-overlay-host');
-        return host?.shadowRoot?.querySelectorAll('.qolqanat-num-badge').length || 0;
+        const host = document.getElementById('tirek-overlay-host');
+        return host?.shadowRoot?.querySelectorAll('.tirek-num-badge').length || 0;
       });
       assert.ok(ruBadgeCount >= 5, 'Russian voice command "покажи номера" should show badges');
 
       // Say "Стоп" (Sleep) -> returns immediately to standby
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('Стоп', { isFinal: true })
+        window.TirekVoice.simulateTranscript('Стоп', { isFinal: true })
       );
-      const sleepState = await sidepanelPage.evaluate(() => window.QolqanatVoice.getState());
+      const sleepState = await sidepanelPage.evaluate(() => window.TirekVoice.getState());
       assert.equal(sleepState.mode, 'standby');
 
       // While numbered badges are visibly shown, saying "click 1" even from standby MUST click immediately!
       const standbyBefore = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('click 1', { isFinal: true })
+        window.TirekVoice.simulateTranscript('click 1', { isFinal: true })
       );
       const standbyAfter = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
       assert.equal(standbyAfter, standbyBefore + 1, 'Saying "click 1" while numbers are visible should click even from standby');
 
       // Return to standby before testing Kazakh wake-word chained command
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('Стоп', { isFinal: true })
+        window.TirekVoice.simulateTranscript('Стоп', { isFinal: true })
       );
 
       // Switch to Kazakh & run chained wake-word command "Көмек, бірді бас" (clicks element #1: Play Video)
       await sidepanelPage.click('.lang-btn[data-lang="kk-KZ"]');
       const beforeClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('Көмек, бірді бас', { isFinal: true })
+        window.TirekVoice.simulateTranscript('Көмек, бірді бас', { isFinal: true })
       );
       const afterClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
       assert.equal(afterClicks, beforeClicks + 1, 'Kazakh chained command "Көмек, бірді бас" should click Play Video (#1)');
@@ -669,14 +669,14 @@ async function main() {
       // Switch back to EN and test voice Search dictation + Hide numbers
       await sidepanelPage.click('.lang-btn[data-lang="en-US"]');
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('Search space cartoons', { isFinal: true })
+        window.TirekVoice.simulateTranscript('Search space cartoons', { isFinal: true })
       );
       const eventsAfterVoice = await demoPage.evaluate(() => window.__TEST_EVENTS__);
       assert.equal(eventsAfterVoice.lastInputValue, 'space cartoons');
       assert.ok(eventsAfterVoice.formSubmits >= 2, 'Voice Search should submit form');
 
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('Hide numbers', { isFinal: true })
+        window.TirekVoice.simulateTranscript('Hide numbers', { isFinal: true })
       );
       await sleep(300);
     });
@@ -687,7 +687,7 @@ async function main() {
       assert.ok(demoPage.url().endsWith('/page2'));
 
       await sidepanelPage.evaluate(() =>
-        window.QolqanatVoice.simulateTranscript('Mila, back', { isFinal: true })
+        window.TirekVoice.simulateTranscript('Mila, back', { isFinal: true })
       );
       await demoPage.waitForFunction(
         (expectedUrl) => window.location.href === expectedUrl,
@@ -714,7 +714,7 @@ async function main() {
 
       try {
         const loaded = await sidepanelPage.evaluate(async () => {
-          const lm = await window.QolqanatHead.loadLocalLandmarker();
+          const lm = await window.TirekHead.loadLocalLandmarker();
           return Boolean(lm);
         });
         assert.equal(loaded, true, 'Local MediaPipe FaceLandmarker should initialize cleanly');
@@ -731,11 +731,11 @@ async function main() {
     await runTest('15. Head-tracking Tremor Smoothing + 1.2s Dwell-Click with live circular SVG ring', async () => {
       // Configure full-screen 0..1 calibration, enable 1.2s dwell & strong smoothing (alpha=0.20)
       await sidepanelPage.evaluate(() => {
-        window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
-        window.QolqanatHead.setSensitivity(1.0);
-        window.QolqanatHead.setAlpha(0.2);
-        window.QolqanatHead.setDwellEnabled(true);
-        window.QolqanatHead.setDwellMs(1200);
+        window.TirekHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.TirekHead.setSensitivity(1.0);
+        window.TirekHead.setAlpha(0.2);
+        window.TirekHead.setDwellEnabled(true);
+        window.TirekHead.setDwellMs(1200);
       });
 
       const targetCoords = await demoPage.evaluate(() => {
@@ -755,7 +755,7 @@ async function main() {
         for (let step = 0; step < 18; step += 1) {
           const jitterX = (step % 2 === 0 ? 1 : -1) * 0.008;
           const jitterY = (step % 2 === 0 ? -1 : 1) * 0.006;
-          const res = await window.QolqanatHead.processSimulatedNose(
+          const res = await window.TirekHead.processSimulatedNose(
             normX + jitterX,
             normY + jitterY,
             start + step * 80
@@ -814,16 +814,16 @@ async function main() {
 
       // Webpage Shadow DOM should display the calm non-flashing veil
       await demoPage.waitForFunction(() => {
-        const host = document.getElementById('qolqanat-overlay-host');
-        return host?.shadowRoot?.querySelector('.qolqanat-critical-veil')?.classList.contains('is-visible');
+        const host = document.getElementById('tirek-overlay-host');
+        return host?.shadowRoot?.querySelector('.tirek-critical-veil')?.classList.contains('is-visible');
       }, { timeout: 3000 }).catch(() => { throw new Error('Timed out waiting for webpage calm veil'); });
       await sleep(500);
 
       // Say "Cancel" directly without wake-word -> cancels Phase 1 cleanly
       const cancelRes = await sidepanelPage.evaluate(async () => {
-        window.QolqanatVoice.assistant.isSpeaking = false;
-        window.QolqanatVoice.assistant.ignoreUntilTs = 0;
-        return window.QolqanatVoice.simulateTranscript('Cancel', { isFinal: true });
+        window.TirekVoice.assistant.isSpeaking = false;
+        window.TirekVoice.assistant.ignoreUntilTs = 0;
+        return window.TirekVoice.simulateTranscript('Cancel', { isFinal: true });
       });
       assert.equal(cancelRes.canceledCritical, true, `Expected canceledCritical=true, got ${JSON.stringify(cancelRes)}`);
 
@@ -832,8 +832,8 @@ async function main() {
         { timeout: 3000 }
       ).catch(() => { throw new Error('Timed out waiting for Side Panel to return to normal'); });
       const veilStillVisible = await demoPage.evaluate(() => {
-        const host = document.getElementById('qolqanat-overlay-host');
-        return host?.shadowRoot?.querySelector('.qolqanat-critical-veil')?.classList.contains('is-visible');
+        const host = document.getElementById('tirek-overlay-host');
+        return host?.shadowRoot?.querySelector('.tirek-critical-veil')?.classList.contains('is-visible');
       });
       assert.equal(veilStillVisible, false, 'Webpage calm dim veil should clear on cancel');
       await sleep(300);
@@ -841,12 +841,12 @@ async function main() {
 
     await runTest('17. Critical Mode Phase 2 SOS: Support Card, Mute Chime, local log & live Webhook POST', async () => {
       await sidepanelPage.evaluate((hookUrl) => {
-        window.QolqanatSafety.setSettings({
+        window.TirekSafety.setSettings({
           contactName: 'Aigerim Caregiver (Demo)',
           webhookUrl: hookUrl,
         });
         // Trigger fast 1.4s check-in so test visibly steps through Phase 1 -> Phase 2 SOS
-        window.QolqanatSafety.triggerCheckin({
+        window.TirekSafety.triggerCheckin({
           reason: 'User out of camera frame for 4s',
           triggerType: 'TRIGGER_A',
           elapsedMs: 4000,
@@ -862,12 +862,12 @@ async function main() {
       await sleep(700);
 
       const sosInfo = await sidepanelPage.evaluate(async () => {
-        const stored = await chrome.storage.local.get('qolqanatSafetyLog');
+        const stored = await chrome.storage.local.get('tirekSafetyLog');
         return {
           contact: document.getElementById('sos-contact-name')?.textContent?.trim(),
           summary: document.getElementById('sos-event-summary')?.textContent?.trim(),
           delivery: document.getElementById('sos-delivery-status')?.textContent?.trim(),
-          logCount: Array.isArray(stored?.qolqanatSafetyLog) ? stored.qolqanatSafetyLog.length : 0,
+          logCount: Array.isArray(stored?.tirekSafetyLog) ? stored.tirekSafetyLog.length : 0,
         };
       });
 
@@ -875,7 +875,7 @@ async function main() {
       assert.ok(sosInfo.summary.includes('User unresponsive in frame'), `Unexpected SOS summary: ${sosInfo.summary}`);
       assert.ok(sosInfo.logCount >= 1, 'SOS event should be persisted locally in chrome.storage.local');
       assert.ok(webhookPayloads.length >= 1, 'Local test webhook server should have received SOS POST');
-      assert.equal(webhookPayloads[0].app, 'Qolqanat');
+      assert.equal(webhookPayloads[0].app, 'Tirek');
       assert.equal(webhookPayloads[0].trustedContact, 'Aigerim Caregiver (Demo)');
 
       // Toggle Mute Chime button
@@ -928,18 +928,18 @@ async function main() {
 
       // Verify turning look-up/down edge-scroll OFF disables page scrolling completely
       await sidepanelPage.evaluate(async () => {
-        window.QolqanatHead.setEdgeScrollEnabled(false);
-        window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
-        window.QolqanatHead.setSensitivity(1.0);
-        window.QolqanatHead.setAlpha(0.6);
+        window.TirekHead.setEdgeScrollEnabled(false);
+        window.TirekHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.TirekHead.setSensitivity(1.0);
+        window.TirekHead.setAlpha(0.6);
         for (let i = 0; i < 4; i += 1) {
-          await window.QolqanatHead.processSimulatedNose(0.5, 0.97, 8000 + i * 220);
+          await window.TirekHead.processSimulatedNose(0.5, 0.97, 8000 + i * 220);
         }
       });
       await sleep(250);
       const scrollAfterDisabled = await demoPage.evaluate(() => window.scrollY);
       assert.equal(scrollAfterDisabled, 0, `Edge-scroll OFF must not scroll page, got scrollY=${scrollAfterDisabled}`);
-      await sidepanelPage.evaluate(() => window.QolqanatHead.setEdgeScrollEnabled(true));
+      await sidepanelPage.evaluate(() => window.TirekHead.setEdgeScrollEnabled(true));
       await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
       await sleep(200);
     });
@@ -954,7 +954,7 @@ async function main() {
             const vid = document.getElementById('head-video');
             const wrap = document.getElementById('camera-preview-wrap');
             return Boolean(
-              window.QolqanatHead?.tracker?.running &&
+              window.TirekHead?.tracker?.running &&
                 wrap &&
                 !wrap.hidden &&
                 vid &&
@@ -968,7 +968,7 @@ async function main() {
       } catch (err) {
         const diag = await sidepanelPage.evaluate(() => ({
           tabHeadSelected: document.getElementById('tab-head')?.getAttribute('aria-selected'),
-          running: window.QolqanatHead?.tracker?.running,
+          running: window.TirekHead?.tracker?.running,
           wrapHidden: document.getElementById('camera-preview-wrap')?.hidden,
           vw: document.getElementById('head-video')?.videoWidth,
           vh: document.getElementById('head-video')?.videoHeight,
@@ -977,9 +977,9 @@ async function main() {
         throw new Error(`${err.message} | diag=${JSON.stringify(diag)}`);
       } finally {
         // Always stop fake webcam cleanly so Safety Monitor never triggers during subsequent tests
-        await sidepanelPage.evaluate(() => window.QolqanatHead?.tracker?.stop());
+        await sidepanelPage.evaluate(() => window.TirekHead?.tracker?.stop());
         await sidepanelPage.waitForFunction(
-          () => !window.QolqanatHead?.tracker?.running,
+          () => !window.TirekHead?.tracker?.running,
           { timeout: 3000 }
         );
       }
@@ -991,7 +991,7 @@ async function main() {
         waitUntil: 'domcontentloaded',
       });
       const heading = await permPage.evaluate(() => document.querySelector('h1')?.textContent?.trim());
-      assert.equal(heading, 'Qolqanat Hardware Setup');
+      assert.equal(heading, 'Tirek Hardware Setup');
       await permPage.close();
     });
 
@@ -1013,7 +1013,7 @@ async function main() {
     await runTest('21c. Gemini AI Brain: Test AI, dynamic semantic click by meaning, Ask Mila & dynamic reply', async () => {
       await clickInPanel(sidepanelPage, '#tab-ai');
       await sidepanelPage.evaluate((endpoint) => {
-        window.QolqanatAI.configure({
+        window.TirekAI.configure({
           enabled: true,
           apiKey: 'AIzaLiveE2ETestKey12345',
           model: 'gemini-flash-lite-latest',
@@ -1065,7 +1065,7 @@ async function main() {
       // Visual CLICK_POINT test: ask Mila to click the purple custom <div> by visual description
       const beforePurpleClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.pointerDivClicks);
       const purpleRes = await sidepanelPage.evaluate(() =>
-        window.QolqanatAI.ask('Click the purple Customize button you see on screen')
+        window.TirekAI.ask('Click the purple Customize button you see on screen')
       );
       assert.equal(purpleRes.command?.type, 'CLICK_POINT');
       await demoPage.waitForFunction(
@@ -1075,23 +1075,23 @@ async function main() {
       );
 
       // Ask a free-form question about the current page (AI_ANSWER)
-      const qRes = await sidepanelPage.evaluate(() => window.QolqanatAI.ask('What is this page about?'));
+      const qRes = await sidepanelPage.evaluate(() => window.TirekAI.ask('What is this page about?'));
       assert.equal(qRes.command?.type, 'AI_ANSWER');
-      assert.ok(qRes.command?.reply?.includes('Qolqanat test page'));
+      assert.ok(qRes.command?.reply?.includes('Tirek test page'));
 
       // Disable AI again so remaining tests run cleanly offline
-      await sidepanelPage.evaluate(() => window.QolqanatAI.configure({ enabled: false }));
+      await sidepanelPage.evaluate(() => window.TirekAI.configure({ enabled: false }));
     });
 
     await runTest('21d. Pupil/Forehead Tracking + Sensitivity Presets + Face Click Gesture (short blink ignored, 400ms blink clicks)', async () => {
       await clickInPanel(sidepanelPage, '#tab-head');
       // Verify default tracking mode is Pupils (Eye Gaze) and Forehead toggle works cleanly
-      const defaultTrack = await sidepanelPage.evaluate(() => window.QolqanatHead.tracker.trackingMode);
+      const defaultTrack = await sidepanelPage.evaluate(() => window.TirekHead.tracker.trackingMode);
       assert.equal(defaultTrack, 'pupils', 'Default tracking mode should be pupils');
       await clickInPanel(sidepanelPage, '.track-mode-btn[data-track-mode="forehead"]');
-      assert.equal(await sidepanelPage.evaluate(() => window.QolqanatHead.tracker.trackingMode), 'forehead');
+      assert.equal(await sidepanelPage.evaluate(() => window.TirekHead.tracker.trackingMode), 'forehead');
       await clickInPanel(sidepanelPage, '.track-mode-btn[data-track-mode="pupils"]');
-      assert.equal(await sidepanelPage.evaluate(() => window.QolqanatHead.tracker.trackingMode), 'pupils');
+      assert.equal(await sidepanelPage.evaluate(() => window.TirekHead.tracker.trackingMode), 'pupils');
 
       // Verify on-page 5-point calibration bullseye target renders cleanly on the webpage viewport
       const calShowRes = await sendCommand(sidepanelPage, {
@@ -1103,8 +1103,8 @@ async function main() {
       });
       assert.equal(calShowRes.status, 'OK');
       const calDotVisible = await demoPage.evaluate(() => {
-        const host = document.getElementById('qolqanat-overlay-host');
-        return Boolean(host?.shadowRoot?.querySelector('.qolqanat-cal-dot.is-visible'));
+        const host = document.getElementById('tirek-overlay-host');
+        return Boolean(host?.shadowRoot?.querySelector('.tirek-cal-dot.is-visible'));
       });
       assert.equal(calDotVisible, true, 'On-page calibration bullseye dot should be visible on webpage');
       await sendCommand(sidepanelPage, { type: 'HIDE_CALIBRATION_DOT' });
@@ -1117,10 +1117,10 @@ async function main() {
       assert.ok(gentleLabel.includes('0.50'), `Expected 0.50x sensitivity label, got "${gentleLabel}"`);
 
       // Verify clicking "Off" in Click Gesture disables BOTH gesture AND auto-click dwell!
-      await sidepanelPage.evaluate(() => window.QolqanatHead.setDwellEnabled(true));
+      await sidepanelPage.evaluate(() => window.TirekHead.setDwellEnabled(true));
       await clickInPanel(sidepanelPage, '.gesture-btn[data-gesture="off"]');
       const dwellAfterOff = await sidepanelPage.evaluate(
-        () => ({ checked: document.getElementById('dwell-enabled-check')?.checked, enabled: window.QolqanatHead.tracker.dwellEnabled })
+        () => ({ checked: document.getElementById('dwell-enabled-check')?.checked, enabled: window.TirekHead.tracker.dwellEnabled })
       );
       assert.equal(dwellAfterOff.checked, false, 'Clicking Gesture Off must also turn off auto-click dwell');
       assert.equal(dwellAfterOff.enabled, false);
@@ -1128,10 +1128,10 @@ async function main() {
       // Select Long Blink gesture via UI button (dwell stays off so ONLY the gesture clicks)
       await clickInPanel(sidepanelPage, '.gesture-btn[data-gesture="blink"]');
       await sidepanelPage.evaluate(() => {
-        window.QolqanatHead.setDwellEnabled(false);
-        window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
-        window.QolqanatHead.setSensitivity(1.0);
-        window.QolqanatHead.setAlpha(0.5);
+        window.TirekHead.setDwellEnabled(false);
+        window.TirekHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.TirekHead.setSensitivity(1.0);
+        window.TirekHead.setAlpha(0.5);
       });
 
       const targetCoords = await demoPage.evaluate(() => {
@@ -1146,24 +1146,24 @@ async function main() {
       // Aim cursor onto Magnet Action button
       await sidepanelPage.evaluate(async ({ normX, normY }) => {
         for (let i = 0; i < 4; i += 1) {
-          await window.QolqanatHead.processSimulatedNose(normX, normY, 1000 + i * 50);
+          await window.TirekHead.processSimulatedNose(normX, normY, 1000 + i * 50);
         }
       }, targetCoords);
 
       // Quick 140ms natural blink -> must NOT click
       await sidepanelPage.evaluate(async () => {
-        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 2000);
-        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 2140);
-        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.05, blinkR: 0.05 }, 2180);
+        await window.TirekHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 2000);
+        await window.TirekHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 2140);
+        await window.TirekHead.processSimulatedGesture({ blinkL: 0.05, blinkR: 0.05 }, 2180);
       });
       const afterShortBlink = await demoPage.evaluate(() => window.__TEST_EVENTS__.magnetClicks);
       assert.equal(afterShortBlink, targetCoords.beforeClicks, 'Short natural blink must not click');
 
       // Deliberate 420ms blink -> MUST trigger magnet click!
       const gestureOut = await sidepanelPage.evaluate(async () => {
-        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3000);
-        await window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3220);
-        return window.QolqanatHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3430);
+        await window.TirekHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3000);
+        await window.TirekHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3220);
+        return window.TirekHead.processSimulatedGesture({ blinkL: 0.8, blinkR: 0.8 }, 3430);
       });
       assert.equal(gestureOut.clicked, true, 'Deliberate 400ms blink should trigger click');
 
@@ -1171,16 +1171,16 @@ async function main() {
       assert.equal(afterLongBlink, targetCoords.beforeClicks + 1, 'Magnet Action button should be clicked by blink gesture');
 
       // Restore dwell enabled and hide cursor cleanly
-      await sidepanelPage.evaluate(() => window.QolqanatHead.setDwellEnabled(true));
+      await sidepanelPage.evaluate(() => window.TirekHead.setDwellEnabled(true));
       await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
     });
 
     await runTest('21e. Head Mouse + Voice Fusion ("Point & Speak": point at button + say "Mila, click on that")', async () => {
       await sidepanelPage.evaluate(() => {
-        window.QolqanatHead.setDwellEnabled(false);
-        window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
-        window.QolqanatHead.setSensitivity(1.0);
-        window.QolqanatHead.setAlpha(0.6);
+        window.TirekHead.setDwellEnabled(false);
+        window.TirekHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.TirekHead.setSensitivity(1.0);
+        window.TirekHead.setAlpha(0.6);
       });
 
       // 1. Point Head Mouse at Magnet Action button and say "Mila, click on that"
@@ -1195,9 +1195,9 @@ async function main() {
 
       await sidepanelPage.evaluate(async ({ normX, normY }) => {
         for (let i = 0; i < 4; i += 1) {
-          await window.QolqanatHead.processSimulatedNose(normX, normY, 5000 + i * 50);
+          await window.TirekHead.processSimulatedNose(normX, normY, 5000 + i * 50);
         }
-        await window.QolqanatVoice.simulateTranscript('Mila, click on that', { isFinal: true });
+        await window.TirekVoice.simulateTranscript('Mila, click on that', { isFinal: true });
       }, magnetInfo);
 
       const afterMilaClick = await demoPage.evaluate(() => window.__TEST_EVENTS__.magnetClicks);
@@ -1218,11 +1218,11 @@ async function main() {
       });
 
       await sidepanelPage.evaluate(async ({ normX, normY }) => {
-        await window.QolqanatVoice.simulateTranscript('Sleep', { isFinal: true });
+        await window.TirekVoice.simulateTranscript('Sleep', { isFinal: true });
         for (let i = 0; i < 4; i += 1) {
-          await window.QolqanatHead.processSimulatedNose(normX, normY, 6000 + i * 50);
+          await window.TirekHead.processSimulatedNose(normX, normY, 6000 + i * 50);
         }
-        await window.QolqanatVoice.simulateTranscript('click that', { isFinal: true });
+        await window.TirekVoice.simulateTranscript('click that', { isFinal: true });
       }, purpleInfo);
 
       const afterStandbyClick = await demoPage.evaluate(() => window.__TEST_EVENTS__.pointerDivClicks);
@@ -1233,7 +1233,7 @@ async function main() {
       );
 
       // Clean up cursor & dwell
-      await sidepanelPage.evaluate(() => window.QolqanatHead.setDwellEnabled(true));
+      await sidepanelPage.evaluate(() => window.TirekHead.setDwellEnabled(true));
       await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
     });
 

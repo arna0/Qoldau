@@ -1,4 +1,4 @@
-// Qolqanat Head-Tracking Signal Processing Engine (Pure Math — Zero DOM/MediaPipe deps)
+// Tirek Head-Tracking Signal Processing Engine (Pure Math — Zero DOM/MediaPipe deps)
 // Implements:
 // 1. Nose tip + nose bridge extraction (mirrored for natural screen movement)
 // 2. 5-second personal range calibration (minX, maxX, minY, maxY -> 0..1)

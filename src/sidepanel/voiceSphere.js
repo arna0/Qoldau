@@ -1,4 +1,4 @@
-// Qolqanat 3D Voice-Reactive Sphere + Canva Magenta->Orchid->Lavender Live Waveform
+// Tirek 3D Voice-Reactive Sphere + Canva Magenta->Orchid->Lavender Live Waveform
 // Runs 100% locally on Canvas 2D at 60fps in the Canva Black-Purple-Magenta palette
 // (#D90B7E magenta, #DF36B0 vivid orchid, #9B8CFF soft lavender, #7C0B9E deep violet).
 

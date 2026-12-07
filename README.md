@@ -1,30 +1,30 @@
 <p align="center">
-  <img src="public/icons/icon128.png" width="96" height="96" alt="Qolqanat Logo" />
+  <img src="public/icons/icon128.png" width="96" height="96" alt="Tirek Logo" />
 </p>
 
-<h1 align="center">Qolqanat 2.0 — Hands-Free Web Assistant</h1>
+<h1 align="center">Tirek 2.0 — Hands-Free Web Assistant</h1>
 
 <p align="center">
   <strong>Pupil &amp; Head Tracking · Mila Voice (EN / RU / KZ) · Google Gemini Screen Vision · Calm Safety Check-In</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/arna0/Qolqanat/raw/main/releases/qolqanat-chrome-extension.zip">
-    <strong>⬇ Download Qolqanat for Google Chrome (.zip)</strong>
+  <a href="https://github.com/arna0/Qolqanat/raw/main/releases/tirek-chrome-extension.zip">
+    <strong>⬇ Download Tirek for Google Chrome (.zip)</strong>
   </a>
 </p>
 
 ---
 
-**Qolqanat** (*helping wing*) is a Manifest V3 Chrome Extension built for people and children with motor, tremor, or speech limitations to browse any website hands-free from Chrome's Side Panel.
+**Tirek** (*support / pillar*) is a Manifest V3 Chrome Extension built for people and children with motor, tremor, or speech limitations to browse any website hands-free from Chrome's Side Panel.
 
 ## Install in Google Chrome (30 Seconds)
 
-1. **[Download `qolqanat-chrome-extension.zip`](https://github.com/arna0/Qolqanat/raw/main/releases/qolqanat-chrome-extension.zip)** and unzip it to a folder on your computer.
+1. **[Download `tirek-chrome-extension.zip`](https://github.com/arna0/Qolqanat/raw/main/releases/tirek-chrome-extension.zip)** and unzip it to a folder on your computer.
 2. Open Chrome and go to `chrome://extensions`.
 3. Turn on **Developer mode** (top-right switch).
 4. Click **Load unpacked** and select the unzipped folder (`manifest.json` inside).
-5. Pin **Qolqanat** in the Chrome toolbar, click its icon to open the Side Panel, and tap **Setup** (or **Allow**) once to grant Camera & Microphone permissions.
+5. Pin **Tirek** in the Chrome toolbar, click its icon to open the Side Panel, and tap **Setup** (or **Allow**) once to grant Camera & Microphone permissions.
 
 > *(Optional, Free)* Open the **AI** tab, click **Get a free key at Google AI Studio**, paste your key (`AIza...`), click **SAVE**, and tap **Test AI** to unlock dynamic Google Gemini voice & screen-vision navigation.
 
@@ -67,4 +67,4 @@ npm test           # Runs 48 unit tests + production build + 27 live Chrome E2E 
 
 ## Privacy
 - **Camera video is processed 100% locally in your browser and never leaves your device.**
-- When Gemini AI is enabled with your own free key, only your spoken/typed request, page context, and (if Screen Vision is checked) a screenshot of the active webpage tab are sent to Google Gemini. Without a key, Qolqanat runs 100% offline.
+- When Gemini AI is enabled with your own free key, only your spoken/typed request, page context, and (if Screen Vision is checked) a screenshot of the active webpage tab are sent to Google Gemini. Without a key, Tirek runs 100% offline.
