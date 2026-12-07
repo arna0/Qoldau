@@ -1,6 +1,6 @@
-/* Qolqanat Precision HUD Webpage Overlays (Shadow-DOM Isolated)
- * Razor-sharp void-black & ice-cyan HUD reticle + high-contrast numbered badges
- * designed for crisp visibility on both light and dark websites.
+/* Qolqanat Accessible Webpage Overlays (Shadow-DOM Isolated)
+ * Matches the Canva Black-Purple-Magenta theme while maintaining ultra-high contrast
+ * and large readable badges on both light (Wikipedia/Google) and dark (YouTube) pages.
  */
 
 #qolqanat-overlay-host {
@@ -23,7 +23,7 @@
   height: 100vh;
   z-index: 2147483647;
   pointer-events: none;
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 
 .qolqanat-root,
@@ -41,12 +41,12 @@
   overflow: hidden;
 }
 
-/* 1. PING Viewport Telemetry Border */
+/* 1. PING Viewport Confirmation Border */
 .qolqanat-viewport-flash {
   position: fixed;
   inset: 0;
-  border: 4px solid #38bdf8;
-  box-shadow: inset 0 0 0 1px rgba(103, 232, 249, 0.75);
+  border: 6px solid #df36b0;
+  box-shadow: inset 0 0 24px rgba(217, 11, 126, 0.45);
   opacity: 0;
   transition: opacity 180ms ease-out;
 }
@@ -57,20 +57,19 @@
 
 .qolqanat-viewport-badge {
   position: fixed;
-  top: 14px;
-  right: 14px;
-  padding: 6px 12px;
-  border-radius: 5px;
-  background: rgba(3, 7, 14, 0.94);
-  border: 1px solid #38bdf8;
-  color: #7dd3fc;
-  font-family: 'Cascadia Code', ui-monospace, Consolas, monospace;
-  font-size: 11px;
+  top: 16px;
+  right: 16px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d90b7e 0%, #7c0b9e 100%);
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
 }
 
-/* 2. High-Contrast Numbered Badges */
+/* 2. Large High-Contrast Numbered Badges */
 .qolqanat-badges-layer {
   position: fixed;
   inset: 0;
@@ -80,45 +79,45 @@
   position: fixed;
   top: 0;
   left: 0;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 7px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
-  background: #03070e;
-  color: #7dd3fc;
-  border: 2px solid #38bdf8;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-  font-family: 'Cascadia Code', ui-monospace, Consolas, monospace;
-  font-size: 12.5px;
+  border-radius: 9px;
+  background: #facc15;
+  color: #120326;
+  border: 2.5px solid #120326;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42);
+  font-size: 14.5px;
   font-weight: 800;
   line-height: 1;
   will-change: transform;
 }
 
 .qolqanat-num-badge.is-input {
-  background: #052e2b;
-  color: #6ee7b7;
-  border-color: #10b981;
+  background: #d90b7e;
+  color: #ffffff;
+  border-color: #ffffff;
 }
 
 .qolqanat-num-badge.is-active {
   background: #10b981;
-  color: #022c22;
+  color: #ffffff;
   border-color: #ffffff;
-  transform: scale(1.16);
+  transform: scale(1.18);
 }
 
-/* 3. Click / Dictation Target Confirmation Box */
+/* 3. Click / Dictation Confirmation Highlight */
 .qolqanat-action-highlight {
   position: fixed;
   top: 0;
   left: 0;
-  border-radius: 6px;
-  border: 2.5px solid #34d399;
-  background: rgba(16, 185, 129, 0.16);
+  border-radius: 10px;
+  border: 3.5px solid #10b981;
+  background: rgba(16, 185, 129, 0.18);
+  box-shadow: 0 0 0 2px #ffffff;
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
@@ -132,10 +131,10 @@
   position: fixed;
   top: 0;
   left: 0;
-  border-radius: 6px;
-  border: 2px solid #38bdf8;
-  background: rgba(56, 189, 248, 0.12);
-  box-shadow: 0 0 0 1px rgba(3, 7, 14, 0.8);
+  border-radius: 10px;
+  border: 3px solid #df36b0;
+  background: rgba(217, 11, 126, 0.14);
+  box-shadow: 0 0 0 2px #ffffff;
   opacity: 0;
   transition:
     transform 70ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -150,41 +149,41 @@
 }
 
 .qolqanat-magnet-box.is-clicking {
-  border-color: #34d399;
-  background: rgba(16, 185, 129, 0.24);
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.25);
 }
 
 .qolqanat-magnet-label {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 6px);
-  max-width: 240px;
-  padding: 4px 9px;
-  border-radius: 4px;
-  background: rgba(3, 7, 14, 0.95);
-  border: 1px solid #38bdf8;
-  color: #edf6ff;
-  font-family: 'Cascadia Code', ui-monospace, Consolas, monospace;
-  font-size: 11px;
+  bottom: calc(100% + 8px);
+  max-width: 260px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: #120326;
+  border: 2px solid #df36b0;
+  color: #ffffff;
+  font-size: 13.5px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
 }
 
-/* 5. Precision HUD Head Cursor + 1.2s Emerald Dwell Arc */
+/* 5. High-Visibility Accessible Head Cursor + Circular 1.2s Dwell Arc */
 .qolqanat-cursor {
   position: fixed;
   top: 0;
   left: 0;
-  width: 36px;
-  height: 36px;
-  margin-left: -18px;
-  margin-top: -18px;
+  width: 40px;
+  height: 40px;
+  margin-left: -20px;
+  margin-top: -20px;
   border-radius: 50%;
-  border: 2px solid #38bdf8;
-  background: rgba(3, 7, 14, 0.42);
-  box-shadow: 0 0 0 1.5px rgba(3, 7, 14, 0.9);
+  border: 3.5px solid #df36b0;
+  background: rgba(18, 3, 38, 0.38);
+  box-shadow: 0 0 0 2px #ffffff, 0 4px 16px rgba(0, 0, 0, 0.4);
   opacity: 0;
   will-change: transform;
   transition:
@@ -202,13 +201,13 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  margin-top: -4px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
   border-radius: 50%;
-  background: #67e8f9;
-  border: 1.5px solid #03070e;
+  background: #ffffff;
+  border: 2px solid #120326;
 }
 
 .qolqanat-cursor.is-snapped {
@@ -217,15 +216,15 @@
 
 .qolqanat-cursor.is-clicking {
   border-color: #ffffff;
-  background: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.42);
 }
 
 .qolqanat-dwell-ring {
   position: absolute;
   top: -10px;
   left: -10px;
-  width: 52px;
-  height: 52px;
+  width: 53px;
+  height: 53px;
   transform: rotate(-90deg);
   opacity: 0;
   transition: opacity 90ms ease;
@@ -238,14 +237,14 @@
 
 .qolqanat-dwell-track {
   fill: none;
-  stroke: rgba(3, 7, 14, 0.7);
-  stroke-width: 4.5;
+  stroke: rgba(18, 3, 38, 0.65);
+  stroke-width: 5;
 }
 
 .qolqanat-dwell-arc {
   fill: none;
   stroke: #34d399;
-  stroke-width: 4.5;
+  stroke-width: 5;
   stroke-linecap: round;
   transition: stroke-dashoffset 45ms linear;
 }
@@ -254,7 +253,7 @@
 .qolqanat-critical-veil {
   position: fixed;
   inset: 0;
-  background: rgba(3, 10, 22, 0.62);
+  background: rgba(18, 3, 38, 0.62);
   backdrop-filter: blur(2px);
   display: flex;
   align-items: flex-start;
@@ -269,37 +268,34 @@
 }
 
 .qolqanat-critical-veil.is-sos {
-  background: rgba(16, 15, 22, 0.72);
+  background: rgba(28, 10, 42, 0.72);
 }
 
 .qolqanat-critical-banner {
-  max-width: 460px;
-  padding: 14px 22px;
-  border-radius: 8px;
-  background: rgba(6, 14, 26, 0.96);
-  border: 1.5px solid #38bdf8;
-  color: #edf6ff;
+  max-width: 480px;
+  padding: 16px 24px;
+  border-radius: 16px;
+  background: #1a0830;
+  border: 2px solid #df36b0;
+  color: #ffffff;
   text-align: center;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
 }
 
 .qolqanat-critical-veil.is-sos .qolqanat-critical-banner {
-  border-color: #f59e0b;
+  border-color: #fcd34d;
 }
 
 .qolqanat-critical-title {
-  font-size: 15.5px;
+  font-size: 18px;
   font-weight: 700;
-  color: #7dd3fc;
+  color: #ffffff;
   margin-bottom: 4px;
 }
 
-.qolqanat-critical-veil.is-sos .qolqanat-critical-title {
-  color: #fde68a;
-}
-
 .qolqanat-critical-sub {
-  font-size: 13px;
-  color: #8ba6c4;
+  font-size: 14px;
+  color: #d5cee6;
 }
 
 /* 7. Head Edge-Scroll Indicator */
@@ -307,27 +303,18 @@
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  padding: 5px 15px;
-  border-radius: 5px;
-  background: rgba(3, 7, 14, 0.94);
-  border: 1px solid #38bdf8;
-  color: #7dd3fc;
-  font-family: 'Cascadia Code', ui-monospace, Consolas, monospace;
-  font-size: 11px;
+  padding: 7px 18px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d90b7e 0%, #7c0b9e 100%);
+  border: 2px solid #ffffff;
+  color: #ffffff;
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   opacity: 0;
   transition: opacity 130ms ease;
 }
 
-.qolqanat-edge-scroll.is-top {
-  top: 10px;
-}
-
-.qolqanat-edge-scroll.is-bottom {
-  bottom: 10px;
-}
-
-.qolqanat-edge-scroll.is-visible {
-  opacity: 1;
-}
+.qolqanat-edge-scroll.is-top { top: 12px; }
+.qolqanat-edge-scroll.is-bottom { bottom: 12px; }
+.qolqanat-edge-scroll.is-visible { opacity: 1; }

@@ -7,6 +7,7 @@ import { HeadTrackingController } from './headTracker.js';
 import { DEFAULT_EMA_ALPHA } from './headFilter.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
+import { VoiceReactiveSphere } from './voiceSphere.js';
 
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const tabPanels = {
@@ -16,6 +17,8 @@ const tabPanels = {
 };
 
 const statusOrb = document.getElementById('status-orb');
+const sphereCanvas = document.getElementById('sphere-canvas');
+const sphereCaption = document.getElementById('sphere-caption');
 const statusPill = document.getElementById('status-pill');
 const orbLabel = document.getElementById('orb-label');
 const activeTimerFill = document.getElementById('active-timer-fill');
@@ -31,9 +34,14 @@ const modeDirectBtn = document.getElementById('mode-direct-btn');
 const voiceRepliesCheck = document.getElementById('voice-replies-check');
 const langButtons = Array.from(document.querySelectorAll('.lang-btn'));
 
+const largeTextBtn = document.getElementById('large-text-btn');
 const openSetupBtn = document.getElementById('open-setup-btn');
 const permissionBanner = document.getElementById('permission-banner');
 const permissionBannerBtn = document.getElementById('permission-banner-btn');
+const goBackBtn = document.getElementById('go-back-btn');
+
+const voiceSphere = new VoiceReactiveSphere(sphereCanvas);
+voiceSphere.start();
 
 const cameraToggleBtn = document.getElementById('camera-toggle-btn');
 const cameraToggleLabel = document.getElementById('camera-toggle-label');
@@ -130,10 +138,24 @@ function appendLog(kind, message) {
   commandLog.scrollTop = commandLog.scrollHeight;
 }
 
+const SPHERE_CAPTIONS = {
+  idle: 'TAP TO SPEAK',
+  standby: 'SAY JARVIS',
+  listening: 'LISTENING',
+  speaking: 'SPEAKING',
+  pinging: 'WORKING',
+  connected: 'DONE',
+  error: 'CHECK TAB',
+};
+
 function setUIState(state, labelText, autoResetMs = 0) {
   statusOrb.dataset.state = state;
   statusPill.dataset.state = state;
-  statusPill.textContent = STATE_PILL_TEXT[state] || 'READY';
+  statusPill.textContent = STATE_PILL_TEXT[state] || 'Ready';
+  if (sphereCaption) {
+    sphereCaption.textContent = SPHERE_CAPTIONS[state] || 'TAP TO SPEAK';
+  }
+  voiceSphere.setState(state);
   if (labelText) {
     orbLabel.textContent = labelText;
   }
@@ -152,13 +174,17 @@ function setUIState(state, labelText, autoResetMs = 0) {
         : 'idle';
       statusOrb.dataset.state = fallbackState;
       statusPill.dataset.state = fallbackState;
-      statusPill.textContent = STATE_PILL_TEXT[fallbackState] || 'READY';
+      statusPill.textContent = STATE_PILL_TEXT[fallbackState] || 'Ready';
+      if (sphereCaption) {
+        sphereCaption.textContent = SPHERE_CAPTIONS[fallbackState] || 'TAP TO SPEAK';
+      }
+      voiceSphere.setState(fallbackState);
       orbLabel.textContent =
         fallbackState === 'listening'
-          ? 'Listening for command...'
+          ? 'Listening for your command...'
           : fallbackState === 'standby'
-            ? 'Standby — say "Jarvis", "Джарвис", or "Көмек"'
-            : 'Standing by for active tab';
+            ? 'Say "Jarvis", "Джарвис", or "Көмек"'
+            : 'Tap the sphere or Start Voice below';
       resetStateTimer = null;
     }, autoResetMs);
   }
@@ -383,7 +409,7 @@ const voiceAssistant = new JarvisVoiceAssistant({
   lang: 'en-US',
   onStateChange: ({ mode, enabled, lang, detail }) => {
     voiceToggleBtn.dataset.active = String(enabled);
-    voiceToggleLabel.textContent = enabled ? 'Stop Voice' : 'Start Voice';
+    voiceToggleLabel.textContent = enabled ? 'STOP VOICE' : 'START VOICE';
 
     const langShort = SUPPORTED_LANGUAGES[lang]?.short || 'EN';
     voiceChip.dataset.state = mode;
@@ -391,7 +417,7 @@ const voiceAssistant = new JarvisVoiceAssistant({
     else if (mode === 'standby') voiceChip.textContent = `Standby (${langShort})`;
     else if (mode === 'listening') voiceChip.textContent = `Listening (${langShort})`;
     else if (mode === 'speaking') voiceChip.textContent = `Speaking`;
-    else voiceChip.textContent = `Mic Error`;
+    else voiceChip.textContent = `Mic Setup Needed`;
 
     const orbState = mode === 'off' ? 'idle' : mode;
     setUIState(orbState, detail || orbLabel.textContent, 0);
@@ -399,10 +425,12 @@ const voiceAssistant = new JarvisVoiceAssistant({
   onTranscript: ({ text, isFinal, matchedAction }) => {
     transcriptBox.classList.toggle('is-interim', !isFinal);
     transcriptText.textContent = `"${text}"`;
+    // React visually on the 3D Jarvis Sphere with every spoken syllable / phrase!
+    voiceSphere.pulse(isFinal ? 0.95 : 0.6);
     if (matchedActionText) {
       if (!isFinal) matchedActionText.textContent = 'Listening...';
       else if (matchedAction) matchedActionText.textContent = matchedAction;
-      else matchedActionText.textContent = voiceAssistant.directMode ? 'Unrecognized' : 'Waiting for wake-word';
+      else matchedActionText.textContent = voiceAssistant.directMode ? 'Not recognized — try again' : 'Waiting for wake-word';
     }
   },
   onCommand: handleVoiceCommand,
@@ -420,6 +448,7 @@ const voiceAssistant = new JarvisVoiceAssistant({
   },
   onAudioActivity: (active) => {
     statusOrb.dataset.hearing = String(Boolean(active));
+    voiceSphere.setHearing(Boolean(active));
   },
 });
 
@@ -547,10 +576,40 @@ typeTextBtn.addEventListener('click', () => typeTextFromInput(false));
 dictateTextInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') typeTextFromInput(true);
 });
-clearLogBtn.addEventListener('click', () => {
+clearLogBtn.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
   commandLog.innerHTML = '';
-  appendLog('SYS', 'Command log cleared.');
+  appendLog('SYS', 'Activity history cleared.');
 });
+
+goBackBtn?.addEventListener('click', executeNavigationBack);
+
+function applyLargeText(enabled) {
+  document.body.classList.toggle('large-text', Boolean(enabled));
+  largeTextBtn?.setAttribute('aria-pressed', String(Boolean(enabled)));
+}
+
+largeTextBtn?.addEventListener('click', () => {
+  const next = !document.body.classList.contains('large-text');
+  applyLargeText(next);
+  try {
+    chrome.storage.local.set({ qolqanatLargeText: next });
+  } catch {
+    // Optional preference storage
+  }
+});
+
+async function restoreLargeText() {
+  try {
+    const stored = await chrome.storage.local.get('qolqanatLargeText');
+    if (stored?.qolqanatLargeText) {
+      applyLargeText(true);
+    }
+  } catch {
+    // Ignore
+  }
+}
 
 // =========================================================================
 // Local MediaPipe Head-Tracking + Tremor Smoothing + 1.2s Dwell-Click
@@ -802,7 +861,7 @@ const headTracker = new HeadTrackingController({
   },
   onStateChange: ({ running, status, detail, calibration }) => {
     cameraToggleBtn.dataset.active = String(Boolean(running));
-    cameraToggleLabel.textContent = running ? 'Stop Camera' : 'Start Camera';
+    cameraToggleLabel.textContent = running ? 'STOP CAMERA' : 'START CAMERA';
     if (recenterBtn) recenterBtn.disabled = !running;
     calibrateBtn.disabled = !running;
     cameraPreviewWrap.hidden = !running;
@@ -1061,6 +1120,7 @@ chrome.tabs.onUpdated?.addListener((_tabId, changeInfo) => {
 restoreSavedLanguage();
 restoreHeadSettings();
 restoreSafetySettings();
+restoreLargeText();
 checkHardwarePermissionsBanner();
 drawSparkline();
 appendLog('SYS', 'Qolqanat 1.0 ready — Voice (EN/RU/KZ), Local MediaPipe Head-Tracking & Critical Mode.');

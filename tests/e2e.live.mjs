@@ -858,17 +858,35 @@ async function main() {
       await permPage.close();
     });
 
+    await runTest('21b. Centered Voice-Reactive Sphere canvas & A+ Large Text mode work cleanly', async () => {
+      await sidepanelPage.click('#tab-voice');
+      const sphereInfo = await sidepanelPage.evaluate(() => {
+        const canvas = document.getElementById('sphere-canvas');
+        const rect = canvas?.getBoundingClientRect();
+        return { width: rect?.width || 0, height: rect?.height || 0 };
+      });
+      assert.ok(sphereInfo.width >= 150 && sphereInfo.height >= 150, 'Centered Jarvis Sphere should be prominently sized');
+
+      await sidepanelPage.click('#large-text-btn');
+      const largeOn = await sidepanelPage.evaluate(() => document.body.classList.contains('large-text'));
+      assert.equal(largeOn, true, 'A+ button should activate Large Text accessibility mode');
+      await sidepanelPage.click('#large-text-btn');
+    });
+
     await runTest('22. Graceful safety guard on restricted chrome:// page', async () => {
       await sidepanelPage.click('#tab-voice');
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
       await sleep(250);
+      await sidepanelPage.evaluate(() => {
+        document.getElementById('test-connection-btn')?.scrollIntoView({ block: 'center' });
+      });
       await sidepanelPage.click('#test-connection-btn');
 
       await sidepanelPage.waitForFunction(
         () => document.getElementById('status-orb')?.dataset.state === 'error',
         { timeout: 3000 }
       );
-      const logText = await sidepanelPage.evaluate(() => document.getElementById('command-log')?.innerText || '');
+      const logText = await sidepanelPage.evaluate(() => document.getElementById('command-log')?.textContent || '');
       assert.ok(logText.includes('ERR') && logText.includes('chrome://version'));
       await sleep(700);
     });

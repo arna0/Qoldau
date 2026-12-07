@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Qolqanat Command Center</title>
+    <title>Qolqanat Assistant</title>
     <link rel="stylesheet" href="/src/sidepanel/sidepanel.css" />
   </head>
   <body>
@@ -11,345 +11,348 @@
       <header class="topbar">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-              <circle cx="12" cy="12" r="9.5" stroke-dasharray="14 4 6 4" />
-              <circle cx="12" cy="12" r="5" />
-              <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
+              <defs>
+                <linearGradient id="qBrandGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#9B8CFF" />
+                  <stop offset="100%" stop-color="#DF36B0" />
+                </linearGradient>
+              </defs>
+              <polygon points="14,2 24.4,8 24.4,20 14,26 3.6,20 3.6,8" stroke="url(#qBrandGrad)" stroke-width="2" fill="none" />
+              <polygon points="14,7.5 19.6,10.75 19.6,17.25 14,20.5 8.4,17.25 8.4,10.75" stroke="url(#qBrandGrad)" stroke-width="1.6" fill="none" />
             </svg>
           </span>
-          <div>
-            <h1>QOLQANAT</h1>
-            <p class="subtitle">ASSISTIVE HUD // HANDS-FREE</p>
-          </div>
+          <span class="brand-name">Qolqanat</span>
         </div>
-        <div class="topbar-right">
-          <button id="open-setup-btn" class="hud-pill-btn" type="button" title="Camera & Microphone Setup">
-            SETUP
+
+        <div class="topbar-actions">
+          <button
+            id="large-text-btn"
+            class="top-pill-btn"
+            type="button"
+            aria-pressed="false"
+            title="Switch to Extra Large Text for easier reading"
+          >
+            A+
           </button>
-          <span id="status-pill" class="status-pill" data-state="idle">READY</span>
+          <button id="open-setup-btn" class="top-pill-btn" type="button" title="Camera and Microphone Setup">
+            Setup
+          </button>
+          <span id="status-pill" class="status-pill" data-state="idle">Ready</span>
         </div>
       </header>
 
       <!-- 1-Click Hardware Permission Banner -->
       <section id="permission-banner" class="permission-banner" hidden aria-live="polite">
         <div class="perm-copy">
-          <strong>HARDWARE ACCESS REQUIRED</strong>
-          <span>Grant Camera &amp; Mic once in a Chrome tab to activate Voice &amp; Head Cursor.</span>
+          <strong>Allow Camera &amp; Mic</strong>
+          <span>Tap Allow once so Voice &amp; Head Mouse work smoothly.</span>
         </div>
-        <button id="permission-banner-btn" class="perm-cta" type="button">ALLOW</button>
+        <button id="permission-banner-btn" class="perm-cta" type="button">Allow</button>
       </section>
 
-      <!-- Clean Segmented Bento Navigation -->
-      <nav class="tab-bar" role="tablist" aria-label="Assistant modules">
+      <!-- Clean Large Navigation Pills -->
+      <nav class="tab-bar" role="tablist" aria-label="Main sections">
         <button id="tab-voice" class="tab-btn" type="button" role="tab" aria-selected="true" data-tab="voice">
-          <span class="tab-idx">01</span> VOICE
+          Voice
         </button>
         <button id="tab-head" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="head">
-          <span class="tab-idx">02</span> HEAD CURSOR
+          Head Mouse
         </button>
         <button id="tab-safety" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="safety">
-          <span class="tab-idx">03</span> SAFETY
+          Safety
         </button>
       </nav>
 
       <!-- ================================================================ -->
-      <!-- TAB 01: VOICE COMMAND CENTER                                     -->
+      <!-- TAB 1: VOICE & CENTERED JARVIS SPHERE                            -->
       <!-- ================================================================ -->
       <section id="panel-voice" class="tab-panel" role="tabpanel" aria-labelledby="tab-voice">
-        <div class="bento-card hud-hero-card">
-          <div class="card-micro-head">
-            <span>01 // VOICE ENGINE</span>
-            <div class="micro-badges">
-              <span id="voice-chip" class="mini-status" data-state="off">VOICE OFF</span>
-              <span id="head-chip" class="mini-status" data-state="off">CAM OFF</span>
-            </div>
-          </div>
+        <div class="hero-section">
+          <h1 class="hero-title">
+            <span class="hero-light">Hands-Free</span>
+            <span class="hero-bold">Assistant!</span>
+          </h1>
 
-          <div class="hud-core-stage">
+          <!-- Centered Voice-Reactive 3D Jarvis Sphere -->
+          <div class="sphere-stage">
             <button
               id="status-orb"
-              class="hud-reticle"
+              class="sphere-btn"
               type="button"
               data-state="idle"
               data-hearing="false"
-              aria-label="Toggle Voice Assistant"
-              title="Click to start or stop voice control"
+              aria-label="Voice sphere button. Tap to start or stop voice control."
+              title="Tap sphere to start or stop voice control"
             >
-              <svg class="reticle-svg" viewBox="0 0 140 140" aria-hidden="true">
-                <circle class="arc-outer" cx="70" cy="70" r="64" />
-                <circle class="arc-seg" cx="70" cy="70" r="54" />
-                <circle class="arc-ticks" cx="70" cy="70" r="44" />
-                <circle class="arc-inner" cx="70" cy="70" r="34" />
-                <line class="cross-tick" x1="70" y1="2" x2="70" y2="12" />
-                <line class="cross-tick" x1="70" y1="128" x2="70" y2="138" />
-                <line class="cross-tick" x1="2" y1="70" x2="12" y2="70" />
-                <line class="cross-tick" x1="128" y1="70" x2="138" y2="70" />
-              </svg>
-              <span class="reticle-center">
-                <span class="reticle-word">QOLQANAT</span>
-                <span class="wave-bars" aria-hidden="true">
-                  <i></i><i></i><i></i><i></i><i></i>
-                </span>
-              </span>
+              <canvas id="sphere-canvas" class="sphere-canvas" width="376" height="376"></canvas>
+              <span id="sphere-caption" class="sphere-caption">TAP TO SPEAK</span>
             </button>
 
-            <div class="hud-core-info">
-              <p id="orb-label" class="orb-label">System standing by</p>
-              <div class="active-timer-track" aria-hidden="true">
-                <div id="active-timer-fill" class="active-timer-fill"></div>
-              </div>
-              <div class="voice-options-row">
-                <div class="mode-switch" role="group" aria-label="Voice activation mode">
-                  <button id="mode-wake-btn" class="mode-btn" type="button" aria-pressed="true" title="Say Jarvis / Джарвис / Көмек first">
-                    Wake-Word
-                  </button>
-                  <button id="mode-direct-btn" class="mode-btn" type="button" aria-pressed="false" title="Speak commands directly without wake-word">
-                    Direct
-                  </button>
-                </div>
-                <label class="toggle-check" title="Uncheck for instant chime-only feedback with zero mic pause">
-                  <input id="voice-replies-check" type="checkbox" checked />
-                  <span>TTS</span>
-                </label>
-              </div>
+            <p id="orb-label" class="orb-label">Tap the sphere or Start Voice below</p>
+
+            <div class="active-timer-track" aria-hidden="true">
+              <div id="active-timer-fill" class="active-timer-fill"></div>
+            </div>
+
+            <div class="status-chips">
+              <span id="voice-chip" class="mini-chip" data-state="off">Voice Off</span>
+              <span id="head-chip" class="mini-chip" data-state="off">Camera Off</span>
             </div>
           </div>
 
-          <div class="voice-primary-row">
-            <button id="voice-toggle-btn" class="hud-primary-btn" type="button" data-active="false">
-              <span id="voice-toggle-label">Start Voice</span>
-            </button>
-            <div class="lang-bar" role="group" aria-label="Speech language">
+          <button id="voice-toggle-btn" class="gradient-cta-btn" type="button" data-active="false">
+            <span id="voice-toggle-label">START VOICE</span>
+          </button>
+
+          <div class="voice-settings-row">
+            <div class="lang-bar" role="group" aria-label="Choose language">
               <button class="lang-btn" type="button" data-lang="en-US" aria-pressed="true">EN</button>
               <button class="lang-btn" type="button" data-lang="ru-RU" aria-pressed="false">RU</button>
               <button class="lang-btn" type="button" data-lang="kk-KZ" aria-pressed="false">KZ</button>
             </div>
+
+            <div class="mode-switch" role="group" aria-label="Voice mode">
+              <button id="mode-wake-btn" class="mode-btn" type="button" aria-pressed="true" title="Say Jarvis, Джарвис, or Көмек first">
+                Wake-Word
+              </button>
+              <button id="mode-direct-btn" class="mode-btn" type="button" aria-pressed="false" title="Speak any command directly">
+                Direct
+              </button>
+            </div>
           </div>
 
-          <div id="transcript-box" class="transcript-card" aria-live="polite">
-            <div class="transcript-row">
-              <span class="transcript-key">HEARD</span>
-              <span id="transcript-text" class="transcript-text">Say "Jarvis, show numbers" or switch to Direct</span>
+          <label class="toggle-check">
+            <input id="voice-replies-check" type="checkbox" checked />
+            <span>Speak answers aloud (uncheck for fast chime only)</span>
+          </label>
+
+          <div id="transcript-box" class="frosted-card transcript-card" aria-live="polite">
+            <div class="transcript-line">
+              <span class="transcript-label">You said</span>
+              <span id="transcript-text" class="transcript-text">Try "Jarvis, show numbers"</span>
             </div>
-            <div class="transcript-row">
-              <span class="transcript-key">ACTION</span>
-              <span id="matched-action-text" class="matched-action">Standby</span>
+            <div class="transcript-line">
+              <span class="transcript-label">Action</span>
+              <span id="matched-action-text" class="matched-action">Waiting</span>
             </div>
           </div>
         </div>
 
-        <div class="bento-card">
-          <div class="card-micro-head">
-            <span>ACTIVE PAGE CONTROLS</span>
-            <button id="test-connection-btn" class="hud-subtle-btn" type="button">Test Connection</button>
+        <!-- Big Easy-Tap Page Actions -->
+        <div class="frosted-card actions-card">
+          <div class="section-head">
+            <h2>Quick Page Controls</h2>
+            <button id="test-connection-btn" class="link-btn" type="button">Test Page</button>
           </div>
 
-          <div class="action-grid">
-            <button id="toggle-numbers-btn" class="hud-btn" type="button" data-active="false">
+          <div class="big-action-grid">
+            <button id="toggle-numbers-btn" class="soft-btn" type="button" data-active="false">
               Show Numbers
             </button>
-            <button id="scroll-up-btn" class="hud-btn" type="button">Scroll Up</button>
-            <button id="scroll-down-btn" class="hud-btn" type="button">Scroll Down</button>
+            <button id="go-back-btn" class="soft-btn" type="button">Go Back</button>
+            <button id="scroll-up-btn" class="soft-btn" type="button">Scroll Up</button>
+            <button id="scroll-down-btn" class="soft-btn" type="button">Scroll Down</button>
           </div>
 
-          <div class="inline-row">
+          <div class="input-action-row">
             <input
               id="click-number-input"
-              class="field-input field-num"
+              class="frosted-input input-num"
               type="number"
               min="1"
               placeholder="#"
-              aria-label="Element number to click"
+              aria-label="Number to click"
             />
-            <button id="click-number-btn" class="hud-btn" type="button">Click</button>
+            <button id="click-number-btn" class="soft-btn compact-btn" type="button">Click</button>
             <input
               id="dictate-text-input"
-              class="field-input"
+              class="frosted-input"
               type="text"
-              placeholder="Type into active field..."
-              aria-label="Text to type into active input"
+              placeholder="Type text on page..."
+              aria-label="Type text into active field"
             />
-            <button id="type-text-btn" class="hud-btn" type="button">Type</button>
+            <button id="type-text-btn" class="soft-btn compact-btn" type="button">Type</button>
           </div>
         </div>
       </section>
 
       <!-- ================================================================ -->
-      <!-- TAB 02: HEAD CURSOR TELEMETRY                                    -->
+      <!-- TAB 2: HEAD MOUSE (CAMERA + SCREEN MAP + SMOOTHNESS)             -->
       <!-- ================================================================ -->
       <section id="panel-head" class="tab-panel" role="tabpanel" aria-labelledby="tab-head" hidden>
-        <div class="bento-card">
-          <div class="card-micro-head">
-            <span>02 // OPTICAL HEAD TRACKER</span>
-            <span id="face-lock-badge" class="mini-status" data-locked="false">NO FACE</span>
+        <div class="section-title-block">
+          <h2 class="sub-hero-title">
+            <span class="hero-light">Head</span>
+            <span class="hero-bold">Cursor!</span>
+          </h2>
+          <span id="face-lock-badge" class="mini-chip" data-locked="false">No Face</span>
+        </div>
+
+        <button id="camera-toggle-btn" class="gradient-cta-btn" type="button" data-active="false">
+          <span id="camera-toggle-label">START CAMERA</span>
+        </button>
+
+        <div class="two-col-row">
+          <button id="recenter-btn" class="soft-btn" type="button" disabled>Center Cursor</button>
+          <button id="calibrate-btn" class="soft-btn" type="button" disabled>Calibrate (5s)</button>
+        </div>
+
+        <div id="camera-preview-wrap" class="camera-preview-wrap" hidden>
+          <video id="head-video" class="head-video" autoplay playsinline muted></video>
+          <canvas id="head-canvas" class="head-canvas" width="240" height="135"></canvas>
+          <div id="calibration-banner" class="calibration-banner" hidden>
+            <span id="calibration-arrow" class="cal-arrow">●</span>
+            <span id="calibration-text">Look Center</span>
+            <span id="calibration-sec" class="cal-sec">5.0s</span>
+          </div>
+        </div>
+
+        <div class="frosted-card">
+          <div class="section-head">
+            <h2>Where You Are Pointing</h2>
+            <span id="dwell-pct-label" class="accent-val">0%</span>
           </div>
 
-          <div class="head-actions-3">
-            <button id="camera-toggle-btn" class="hud-primary-btn" type="button" data-active="false">
-              <span id="camera-toggle-label">Start Camera</span>
-            </button>
-            <button id="recenter-btn" class="hud-btn" type="button" disabled title="Center cursor on current head pose">
-              Re-Center
-            </button>
-            <button id="calibrate-btn" class="hud-btn" type="button" disabled title="5-second full range calibration">
-              Calibrate
-            </button>
-          </div>
+          <p id="head-target-label" class="target-readout">Turn on camera on any regular website</p>
+          <p id="head-tab-warning" class="head-tab-warning" hidden></p>
 
-          <div id="camera-preview-wrap" class="camera-preview-wrap" hidden>
-            <video id="head-video" class="head-video" autoplay playsinline muted></video>
-            <canvas id="head-canvas" class="head-canvas" width="240" height="135"></canvas>
-            <div id="calibration-banner" class="calibration-banner" hidden>
-              <span id="calibration-arrow" class="cal-arrow">●</span>
-              <span id="calibration-text">Look Center</span>
-              <span id="calibration-sec" class="cal-sec">5.0s</span>
+          <div class="screen-map-body">
+            <div id="screen-map-pad" class="screen-map-pad" aria-hidden="true">
+              <span class="map-edge-top">Scroll Up</span>
+              <span id="screen-map-dot" class="screen-map-dot"></span>
+              <span class="map-edge-bottom">Scroll Down</span>
             </div>
-          </div>
-
-          <div class="screen-map-card">
-            <div class="screen-map-head">
-              <span class="map-title">VIEWPORT RADAR</span>
-              <span id="head-target-label" class="map-target">Start camera on any website</span>
-            </div>
-            <div class="screen-map-body">
-              <div id="screen-map-pad" class="screen-map-pad" aria-hidden="true">
-                <span class="map-edge-top">SCROLL UP</span>
-                <span id="screen-map-dot" class="screen-map-dot"></span>
-                <span class="map-edge-bottom">SCROLL DOWN</span>
-              </div>
-              <div class="dwell-telemetry">
-                <div class="dwell-row">
-                  <span>Dwell Lock (1.2s)</span>
-                  <span id="dwell-pct-label" class="mono-val">0%</span>
-                </div>
-                <div class="dwell-bar-track">
-                  <div id="dwell-bar-fill" class="dwell-bar-fill"></div>
-                </div>
-                <p id="head-tab-warning" class="head-tab-warning" hidden></p>
+            <div class="dwell-telemetry">
+              <span class="helper-text">Hold steady for 1.2 sec to click automatically. Look at top or bottom edge to scroll.</span>
+              <div class="dwell-bar-track">
+                <div id="dwell-bar-fill" class="dwell-bar-fill"></div>
               </div>
             </div>
           </div>
         </div>
 
-        <div class="bento-card">
-          <div class="card-micro-head">
-            <span>TREMOR FILTER // EMA + DEADZONE</span>
-            <span id="smoothing-value" class="mono-val">α = 0.15 · Strong</span>
+        <div class="frosted-card">
+          <div class="section-head">
+            <h2>Shake Smoothing</h2>
+            <span id="smoothing-value" class="accent-val">α = 0.15 · Strong</span>
           </div>
+
+          <p class="helper-text">Higher smoothing keeps the cursor steady if your head or hands shake.</p>
 
           <div class="sparkline-box" aria-label="Raw versus smoothed head signal">
             <div class="sparkline-legend">
-              <span>SIGNAL STREAM</span>
+              <span>Live Movement</span>
               <span class="legend-items">
-                <i class="dot-raw"></i>RAW
-                <i class="dot-smooth"></i>SMOOTHED
+                <i class="dot-raw"></i>Raw
+                <i class="dot-smooth"></i>Smooth
               </span>
             </div>
-            <canvas id="tremor-sparkline" class="tremor-sparkline" width="280" height="44"></canvas>
+            <canvas id="tremor-sparkline" class="tremor-sparkline" width="280" height="46"></canvas>
           </div>
 
-          <div class="slider-row">
-            <input
-              id="smoothing-slider"
-              class="smoothing-slider"
-              type="range"
-              min="0.05"
-              max="0.60"
-              step="0.01"
-              value="0.15"
-              aria-label="Tremor smoothing alpha (lower is smoother)"
-            />
-            <div class="slider-scale" aria-hidden="true">
-              <span>Max Filter (0.05)</span>
-              <span>Default (0.15)</span>
-              <span>Fast (0.60)</span>
-            </div>
+          <input
+            id="smoothing-slider"
+            class="smoothing-slider"
+            type="range"
+            min="0.05"
+            max="0.60"
+            step="0.01"
+            value="0.15"
+            aria-label="Shake smoothing amount"
+          />
+          <div class="slider-scale" aria-hidden="true">
+            <span>Very Smooth</span>
+            <span>Balanced</span>
+            <span>Fast</span>
           </div>
         </div>
       </section>
 
       <!-- ================================================================ -->
-      <!-- TAB 03: SAFETY PROTOCOL & ALERTS                                 -->
+      <!-- TAB 3: SAFETY CHECK-IN                                           -->
       <!-- ================================================================ -->
       <section id="panel-safety" class="tab-panel" role="tabpanel" aria-labelledby="tab-safety" hidden>
-        <div class="bento-card">
-          <div class="card-micro-head">
-            <span>03 // SAFETY CHECK-IN PROTOCOL</span>
-            <span class="mono-val">CTRL+SHIFT+S</span>
-          </div>
-          <p class="body-note">
-            Non-medical presence monitor: triggers a calm 6s check-in on 4s+ frame drop or 3s+ erratic spikes followed by unresponsiveness.
+        <div class="section-title-block">
+          <h2 class="sub-hero-title">
+            <span class="hero-light">Safety</span>
+            <span class="hero-bold">Check-In!</span>
+          </h2>
+          <span class="mini-chip">Ctrl+Shift+S</span>
+        </div>
+
+        <div class="frosted-card">
+          <p class="helper-text">
+            If you leave the camera view for 4+ seconds or lose control, Qolqanat gently asks <strong>"Are you okay?"</strong> for 6 seconds before notifying your trusted caregiver.
           </p>
-          <button id="simulate-critical-btn" class="safety-trigger-btn" type="button">
-            Simulate Critical Mode
+          <button id="simulate-critical-btn" class="gradient-cta-btn" type="button">
+            TEST SAFETY CHECK-IN
           </button>
         </div>
 
-        <div class="bento-card">
-          <div class="card-micro-head">
-            <span>TRUSTED CONTACT &amp; WEBHOOK</span>
-            <button id="safety-settings-toggle" class="hud-subtle-btn" type="button" aria-expanded="true" aria-controls="safety-form-panel">
+        <div class="frosted-card">
+          <div class="section-head">
+            <h2>Trusted Caregiver Settings</h2>
+            <button id="safety-settings-toggle" class="link-btn" type="button" aria-expanded="true" aria-controls="safety-form-panel">
               Hide
             </button>
           </div>
 
           <div id="safety-form-panel" class="safety-form">
-            <label class="safety-label">
-              Trusted Contact (Demo / Test)
+            <label class="field-label">
+              Trusted Contact Name (Demo)
               <input
                 id="trusted-contact-input"
-                class="field-input"
+                class="frosted-input"
                 type="text"
                 value="Trusted Caregiver (Demo)"
                 placeholder="e.g., Trusted Caregiver (Demo)"
               />
             </label>
-            <label class="safety-label">
-              Optional Webhook URL (http:// or https://)
+            <label class="field-label">
+              Optional Webhook URL
               <input
                 id="webhook-url-input"
-                class="field-input"
+                class="frosted-input"
                 type="url"
                 placeholder="https://example.com/webhook"
               />
             </label>
-            <div class="telegram-row">
+            <div class="two-col-row">
               <input
                 id="tg-token-input"
-                class="field-input"
+                class="frosted-input"
                 type="password"
-                placeholder="Telegram Bot Token"
+                placeholder="Telegram Token"
                 aria-label="Optional Telegram Bot Token"
               />
               <input
                 id="tg-chat-input"
-                class="field-input"
+                class="frosted-input"
                 type="text"
                 placeholder="Chat ID"
                 aria-label="Optional Telegram Chat ID"
               />
             </div>
-            <button id="test-alert-btn" class="hud-btn" type="button">
-              Test Webhook / Telegram Alert
-            </button>
-            <p class="safety-disclaimer">
-              Accessibility check-in helper only — does not diagnose conditions or replace caregivers.
+            <button id="test-alert-btn" class="soft-btn" type="button">Send Test Alert</button>
+            <p class="disclaimer-text">
+              Safety check-in helper only — does not diagnose medical conditions or replace caregivers.
             </p>
           </div>
         </div>
       </section>
 
-      <!-- Precision Activity Stream -->
-      <section class="log-panel" aria-label="Command log">
-        <div class="log-header">
-          <h2>TELEMETRY LOG</h2>
-          <button id="clear-log-btn" class="ghost-btn" type="button">CLEAR</button>
-        </div>
+      <!-- Collapsible Activity History (clean & uncluttered, always live in DOM) -->
+      <details class="log-drawer">
+        <summary class="log-summary">
+          <span>Activity History</span>
+          <button id="clear-log-btn" class="link-btn" type="button">Clear</button>
+        </summary>
         <ul id="command-log" class="log-list" role="log" aria-live="polite"></ul>
-      </section>
+      </details>
 
       <footer class="privacy-badge" role="note">
-        <svg class="privacy-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="privacy-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="11" width="18" height="11" rx="2" />
           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
         </svg>
@@ -360,7 +363,7 @@
     <!-- Calm Non-Flashing Critical Mode Overlay (Phase 1 Check-In & Phase 2 SOS Card) -->
     <div id="critical-overlay" class="critical-overlay" data-phase="normal" hidden role="dialog" aria-modal="true" aria-labelledby="critical-heading">
       <div id="critical-checkin-card" class="critical-card checkin-card">
-        <span class="critical-pill">SAFETY CHECK-IN // NON-MEDICAL</span>
+        <span class="critical-pill">Safety Check-In · Non-Medical</span>
         <h2 id="critical-heading">Are you okay?</h2>
         <p class="critical-sub">
           Say <strong>"Cancel"</strong> or look at the screen if you don't need help.
@@ -368,7 +371,7 @@
 
         <div class="checkin-countdown-wrap" aria-live="assertive">
           <span id="checkin-countdown-num" class="checkin-countdown-num">6</span>
-          <span class="checkin-countdown-unit">SEC</span>
+          <span class="checkin-countdown-unit">seconds</span>
         </div>
 
         <div class="checkin-bar-track" aria-hidden="true">
@@ -383,11 +386,11 @@
       </div>
 
       <div id="critical-sos-card" class="critical-card sos-card" hidden>
-        <span class="critical-pill sos-pill">SUPPORT ALERT ACTIVE // NON-MEDICAL</span>
+        <span class="critical-pill sos-pill">Support Alert Active · Non-Medical</span>
         <h2>Emergency Support Card</h2>
 
         <div class="sos-contact-box">
-          <span class="sos-contact-label">TRUSTED CONTACT</span>
+          <span class="sos-contact-label">Trusted Contact</span>
           <strong id="sos-contact-name" class="sos-contact-name">Trusted Caregiver (Demo)</strong>
         </div>
 
@@ -406,7 +409,7 @@
           </button>
         </div>
 
-        <p class="safety-disclaimer">
+        <p class="disclaimer-text">
           Accessibility safety check-in alert only — not a medical diagnosis or clinical assessment.
         </p>
       </div>
