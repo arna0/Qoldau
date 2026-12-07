@@ -325,3 +325,66 @@
 .qolqanat-edge-scroll.is-visible {
   opacity: 1;
 }
+
+/* 8. On-Page 5-Point Gaze Calibration Bullseye Target */
+.qolqanat-cal-dot {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: rgba(28, 30, 51, 0.85);
+  border: 3.5px solid #2ce6f5;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 24px rgba(232, 61, 255, 0.7);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+}
+
+.qolqanat-cal-dot.is-visible {
+  opacity: 1;
+}
+
+.qolqanat-cal-dot-inner {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #e83dff;
+  border: 2px solid #ffffff;
+}
+
+.qolqanat-cal-dot-label {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #1c1e33;
+  border: 2px solid #2ce6f5;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(10, 12, 28, 0.55);
+}
+
+.qolqanat-cal-dot.is-bottom-edge .qolqanat-cal-dot-label {
+  top: auto;
+  bottom: calc(100% + 10px);
+}
+
+.qolqanat-cal-dot.is-left-edge .qolqanat-cal-dot-label {
+  left: 0;
+  transform: none;
+}
+
+.qolqanat-cal-dot.is-right-edge .qolqanat-cal-dot-label {
+  left: auto;
+  right: 0;
+  transform: none;
+}

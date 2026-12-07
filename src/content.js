@@ -58,6 +58,8 @@ import overlayStyles from './content.css';
   let criticalTitleEl = null;
   let criticalSubEl = null;
   let edgeScrollEl = null;
+  let calDotEl = null;
+  let calDotLabelEl = null;
 
   // Spatial cache (2000ms TTL, debounced MutationObserver invalidation) so animated SPAs never stutter the 60fps cursor
   const SPATIAL_CACHE_TTL_MS = 2000;
@@ -275,6 +277,14 @@ import overlayStyles from './content.css';
     edgeScrollEl = document.createElement('div');
     edgeScrollEl.className = 'qolqanat-edge-scroll';
 
+    calDotEl = document.createElement('div');
+    calDotEl.className = 'qolqanat-cal-dot';
+    const calDotInner = document.createElement('span');
+    calDotInner.className = 'qolqanat-cal-dot-inner';
+    calDotLabelEl = document.createElement('span');
+    calDotLabelEl.className = 'qolqanat-cal-dot-label';
+    calDotEl.append(calDotInner, calDotLabelEl);
+
     rootLayer.append(
       viewportFlashEl,
       badgesLayerEl,
@@ -282,7 +292,8 @@ import overlayStyles from './content.css';
       magnetBoxEl,
       cursorEl,
       criticalVeilEl,
-      edgeScrollEl
+      edgeScrollEl,
+      calDotEl
     );
 
     shadowRoot.append(styleEl, rootLayer);
@@ -1500,6 +1511,27 @@ import overlayStyles from './content.css';
     return { status: 'OK', visible: false };
   }
 
+  function handleShowCalibrationDot({ normX = 0.5, normY = 0.5, label = 'Look here', stepText = '' } = {}) {
+    ensureOverlay();
+    const px = Math.max(26, Math.min(window.innerWidth - 26, Math.round(normX * window.innerWidth)));
+    const py = Math.max(26, Math.min(window.innerHeight - 26, Math.round(normY * window.innerHeight)));
+    calDotEl.style.transform = `translate3d(${px}px, ${py}px, 0)`;
+    calDotLabelEl.textContent = stepText ? `${stepText} · ${label}` : label;
+    // Flip label neatly so it never clips off bottom or right edges
+    calDotEl.classList.toggle('is-bottom-edge', normY > 0.78);
+    calDotEl.classList.toggle('is-right-edge', normX > 0.75);
+    calDotEl.classList.toggle('is-left-edge', normX < 0.25);
+    calDotEl.classList.add('is-visible');
+    return { status: 'OK', x: px, y: py };
+  }
+
+  function handleHideCalibrationDot() {
+    if (calDotEl) {
+      calDotEl.classList.remove('is-visible');
+    }
+    return { status: 'OK', visible: false };
+  }
+
   // =========================================================================
   // Chrome Runtime Message Router
   // =========================================================================
@@ -1596,6 +1628,16 @@ import overlayStyles from './content.css';
 
       case 'EXIT_CRITICAL_OVERLAY': {
         sendResponse(handleExitCriticalOverlay());
+        return false;
+      }
+
+      case 'SHOW_CALIBRATION_DOT': {
+        sendResponse(handleShowCalibrationDot(message));
+        return false;
+      }
+
+      case 'HIDE_CALIBRATION_DOT': {
+        sendResponse(handleHideCalibrationDot());
         return false;
       }
 

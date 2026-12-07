@@ -32,9 +32,9 @@
 
 ## Key Features
 
-### 1. Precision Pupil (Eye-Gaze) & Forehead Pointer (100% Local)
-- **Pupil Iris Tracking (Default):** Tracks both pupils (`468` & `473`) relative to eye corners (`33`/`133` & `362`/`263`) using bundled offline `@mediapipe/tasks-vision` WASM & `face_landmarker.task` (**0 external CDN requests**) at `960×540` HD with automatic blink-freeze (`EAR < 0.14`).
-- **Close-Up Pupil Verification:** Tap **Verify Pupils (Close-Up)** and lean close to the camera once (`eyeWidth ≥ 0.048`) to verify eye clarity and lock a tight, high-precision personal pupil baseline. Switch to rigid **Forehead (Lobe)** tracking in 1 tap anytime.
+### 1. 3D Eye-Gaze & 5-Point On-Page Pointer (100% Local)
+- **True Gaze-Point Tracking (Default):** Tracks **where you are looking on the visible webpage** — not where your face sits in the webcam — by fusing MediaPipe's neural `eyeLook*` gaze blendshapes, 3D head yaw/pitch angles, and pupil-in-socket iris offsets (`468` & `473`) with automatic blink-freeze (`EAR < 0.14`). Bundled offline `@mediapipe/tasks-vision` WASM & `face_landmarker.task` (**0 external CDN requests**) at `960×540` HD.
+- **5-Point On-Page Bullseye Calibration (Ridge Regression):** Tap **Calibrate Gaze (5 Dots)** on any webpage and look directly at the 5 glowing bullseye targets rendered right inside the visible webpage viewport (Center + 4 corners). Fits a personalized 7-D Ridge Regression gaze model saved locally so the pointer lands right where you look even with Chrome's Side Panel open and off-center laptop webcams. Includes **Verify Pupils (Close-Up)** and 1-tap **Forehead (Lobe)** mode.
 - **Silky 60–120 FPS Pointer & Sensitivity Controls:** Median-of-3 spike rejection + velocity-adaptive double-EMA + 4-frame stillness lock + 60–120 FPS `requestAnimationFrame` glide + **Gentle (`0.50×`) / Comfortable (`0.75×`) / Fast (`1.15×`)** presets and slider (`0.35×–1.60×`).
 - **Hands-Free Click Gestures:** Choose **Long Blink** (400 ms deliberate blink), **Open Mouth** (300 ms), **Smile** (350 ms), or **Off** (disables all auto-clicking). Optional **Auto-click by holding still** (`1.5s` / `2.2s` / `3.0s`, Off by default) + top/bottom 8% edge-scroll.
 
@@ -62,7 +62,7 @@
 ```bash
 npm install
 npm run build      # Builds unpacked MV3 extension into dist/
-npm test           # Runs 39 unit tests + production build + 27 live Chrome E2E tests (66 total)
+npm test           # Runs 41 unit tests + production build + 27 live Chrome E2E tests (68 total)
 ```
 
 ## Privacy

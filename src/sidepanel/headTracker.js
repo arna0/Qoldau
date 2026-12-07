@@ -9,12 +9,14 @@ import {
   DEFAULT_DWELL_MS,
   DEFAULT_EMA_ALPHA,
   DwellClickTracker,
+  GazeRegressor,
   GestureClickDetector,
   HeadCursorFilter,
   PupilVerifier,
   TOTAL_CALIBRATION_MS,
   TRACKING_MODES,
   extractForeheadPoint,
+  extractGazeFeatures,
   extractPupilGazePoint,
   readBlendshapeScores,
 } from './headFilter.js';
@@ -72,6 +74,7 @@ export class HeadTrackingController {
     this.filter.setPrecisionMode(true);
     this.dwell = new DwellClickTracker({ dwellMs: DEFAULT_DWELL_MS });
     this.calibrator = new CalibrationRecorder();
+    this.gazeRegressor = new GazeRegressor();
 
     this.landmarker = null;
     this.landmarkerDelegate = null;
@@ -183,11 +186,22 @@ export class HeadTrackingController {
       this.onLog('ERR', 'Look at the camera first so Qolqanat can lock your face before re-centering.');
       return false;
     }
+    // If 5-point GazeRegressor is fitted, shift only its intercept so current look maps to exact center (0.5, 0.5)
+    if (this.trackingMode === 'pupils' && this.gazeRegressor.isFitted && Array.isArray(this.lastNose.vector)) {
+      const pred = this.gazeRegressor.predict(this.lastNose.vector);
+      if (pred) {
+        this.gazeRegressor.weightsX[0] += 0.5 - pred.x;
+        this.gazeRegressor.weightsY[0] += 0.5 - pred.y;
+        this.filter.reset();
+        this.onLog('SYS', 'Re-centered calibrated eye gaze to screen center (0.50, 0.50).');
+        return true;
+      }
+    }
+
     const cx = this.lastNose.x;
     const cy = this.lastNose.y;
-    // Pupils move within a narrower relative range than full head turns
-    const halfSpanX = this.trackingMode === 'pupils' ? 0.095 : 0.115;
-    const halfSpanY = this.trackingMode === 'pupils' ? 0.075 : 0.09;
+    const halfSpanX = this.trackingMode === 'pupils' ? 0.14 : 0.115;
+    const halfSpanY = this.trackingMode === 'pupils' ? 0.11 : 0.09;
     const range = {
       minX: Math.max(0, cx - halfSpanX),
       maxX: Math.min(1, cx + halfSpanX),
@@ -197,8 +211,22 @@ export class HeadTrackingController {
     this.filter.setCalibration(range);
     this.filter.reset();
     this.hasAutoCentered = true;
-    this.onLog('SYS', `Cursor centered on your ${this.trackingMode === 'pupils' ? 'pupil gaze' : 'forehead'} (X:${cx.toFixed(2)}, Y:${cy.toFixed(2)}).`);
+    this.onLog('SYS', `Cursor centered on your ${this.trackingMode === 'pupils' ? 'gaze direction' : 'forehead'} (X:${cx.toFixed(2)}, Y:${cy.toFixed(2)}).`);
     return true;
+  }
+
+  setGazeModel(data) {
+    if (this.gazeRegressor.fromJSON(data)) {
+      this.hasAutoCentered = true;
+      this.hasCustomCalibration = true;
+      this.filter.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+      return true;
+    }
+    return false;
+  }
+
+  getGazeModel() {
+    return this.gazeRegressor.toJSON();
   }
 
   setTrackingMode(mode) {
@@ -397,6 +425,7 @@ export class HeadTrackingController {
     const hideCursorSafe = async () => {
       try {
         await this.sendToTab({ type: 'HIDE_CURSOR' });
+        await this.sendToTab({ type: 'HIDE_CALIBRATION_DOT' });
       } catch {
         // Tab may be restricted or closed
       }
@@ -415,10 +444,11 @@ export class HeadTrackingController {
 
   startCalibration() {
     if (!this.running) {
-      this.onLog('ERR', 'Turn Camera ON before starting 5-second calibration.');
+      this.onLog('ERR', 'Turn Camera ON before starting 5-point gaze calibration.');
       return false;
     }
     this.calibrator.reset();
+    this.gazeRegressor.reset();
     this.calibrating = true;
     this.calibrationStartTs = performance.now();
     this.lastCalibrationStepId = null;
@@ -426,53 +456,82 @@ export class HeadTrackingController {
     this.onStateChange({
       running: true,
       status: 'calibrating',
-      detail: 'Calibration (5s): Look Center',
+      detail: 'Gaze Calibration: Follow the 5 dots on the webpage',
     });
-    this.onLog('SYS', 'Started 5-second audio-guided head calibration: Center -> Left -> Right -> Up -> Down.');
+    this.onLog('SYS', 'Started 5-point on-page gaze calibration (Center -> 4 Corners).');
     return true;
   }
 
-  updateCalibrationProgress(nowPerfMs, nose) {
+  updateCalibrationProgress(nowPerfMs, trackPoint) {
     const elapsed = nowPerfMs - this.calibrationStartTs;
-    if (nose) {
-      this.calibrator.addSample(nose.x, nose.y);
-    }
 
     if (elapsed >= TOTAL_CALIBRATION_MS) {
-      const range = this.calibrator.computeRange();
       this.calibrating = false;
       this.lastCalibrationStepId = null;
+      this.sendToTab({ type: 'HIDE_CALIBRATION_DOT' }).catch(() => {});
+
+      const fitted = this.trackingMode === 'pupils' && this.gazeRegressor.fit();
+      const range = fitted
+        ? { minX: 0, maxX: 1, minY: 0, maxY: 1 }
+        : this.calibrator.computeRange();
+
+      this.hasAutoCentered = true;
+      this.hasCustomCalibration = true;
       this.filter.setCalibration(range);
       this.filter.reset();
 
-      this.onSpeakCue('Calibration complete');
+      this.onSpeakCue('Gaze calibration complete');
       this.onCalibrationTick({ active: false, progress: 1, step: null, range });
       this.onStateChange({
         running: true,
         status: 'tracking',
-        detail: 'Calibration complete — full screen reachable',
+        detail: fitted
+          ? '5-point webpage gaze calibrated — dot follows where you look'
+          : 'Calibration complete — full screen reachable',
         calibration: range,
+        gazeModel: fitted ? this.gazeRegressor.toJSON() : null,
       });
       this.onLog(
         'SYS',
-        `Calibration saved (${this.calibrator.sampleCount} samples): X[${range.minX.toFixed(2)}..${range.maxX.toFixed(2)}] Y[${range.minY.toFixed(2)}..${range.maxY.toFixed(2)}]`
+        fitted
+          ? `5-point Gaze Regression fitted (${this.gazeRegressor.samples.length} samples) — mapped directly to webpage viewport.`
+          : `Calibration saved (${this.calibrator.sampleCount} samples): X[${range.minX.toFixed(2)}..${range.maxX.toFixed(2)}] Y[${range.minY.toFixed(2)}..${range.maxY.toFixed(2)}]`
       );
       return;
     }
 
     let acc = 0;
-    let currentStep = CALIBRATION_STEPS[CALIBRATION_STEPS.length - 1];
-    for (const step of CALIBRATION_STEPS) {
-      acc += step.durationMs;
-      if (elapsed < acc) {
-        currentStep = step;
+    let currentStepIdx = CALIBRATION_STEPS.length - 1;
+    let stepElapsed = 0;
+    for (let i = 0; i < CALIBRATION_STEPS.length; i += 1) {
+      const step = CALIBRATION_STEPS[i];
+      if (elapsed < acc + step.durationMs) {
+        currentStepIdx = i;
+        stepElapsed = elapsed - acc;
         break;
       }
+      acc += step.durationMs;
     }
+    const currentStep = CALIBRATION_STEPS[currentStepIdx];
 
     if (currentStep.id !== this.lastCalibrationStepId) {
       this.lastCalibrationStepId = currentStep.id;
       this.onSpeakCue(currentStep.label);
+      this.sendToTab({
+        type: 'SHOW_CALIBRATION_DOT',
+        normX: currentStep.x ?? 0.5,
+        normY: currentStep.y ?? 0.5,
+        label: currentStep.label,
+        stepText: `${currentStepIdx + 1}/${CALIBRATION_STEPS.length}`,
+      }).catch(() => {});
+    }
+
+    // Skip first 320ms of each dot so eyes finish jumping onto the dot before recording samples
+    if (trackPoint && stepElapsed >= 320) {
+      this.calibrator.addSample(trackPoint.x, trackPoint.y);
+      if (Array.isArray(trackPoint.vector)) {
+        this.gazeRegressor.addSample(trackPoint.vector, currentStep.x ?? 0.5, currentStep.y ?? 0.5);
+      }
     }
 
     this.onCalibrationTick({
@@ -675,12 +734,14 @@ export class HeadTrackingController {
       try {
         const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
         const landmarks = result?.faceLandmarks?.[0];
-        safetyHeadPoint = extractForeheadPoint(landmarks);
-        trackPoint =
-          this.trackingMode === 'pupils' ? extractPupilGazePoint(landmarks) : safetyHeadPoint;
-        if (trackPoint && result?.faceBlendshapes?.[0]?.categories) {
+        if (landmarks && result?.faceBlendshapes?.[0]?.categories) {
           gestureScores = readBlendshapeScores(result.faceBlendshapes[0].categories);
         }
+        safetyHeadPoint = extractForeheadPoint(landmarks);
+        trackPoint =
+          this.trackingMode === 'pupils'
+            ? extractGazeFeatures(landmarks, gestureScores) || extractPupilGazePoint(landmarks)
+            : safetyHeadPoint;
       } catch (err) {
         if (!this.loggedInferenceError) {
           this.loggedInferenceError = true;
@@ -746,7 +807,17 @@ export class HeadTrackingController {
         }
 
         if (!freezeCursor) {
-          const filtered = this.filter.update(trackPoint.x, trackPoint.y);
+          // Use 5-point on-page Ridge Regression prediction when calibrated (maps directly to visible webpage!)
+          let inputX = trackPoint.x;
+          let inputY = trackPoint.y;
+          if (this.trackingMode === 'pupils' && this.gazeRegressor.isFitted && Array.isArray(trackPoint.vector)) {
+            const pred = this.gazeRegressor.predict(trackPoint.vector);
+            if (pred) {
+              inputX = pred.x;
+              inputY = pred.y;
+            }
+          }
+          const filtered = this.filter.update(inputX, inputY);
           this.onFilterSample({
             rawX: filtered.mappedX,
             normX: filtered.normX,

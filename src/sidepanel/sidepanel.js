@@ -1193,7 +1193,7 @@ const headTracker = new HeadTrackingController({
       }
     }
   },
-  onStateChange: ({ running, status, detail, calibration }) => {
+  onStateChange: ({ running, status, detail, calibration, gazeModel }) => {
     cameraToggleBtn.dataset.active = String(Boolean(running));
     cameraToggleLabel.textContent = running ? 'STOP CAMERA' : 'START CAMERA';
     if (recenterBtn) recenterBtn.disabled = !running;
@@ -1218,9 +1218,12 @@ const headTracker = new HeadTrackingController({
       orbLabel.textContent = detail;
     }
 
-    if (calibration) {
+    if (calibration || gazeModel) {
       try {
-        chrome.storage.local.set({ qolqanatHeadCalibration: calibration });
+        const toSave = {};
+        if (calibration) toSave.qolqanatHeadCalibration = calibration;
+        if (gazeModel) toSave.qolqanatGazeModel = gazeModel;
+        chrome.storage.local.set(toSave);
       } catch {
         // Ignore optional storage failure
       }
@@ -1288,6 +1291,7 @@ async function restoreHeadSettings() {
       'qolqanatHeadSensitivity',
       'qolqanatTrackingMode',
       'qolqanatHeadCalibration',
+      'qolqanatGazeModel',
       'qolqanatGestureMode',
       'qolqanatDwellEnabled',
       'qolqanatDwellMs',
@@ -1309,6 +1313,9 @@ async function restoreHeadSettings() {
     applyTrackingModeUI(typeof stored?.qolqanatTrackingMode === 'string' ? stored.qolqanatTrackingMode : 'pupils');
     if (stored?.qolqanatHeadCalibration) {
       headTracker.setCalibration(stored.qolqanatHeadCalibration);
+    }
+    if (stored?.qolqanatGazeModel) {
+      headTracker.setGazeModel(stored.qolqanatGazeModel);
     }
     if (typeof stored?.qolqanatGestureMode === 'string') {
       headTracker.setGestureMode(stored.qolqanatGestureMode);

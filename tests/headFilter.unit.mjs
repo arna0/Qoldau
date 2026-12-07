@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import {
   CalibrationRecorder,
   DwellClickTracker,
+  GazeRegressor,
   GestureClickDetector,
   HeadCursorFilter,
   PupilVerifier,
   extractBetweenEyesPoint,
   extractForeheadPoint,
+  extractGazeFeatures,
   extractNosePoint,
   extractPupilGazePoint,
   readBlendshapeScores,
@@ -265,6 +267,60 @@ test('PupilVerifier prompts user to move closer when far and locks precision bas
   const done = verifier.update({ x: 0.50, y: 0.50, eyeWidth: 0.061, blinking: false }, 3250);
   assert.equal(done.status, 'verified');
   assert.ok(done.baseline && done.baseline.range.maxX > done.baseline.range.minX);
+});
+
+test('extractGazeFeatures is translation-invariant (sliding chair does not shift gaze) and responds to eyeLook + yaw/pitch', () => {
+  const makeFace = ({ shiftX = 0, shiftY = 0, yawNoseOffset = 0, pitchNoseOffset = 0 } = {}) => {
+    const m = Array.from({ length: 478 }, () => ({ x: 0.5 + shiftX, y: 0.5 + shiftY }));
+    m[234] = { x: 0.35 + shiftX, y: 0.50 + shiftY }; // right cheek
+    m[454] = { x: 0.65 + shiftX, y: 0.50 + shiftY }; // left cheek
+    m[10] = { x: 0.50 + shiftX, y: 0.25 + shiftY };  // forehead top
+    m[152] = { x: 0.50 + shiftX, y: 0.75 + shiftY }; // chin
+    m[1] = { x: 0.50 + shiftX + yawNoseOffset, y: 0.50 + shiftY + pitchNoseOffset };
+    return m;
+  };
+
+  const center = extractGazeFeatures(makeFace(), { lookOutL: 0, lookInL: 0, lookOutR: 0, lookInR: 0 });
+  const slidChair = extractGazeFeatures(makeFace({ shiftX: 0.14, shiftY: -0.08 }), { lookOutL: 0, lookInL: 0, lookOutR: 0, lookInR: 0 });
+  assert.ok(Math.abs(center.yaw - slidChair.yaw) < 1e-6, 'Sliding chair horizontally must not change head yaw');
+  assert.ok(Math.abs(center.pitch - slidChair.pitch) < 1e-6, 'Sliding chair vertically must not change head pitch');
+
+  const lookLeft = extractGazeFeatures(makeFace(), { lookOutL: 0.7, lookInR: 0.7, lookOutR: 0, lookInL: 0 });
+  const lookRight = extractGazeFeatures(makeFace(), { lookOutR: 0.7, lookInL: 0.7, lookOutL: 0, lookInR: 0 });
+  assert.ok(lookLeft.x < center.x - 0.15, 'Looking left via eye blendshapes must shift gaze left');
+  assert.ok(lookRight.x > center.x + 0.15, 'Looking right via eye blendshapes must shift gaze right');
+});
+
+test('GazeRegressor fits 5-point on-page calibration and maps gaze accurately onto offset webpage viewport', () => {
+  const reg = new GazeRegressor({ lambda: 0.005 });
+  // Simulate a webcam mounted above & to the right of the webpage (huge constant offset!)
+  const targets = [
+    { x: 0.5, y: 0.5, lookX: -0.15, lookY: 0.25, yaw: -0.05, pitch: 0.10 },
+    { x: 0.08, y: 0.1, lookX: -0.55, lookY: 0.05, yaw: -0.25, pitch: -0.05 },
+    { x: 0.92, y: 0.1, lookX: 0.25, lookY: 0.05, yaw: 0.15, pitch: -0.05 },
+    { x: 0.92, y: 0.9, lookX: 0.25, lookY: 0.45, yaw: 0.15, pitch: 0.25 },
+    { x: 0.08, y: 0.9, lookX: -0.55, lookY: 0.45, yaw: -0.25, pitch: 0.25 },
+  ];
+  for (const t of targets) {
+    for (let k = 0; k < 5; k += 1) {
+      reg.addSample([1, t.lookX, t.lookY, t.yaw, t.pitch, t.lookX * 0.2, t.lookY * 0.2], t.x, t.y);
+    }
+  }
+  assert.equal(reg.fit(), true, 'Ridge regression should fit cleanly');
+
+  const predCenter = reg.predict([1, -0.15, 0.25, -0.05, 0.10, -0.03, 0.05]);
+  const predTopLeft = reg.predict([1, -0.55, 0.05, -0.25, -0.05, -0.11, 0.01]);
+  const predBottomRight = reg.predict([1, 0.25, 0.45, 0.15, 0.25, 0.05, 0.09]);
+
+  assert.ok(Math.abs(predCenter.x - 0.5) < 0.06 && Math.abs(predCenter.y - 0.5) < 0.06, `Center off: ${JSON.stringify(predCenter)}`);
+  assert.ok(predTopLeft.x < 0.18 && predTopLeft.y < 0.2, `Top-Left off: ${JSON.stringify(predTopLeft)}`);
+  assert.ok(predBottomRight.x > 0.82 && predBottomRight.y > 0.8, `Bottom-Right off: ${JSON.stringify(predBottomRight)}`);
+
+  // Serialization round-trip
+  const restored = new GazeRegressor();
+  assert.equal(restored.fromJSON(reg.toJSON()), true);
+  const pred2 = restored.predict([1, -0.15, 0.25, -0.05, 0.10, -0.03, 0.05]);
+  assert.ok(Math.abs(pred2.x - predCenter.x) < 1e-6);
 });
 
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);

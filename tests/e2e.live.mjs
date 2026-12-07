@@ -1076,6 +1076,22 @@ async function main() {
       await clickInPanel(sidepanelPage, '.track-mode-btn[data-track-mode="pupils"]');
       assert.equal(await sidepanelPage.evaluate(() => window.QolqanatHead.tracker.trackingMode), 'pupils');
 
+      // Verify on-page 5-point calibration bullseye target renders cleanly on the webpage viewport
+      const calShowRes = await sendCommand(sidepanelPage, {
+        type: 'SHOW_CALIBRATION_DOT',
+        normX: 0.08,
+        normY: 0.1,
+        label: 'Look Top-Left',
+        stepText: '2/5',
+      });
+      assert.equal(calShowRes.status, 'OK');
+      const calDotVisible = await demoPage.evaluate(() => {
+        const host = document.getElementById('qolqanat-overlay-host');
+        return Boolean(host?.shadowRoot?.querySelector('.qolqanat-cal-dot.is-visible'));
+      });
+      assert.equal(calDotVisible, true, 'On-page calibration bullseye dot should be visible on webpage');
+      await sendCommand(sidepanelPage, { type: 'HIDE_CALIBRATION_DOT' });
+
       // Verify Gentle sensitivity preset button updates slider & readout live
       await clickInPanel(sidepanelPage, '.preset-btn[data-sensitivity="0.50"]');
       const gentleLabel = await sidepanelPage.evaluate(

@@ -13,11 +13,11 @@ export const DEFAULT_CALIBRATION = Object.freeze({
 });
 
 export const CALIBRATION_STEPS = Object.freeze([
-  { id: 'center', label: 'Look Center', arrow: '●', durationMs: 1000 },
-  { id: 'left', label: 'Turn Slightly Left', arrow: '←', durationMs: 1000 },
-  { id: 'right', label: 'Turn Slightly Right', arrow: '→', durationMs: 1000 },
-  { id: 'up', label: 'Tilt Slightly Up', arrow: '↑', durationMs: 1000 },
-  { id: 'down', label: 'Tilt Slightly Down', arrow: '↓', durationMs: 1000 },
+  { id: 'center', label: 'Look Center', arrow: '●', x: 0.5, y: 0.5, durationMs: 1200 },
+  { id: 'tl', label: 'Look Top-Left', arrow: '↖', x: 0.08, y: 0.1, durationMs: 1200 },
+  { id: 'tr', label: 'Look Top-Right', arrow: '↗', x: 0.92, y: 0.1, durationMs: 1200 },
+  { id: 'br', label: 'Look Bottom-Right', arrow: '↘', x: 0.92, y: 0.9, durationMs: 1200 },
+  { id: 'bl', label: 'Look Bottom-Left', arrow: '↙', x: 0.08, y: 0.9, durationMs: 1200 },
 ]);
 
 export const TOTAL_CALIBRATION_MS = CALIBRATION_STEPS.reduce((sum, s) => sum + s.durationMs, 0);
@@ -323,7 +323,20 @@ export function extractBetweenEyesPoint(landmarks) {
  * Reads a MediaPipe blendshape category list into a compact score map.
  */
 export function readBlendshapeScores(categories) {
-  const out = { blinkL: 0, blinkR: 0, jawOpen: 0, smile: 0 };
+  const out = {
+    blinkL: 0,
+    blinkR: 0,
+    jawOpen: 0,
+    smile: 0,
+    lookOutL: 0,
+    lookInL: 0,
+    lookOutR: 0,
+    lookInR: 0,
+    lookUpL: 0,
+    lookUpR: 0,
+    lookDownL: 0,
+    lookDownR: 0,
+  };
   if (!Array.isArray(categories)) return out;
   let smileL = 0;
   let smileR = 0;
@@ -334,11 +347,206 @@ export function readBlendshapeScores(categories) {
       case 'jawOpen': out.jawOpen = c.score; break;
       case 'mouthSmileLeft': smileL = c.score; break;
       case 'mouthSmileRight': smileR = c.score; break;
+      case 'eyeLookOutLeft': out.lookOutL = c.score; break;
+      case 'eyeLookInLeft': out.lookInL = c.score; break;
+      case 'eyeLookOutRight': out.lookOutR = c.score; break;
+      case 'eyeLookInRight': out.lookInR = c.score; break;
+      case 'eyeLookUpLeft': out.lookUpL = c.score; break;
+      case 'eyeLookUpRight': out.lookUpR = c.score; break;
+      case 'eyeLookDownLeft': out.lookDownL = c.score; break;
+      case 'eyeLookDownRight': out.lookDownR = c.score; break;
       default: break;
     }
   }
   out.smile = (smileL + smileR) / 2;
   return out;
+}
+
+/**
+ * Extracts a translation-invariant Gaze Feature Vector measuring WHERE YOU ARE LOOKING
+ * (3D eye rotation blendshapes + 3D head yaw/pitch angles + pupil-in-socket offsets),
+ * NOT where your eye happens to sit in the webcam frame.
+ *
+ * Sign convention:
+ *   negative X = looking toward LEFT of screen,  positive X = looking toward RIGHT of screen
+ *   negative Y = looking toward TOP of screen,   positive Y = looking toward BOTTOM of screen
+ */
+export function extractGazeFeatures(landmarks, blendScores = null) {
+  if (!Array.isArray(landmarks) || landmarks.length < 455) return null;
+
+  const nose = landmarks[1];
+  const cheekR = landmarks[234];
+  const cheekL = landmarks[454];
+  const topHead = landmarks[10];
+  const chin = landmarks[152];
+  if (!nose || !cheekR || !cheekL || !topHead || !chin) return null;
+
+  // 1. Translation-invariant 3D Head Yaw & Pitch (sliding in your chair does NOT shift gaze!)
+  const faceW = Math.max(0.04, Math.hypot(cheekL.x - cheekR.x, cheekL.y - cheekR.y));
+  const faceH = Math.max(0.05, Math.hypot(chin.x - topHead.x, chin.y - topHead.y));
+  const midCheekX = (cheekR.x + cheekL.x) / 2;
+  const midCheekY = (cheekR.y + cheekL.y) / 2;
+
+  // Looking LEFT turns nose toward +x in unmirrored camera frame -> negate so LEFT is negative
+  const yaw = -((nose.x - midCheekX) / faceW);
+  // Tilting head DOWN drops nose below cheek/ear midpoint -> positive = DOWN
+  const pitch = (nose.y - midCheekY) / faceH;
+
+  // 2. Neural Eye-Gaze Blendshapes from MediaPipe FaceLandmarker (super smooth 3D eyeball rotation)
+  const b = blendScores || {};
+  const eyeLookX = (((b.lookOutR || 0) + (b.lookInL || 0)) - ((b.lookInR || 0) + (b.lookOutL || 0))) / 2;
+  const eyeLookY = (((b.lookDownL || 0) + (b.lookDownR || 0)) - ((b.lookUpL || 0) + (b.lookUpR || 0))) / 2;
+
+  // 3. Relative Pupil-in-Socket Offset + Eye Width + Blink Flag
+  const pupil = extractPupilGazePoint(landmarks);
+  const pupilOffsetX = pupil ? pupil.x - 0.5 : 0;
+  const pupilOffsetY = pupil ? pupil.y - 0.5 : 0;
+  const blinking = Boolean(pupil?.blinking || ((b.blinkL || 0) > 0.55 && (b.blinkR || 0) > 0.55));
+
+  // Uncalibrated zero-translation default estimate (tracks WHERE YOU LOOK even before 5-point calibration!)
+  const estX = clamp01(0.5 + eyeLookX * 0.42 + yaw * 0.95 + pupilOffsetX * 0.55);
+  const estY = clamp01(0.5 + eyeLookY * 0.42 + pitch * 1.1 + pupilOffsetY * 0.55);
+
+  return {
+    x: estX,
+    y: estY,
+    yaw,
+    pitch,
+    eyeLookX,
+    eyeLookY,
+    pupilOffsetX,
+    pupilOffsetY,
+    blinking,
+    eyeWidth: pupil?.eyeWidth ?? 0,
+    closeEnough: Boolean(pupil?.closeEnough),
+    rightPupil: pupil?.rightPupil || null,
+    leftPupil: pupil?.leftPupil || null,
+    vector: [1, eyeLookX, eyeLookY, yaw, pitch, pupilOffsetX, pupilOffsetY],
+  };
+}
+
+function solveLinearSystem(A, b) {
+  const n = b.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let col = 0; col < n; col += 1) {
+    let pivot = col;
+    for (let row = col + 1; row < n; row += 1) {
+      if (Math.abs(M[row][col]) > Math.abs(M[pivot][col])) pivot = row;
+    }
+    if (Math.abs(M[pivot][col]) < 1e-10) return null;
+    if (pivot !== col) {
+      const tmp = M[col];
+      M[col] = M[pivot];
+      M[pivot] = tmp;
+    }
+    const diag = M[col][col];
+    for (let j = col; j <= n; j += 1) M[col][j] /= diag;
+    for (let row = 0; row < n; row += 1) {
+      if (row === col) continue;
+      const factor = M[row][col];
+      for (let j = col; j <= n; j += 1) M[row][j] -= factor * M[col][j];
+    }
+  }
+  return M.map((row) => row[n]);
+}
+
+/**
+ * Maps a 7-D gaze feature vector [1, eyeLookX, eyeLookY, yaw, pitch, pupilOffsetX, pupilOffsetY]
+ * directly onto the visible webpage viewport (0..1, 0..1) via Ridge Linear Regression fitted on
+ * the 5 on-page calibration bullseye points.
+ *
+ * Automatically compensates for webcam mounting offset, monitor aspect ratio, and the Chrome Side Panel!
+ */
+export class GazeRegressor {
+  constructor({ lambda = 0.04 } = {}) {
+    this.lambda = lambda;
+    this.weightsX = null;
+    this.weightsY = null;
+    this.samples = [];
+  }
+
+  reset() {
+    this.samples = [];
+  }
+
+  clearModel() {
+    this.weightsX = null;
+    this.weightsY = null;
+    this.samples = [];
+  }
+
+  get isFitted() {
+    return Array.isArray(this.weightsX) && Array.isArray(this.weightsY);
+  }
+
+  addSample(featureVec, targetX, targetY) {
+    if (!Array.isArray(featureVec) || featureVec.length !== 7) return;
+    if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) return;
+    this.samples.push({ f: [...featureVec], tx: clamp01(targetX), ty: clamp01(targetY) });
+  }
+
+  fit() {
+    if (this.samples.length < 5) return false;
+    const d = 7;
+    const AtA = Array.from({ length: d }, () => Array(d).fill(0));
+    const AtBx = Array(d).fill(0);
+    const AtBy = Array(d).fill(0);
+
+    for (const { f, tx, ty } of this.samples) {
+      for (let i = 0; i < d; i += 1) {
+        AtBx[i] += f[i] * tx;
+        AtBy[i] += f[i] * ty;
+        for (let j = 0; j < d; j += 1) {
+          AtA[i][j] += f[i] * f[j];
+        }
+      }
+    }
+
+    // Ridge regularization on slope terms (do not penalize intercept i=0)
+    for (let i = 1; i < d; i += 1) {
+      AtA[i][i] += this.lambda;
+    }
+
+    const wx = solveLinearSystem(AtA, AtBx);
+    const wy = solveLinearSystem(AtA, AtBy);
+    if (!wx || !wy || wx.some((v) => !Number.isFinite(v)) || wy.some((v) => !Number.isFinite(v))) {
+      return false;
+    }
+    this.weightsX = wx;
+    this.weightsY = wy;
+    return true;
+  }
+
+  predict(featureVec) {
+    if (!this.isFitted || !Array.isArray(featureVec) || featureVec.length !== 7) return null;
+    let x = 0;
+    let y = 0;
+    for (let i = 0; i < 7; i += 1) {
+      x += this.weightsX[i] * featureVec[i];
+      y += this.weightsY[i] * featureVec[i];
+    }
+    return { x: clamp01(x), y: clamp01(y) };
+  }
+
+  toJSON() {
+    if (!this.isFitted) return null;
+    return { weightsX: [...this.weightsX], weightsY: [...this.weightsY] };
+  }
+
+  fromJSON(data) {
+    if (
+      data &&
+      Array.isArray(data.weightsX) &&
+      data.weightsX.length === 7 &&
+      Array.isArray(data.weightsY) &&
+      data.weightsY.length === 7
+    ) {
+      this.weightsX = [...data.weightsX];
+      this.weightsY = [...data.weightsY];
+      return true;
+    }
+    return false;
+  }
 }
 
 export const GESTURE_MODES = Object.freeze(['off', 'blink', 'mouth', 'smile']);
