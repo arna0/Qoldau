@@ -171,5 +171,20 @@ test('GestureClickDetector supports open-mouth and off modes cleanly', () => {
   assert.equal(det.update({ jawOpen: 0.9, blinkL: 0.9, blinkR: 0.9 }, 5000).active, false);
 });
 
+test('HeadCursorFilter sensitivity scales head displacement calmly around center', () => {
+  const filter = new HeadCursorFilter({
+    calibration: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
+    sensitivity: 0.5,
+  });
+  // Moving +0.2 from center (0.5 -> 0.7) at 0.5x sensitivity moves cursor only +0.1 (0.5 -> 0.6)
+  const gentle = filter.mapToScreen(0.7, 0.5);
+  assert.ok(Math.abs(gentle.x - 0.6) < 1e-6, `Expected 0.6 at 0.5x sensitivity, got ${gentle.x}`);
+
+  // At 1.5x sensitivity, +0.2 from center moves cursor +0.3 (0.5 -> 0.8)
+  filter.setSensitivity(1.5);
+  const fast = filter.mapToScreen(0.7, 0.5);
+  assert.ok(Math.abs(fast.x - 0.8) < 1e-6, `Expected 0.8 at 1.5x sensitivity, got ${fast.x}`);
+});
+
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exit(1);

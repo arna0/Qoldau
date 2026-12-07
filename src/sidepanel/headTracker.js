@@ -143,6 +143,18 @@ export class HeadTrackingController {
       status: this.running ? (this.calibrating ? 'calibrating' : 'tracking') : 'off',
       alpha: this.filter.alpha,
       deadzone: this.filter.deadzone,
+      sensitivity: this.filter.sensitivity,
+    });
+  }
+
+  setSensitivity(sensitivity) {
+    this.filter.setSensitivity(sensitivity);
+    this.onStateChange({
+      running: this.running,
+      status: this.running ? (this.calibrating ? 'calibrating' : 'tracking') : 'off',
+      alpha: this.filter.alpha,
+      deadzone: this.filter.deadzone,
+      sensitivity: this.filter.sensitivity,
     });
   }
 
@@ -161,8 +173,8 @@ export class HeadTrackingController {
     }
     const cx = this.lastNose.x;
     const cy = this.lastNose.y;
-    const halfSpanX = 0.07;
-    const halfSpanY = 0.055;
+    const halfSpanX = 0.115;
+    const halfSpanY = 0.09;
     const range = {
       minX: Math.max(0, cx - halfSpanX),
       maxX: Math.min(1, cx + halfSpanX),
@@ -411,12 +423,20 @@ export class HeadTrackingController {
     const h = this.canvasEl.height;
     this.ctx.clearRect(0, 0, w, h);
 
-    // Draw calibrated bounding box guide
+    // Draw effective sensitivity bounding box guide (reflects both calibration and sensitivity slider)
     const { minX, maxX, minY, maxY } = this.filter.calibration;
-    this.ctx.strokeStyle = this.calibrating ? 'rgba(250, 204, 21, 0.85)' : 'rgba(34, 211, 238, 0.45)';
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    const effHalfW = ((maxX - minX) / 2) / Math.max(0.3, this.filter.sensitivity);
+    const effHalfH = ((maxY - minY) / 2) / Math.max(0.3, this.filter.sensitivity);
+    const boxLeft = Math.max(0, midX - effHalfW);
+    const boxTop = Math.max(0, midY - effHalfH);
+    const boxW = Math.min(1 - boxLeft, effHalfW * 2);
+    const boxH = Math.min(1 - boxTop, effHalfH * 2);
+    this.ctx.strokeStyle = this.calibrating ? 'rgba(250, 204, 21, 0.85)' : 'rgba(44, 230, 245, 0.52)';
     this.ctx.lineWidth = 1.5;
     this.ctx.setLineDash([4, 3]);
-    this.ctx.strokeRect(minX * w, minY * h, (maxX - minX) * w, (maxY - minY) * h);
+    this.ctx.strokeRect(boxLeft * w, boxTop * h, boxW * w, boxH * h);
     this.ctx.setLineDash([]);
 
     if (!nose) return;

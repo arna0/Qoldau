@@ -23,6 +23,8 @@ export const CALIBRATION_STEPS = Object.freeze([
 export const TOTAL_CALIBRATION_MS = CALIBRATION_STEPS.reduce((sum, s) => sum + s.durationMs, 0);
 export const DEFAULT_EMA_ALPHA = 0.15;
 export const DEFAULT_DEADZONE = 0.008;
+export const DEFAULT_SENSITIVITY = 1.0;
+export const DEFAULT_UI_SENSITIVITY = 0.75;
 export const DEFAULT_DWELL_MS = 1200;
 export const DEFAULT_DWELL_COOLDOWN_MS = 1100;
 
@@ -250,16 +252,24 @@ export class HeadCursorFilter {
   constructor({
     alpha = DEFAULT_EMA_ALPHA,
     deadzone = DEFAULT_DEADZONE,
+    sensitivity = DEFAULT_SENSITIVITY,
     calibration = DEFAULT_CALIBRATION,
   } = {}) {
     this.alpha = Math.max(0.03, Math.min(1, alpha));
     this.deadzone = Math.max(0, Math.min(0.05, deadzone));
+    this.sensitivity = Math.max(0.3, Math.min(2.0, Number(sensitivity) || DEFAULT_SENSITIVITY));
     this.calibration = { ...DEFAULT_CALIBRATION, ...calibration };
 
     this.emaX = null;
     this.emaY = null;
     this.committedX = 0.5;
     this.committedY = 0.5;
+  }
+
+  setSensitivity(sensitivity) {
+    const val = Number(sensitivity);
+    if (!Number.isFinite(val)) return;
+    this.sensitivity = Math.max(0.3, Math.min(2.0, val));
   }
 
   setAlpha(alpha) {
@@ -297,10 +307,11 @@ export class HeadCursorFilter {
     const { minX, maxX, minY, maxY } = this.calibration;
     const spanX = Math.max(0.01, maxX - minX);
     const spanY = Math.max(0.01, maxY - minY);
-    return {
-      x: clamp01((rawX - minX) / spanX),
-      y: clamp01((rawY - minY) / spanY),
-    };
+    const linearX = (rawX - minX) / spanX;
+    const linearY = (rawY - minY) / spanY;
+    const x = this.sensitivity === 1 ? linearX : 0.5 + (linearX - 0.5) * this.sensitivity;
+    const y = this.sensitivity === 1 ? linearY : 0.5 + (linearY - 0.5) * this.sensitivity;
+    return { x: clamp01(x), y: clamp01(y) };
   }
 
   update(rawX, rawY) {

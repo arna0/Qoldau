@@ -732,6 +732,7 @@ async function main() {
       // Configure full-screen 0..1 calibration & strong smoothing (alpha=0.20) via UI slider
       await sidepanelPage.evaluate(() => {
         window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.QolqanatHead.setSensitivity(1.0);
         window.QolqanatHead.setAlpha(0.2);
       });
 
@@ -1063,13 +1064,21 @@ async function main() {
       await sidepanelPage.evaluate(() => window.QolqanatAI.configure({ enabled: false }));
     });
 
-    await runTest('21d. Between-Eyes Head Mouse + Face Click Gesture (short blink ignored, 400ms blink clicks)', async () => {
+    await runTest('21d. Between-Eyes Head Mouse + Sensitivity Presets + Face Click Gesture (short blink ignored, 400ms blink clicks)', async () => {
       await clickInPanel(sidepanelPage, '#tab-head');
+      // Verify Gentle sensitivity preset button updates slider & readout live
+      await clickInPanel(sidepanelPage, '.preset-btn[data-sensitivity="0.50"]');
+      const gentleLabel = await sidepanelPage.evaluate(
+        () => document.getElementById('sensitivity-value')?.textContent?.trim() || ''
+      );
+      assert.ok(gentleLabel.includes('0.50'), `Expected 0.50x sensitivity label, got "${gentleLabel}"`);
+
       // Select Long Blink gesture via UI button & disable dwell so ONLY the gesture clicks
       await clickInPanel(sidepanelPage, '.gesture-btn[data-gesture="blink"]');
       await sidepanelPage.evaluate(() => {
         window.QolqanatHead.setDwellEnabled(false);
         window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.QolqanatHead.setSensitivity(1.0);
         window.QolqanatHead.setAlpha(0.5);
       });
 
@@ -1118,6 +1127,7 @@ async function main() {
       await sidepanelPage.evaluate(() => {
         window.QolqanatHead.setDwellEnabled(false);
         window.QolqanatHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+        window.QolqanatHead.setSensitivity(1.0);
         window.QolqanatHead.setAlpha(0.6);
       });
 

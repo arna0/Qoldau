@@ -839,7 +839,43 @@ select.frosted-input option {
   text-align: left;
 }
 
-/* Click Gesture Controls (Head Mouse Tab) */
+/* Click Gesture & Sensitivity Preset Controls (Head Mouse Tab) */
+.preset-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.preset-btn {
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-glass);
+  background: var(--glass-control);
+  color: var(--text-soft);
+  font-size: calc(13.5px * var(--scale));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.preset-btn:hover {
+  color: #ffffff;
+  background: var(--glass-control-hover);
+}
+
+.preset-btn[aria-pressed='true'] {
+  background: var(--glass-active-pill);
+  border-color: var(--cyan);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(44, 230, 245, 0.28);
+}
+
+.preset-btn:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+
 .gesture-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

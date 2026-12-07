@@ -296,6 +296,37 @@
 
         <div class="frosted-card">
           <div class="section-head">
+            <h2>Cursor Sensitivity</h2>
+            <span id="sensitivity-value" class="accent-val">0.75× · Comfortable</span>
+          </div>
+
+          <p class="helper-text">Lower sensitivity makes small head movements calmer and easier to aim.</p>
+
+          <div class="preset-row" role="group" aria-label="Sensitivity presets">
+            <button class="preset-btn" type="button" data-sensitivity="0.50" aria-pressed="false">Gentle</button>
+            <button class="preset-btn" type="button" data-sensitivity="0.75" aria-pressed="true">Comfortable</button>
+            <button class="preset-btn" type="button" data-sensitivity="1.15" aria-pressed="false">Fast</button>
+          </div>
+
+          <input
+            id="sensitivity-slider"
+            class="smoothing-slider"
+            type="range"
+            min="0.35"
+            max="1.60"
+            step="0.05"
+            value="0.75"
+            aria-label="Head cursor sensitivity"
+          />
+          <div class="slider-scale" aria-hidden="true">
+            <span>Calm / Precise</span>
+            <span>Balanced</span>
+            <span>High Speed</span>
+          </div>
+        </div>
+
+        <div class="frosted-card">
+          <div class="section-head">
             <h2>Shake Smoothing</h2>
             <span id="smoothing-value" class="accent-val">α = 0.15 · Strong</span>
           </div>

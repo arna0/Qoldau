@@ -4,7 +4,7 @@
 
 import { JarvisVoiceAssistant, SUPPORTED_LANGUAGES } from './voiceAssistant.js';
 import { HeadTrackingController } from './headTracker.js';
-import { DEFAULT_EMA_ALPHA } from './headFilter.js';
+import { DEFAULT_EMA_ALPHA, DEFAULT_UI_SENSITIVITY } from './headFilter.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
@@ -70,6 +70,9 @@ const calibrationText = document.getElementById('calibration-text');
 const calibrationSec = document.getElementById('calibration-sec');
 const smoothingSlider = document.getElementById('smoothing-slider');
 const smoothingValue = document.getElementById('smoothing-value');
+const sensitivitySlider = document.getElementById('sensitivity-slider');
+const sensitivityValue = document.getElementById('sensitivity-value');
+const sensitivityPresetButtons = Array.from(document.querySelectorAll('.preset-btn[data-sensitivity]'));
 const gestureButtons = Array.from(document.querySelectorAll('.gesture-btn'));
 const gestureStatusText = document.getElementById('gesture-status-text');
 const gestureMeterFill = document.getElementById('gesture-meter-fill');
@@ -824,6 +827,25 @@ function updateSmoothingLabel(alpha) {
   smoothingValue.textContent = `α = ${val.toFixed(2)} · ${describeSmoothing(val)}`;
 }
 
+function describeSensitivity(val) {
+  if (val <= 0.55) return 'Gentle / Precise';
+  if (val <= 0.85) return 'Comfortable';
+  if (val <= 1.15) return 'Balanced';
+  return 'High Speed';
+}
+
+function applySensitivityUI(val) {
+  const num = Math.max(0.35, Math.min(1.6, Number(val) || DEFAULT_UI_SENSITIVITY));
+  if (sensitivitySlider) sensitivitySlider.value = num.toFixed(2);
+  if (sensitivityValue) sensitivityValue.textContent = `${num.toFixed(2)}× · ${describeSensitivity(num)}`;
+  sensitivityPresetButtons.forEach((btn) => {
+    const presetVal = Number(btn.dataset.sensitivity);
+    btn.setAttribute('aria-pressed', String(Math.abs(presetVal - num) < 0.03));
+  });
+  headTracker.setSensitivity(num);
+  return num;
+}
+
 // =========================================================================
 // Critical Mode (Non-Medical Safety & Support Mode) + Anomaly Monitor
 // =========================================================================
@@ -1154,6 +1176,7 @@ async function restoreHeadSettings() {
   try {
     const stored = await chrome.storage.local.get([
       'qolqanatSmoothingAlpha',
+      'qolqanatHeadSensitivity',
       'qolqanatHeadCalibration',
       'qolqanatGestureMode',
       'qolqanatDwellEnabled',
@@ -1164,6 +1187,11 @@ async function restoreHeadSettings() {
       updateSmoothingLabel(stored.qolqanatSmoothingAlpha);
     } else {
       updateSmoothingLabel(DEFAULT_EMA_ALPHA);
+    }
+    if (typeof stored?.qolqanatHeadSensitivity === 'number') {
+      applySensitivityUI(stored.qolqanatHeadSensitivity);
+    } else {
+      applySensitivityUI(DEFAULT_UI_SENSITIVITY);
     }
     if (stored?.qolqanatHeadCalibration) {
       headTracker.setCalibration(stored.qolqanatHeadCalibration);
@@ -1306,6 +1334,26 @@ smoothingSlider.addEventListener('input', () => {
   }
 });
 
+sensitivitySlider?.addEventListener('input', () => {
+  const val = applySensitivityUI(sensitivitySlider.value);
+  try {
+    chrome.storage.local.set({ qolqanatHeadSensitivity: val });
+  } catch {
+    // Ignore storage issues
+  }
+});
+
+sensitivityPresetButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const val = applySensitivityUI(btn.dataset.sensitivity);
+    try {
+      chrome.storage.local.set({ qolqanatHeadSensitivity: val });
+    } catch {
+      // Ignore storage issues
+    }
+  });
+});
+
 safetySettingsToggle.addEventListener('click', () => {
   const nextOpen = safetyFormPanel.hidden;
   safetyFormPanel.hidden = !nextOpen;
@@ -1367,6 +1415,7 @@ window.QolqanatHead = {
     updateSmoothingLabel(alpha);
     headTracker.setSmoothingAlpha(alpha);
   },
+  setSensitivity: (val) => applySensitivityUI(val),
   setCalibration: (cal) => headTracker.setCalibration(cal),
   getCalibration: () => headTracker.getCalibration(),
   setGestureMode: (mode) => {
