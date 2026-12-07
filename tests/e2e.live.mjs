@@ -168,7 +168,12 @@ function startLocalDemoServer() {
 </html>`;
 
   return new Promise((resolve) => {
-    const server = http.createServer((_req, res) => {
+    const server = http.createServer((req, res) => {
+      if (req.url === '/page2') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<!DOCTYPE html><html><head><title>Qolqanat Page 2</title></head><body style="font-family:sans-serif;padding:48px;"><h1>Page 2 — Testing Jarvis Back Command</h1></body></html>');
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(html);
     });
@@ -203,7 +208,7 @@ async function sendCommand(sidepanelPage, payload) {
 }
 
 async function main() {
-  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (Steps 1 & 2) ===\n');
+  console.log('\n=== Qolqanat MV3 Extension — Live Real-Time E2E Test Suite (Steps 1, 2 & 3) ===\n');
 
   await runTest('1. Manifest V3 schema, permissions, content.css & wasm-unsafe-eval CSP', async () => {
     const manifestPath = path.join(DIST, 'manifest.json');
@@ -461,7 +466,94 @@ async function main() {
       await sleep(300);
     });
 
-    await runTest('11. Graceful safety guard on restricted chrome:// page', async () => {
+    await runTest('11. Jarvis Voice: standby filter, wake-word 8s activation & TTS self-echo muting', async () => {
+      // Standby ignores casual non-wake speech
+      const ignored = await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('just talking in the room', { isFinal: true })
+      );
+      assert.equal(ignored.ignored, true);
+      assert.equal(ignored.reason, 'standby_no_wakeword');
+
+      // Trigger wake-word "Jarvis" (begins TTS reply "Listening" and mutes input during speech)
+      const echoCheck = await sidepanelPage.evaluate(async () => {
+        const wakePromise = window.QolqanatVoice.simulateTranscript('Jarvis', { isFinal: true });
+        // Immediately fire an echo utterance while Jarvis is speaking -> MUST be dropped!
+        const echoDuringSpeak = await window.QolqanatVoice.simulateTranscript('Jarvis, show numbers', {
+          isFinal: true,
+        });
+        await wakePromise;
+        const postState = window.QolqanatVoice.getState();
+        return { echoDuringSpeak, postState };
+      });
+
+      assert.equal(echoCheck.echoDuringSpeak.ignored, true, 'Self-echo during TTS must be ignored');
+      assert.equal(echoCheck.echoDuringSpeak.reason, 'tts_muted');
+      assert.equal(echoCheck.postState.mode, 'listening', 'Should enter active listening mode after wake-word');
+      assert.ok(echoCheck.postState.activeExpiresAt > Date.now() + 4000, '8s active window should be running');
+      await sleep(400);
+    });
+
+    await runTest('12. Jarvis Voice: multilingual RU/KK/EN chained commands + Sleep', async () => {
+      // Switch to Russian & say "покажи номера" in active mode
+      await sidepanelPage.click('.lang-btn[data-lang="ru-RU"]');
+      await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('покажи номера', { isFinal: true })
+      );
+      const ruBadgeCount = await demoPage.evaluate(() => {
+        const host = document.getElementById('qolqanat-overlay-host');
+        return host?.shadowRoot?.querySelectorAll('.qolqanat-num-badge').length || 0;
+      });
+      assert.ok(ruBadgeCount >= 5, 'Russian voice command "покажи номера" should show badges');
+
+      // Say "Стоп" (Sleep) -> returns immediately to standby
+      await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('Стоп', { isFinal: true })
+      );
+      const sleepState = await sidepanelPage.evaluate(() => window.QolqanatVoice.getState());
+      assert.equal(sleepState.mode, 'standby');
+
+      // Switch to Kazakh & run chained wake-word command "Көмек, бірді бас" (clicks element #1: Play Video)
+      await sidepanelPage.click('.lang-btn[data-lang="kk-KZ"]');
+      const beforeClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
+      await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('Көмек, бірді бас', { isFinal: true })
+      );
+      const afterClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
+      assert.equal(afterClicks, beforeClicks + 1, 'Kazakh chained command "Көмек, бірді бас" should click Play Video (#1)');
+
+      // Switch back to EN and test voice Search dictation + Hide numbers
+      await sidepanelPage.click('.lang-btn[data-lang="en-US"]');
+      await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('Search space cartoons', { isFinal: true })
+      );
+      const eventsAfterVoice = await demoPage.evaluate(() => window.__TEST_EVENTS__);
+      assert.equal(eventsAfterVoice.lastInputValue, 'space cartoons');
+      assert.ok(eventsAfterVoice.formSubmits >= 2, 'Voice Search should submit form');
+
+      await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('Hide numbers', { isFinal: true })
+      );
+      await sleep(300);
+    });
+
+    await runTest('13. Jarvis Voice: "Back" command navigates via chrome.tabs.goBack', async () => {
+      await demoPage.goto(`${demoUrl}page2`, { waitUntil: 'domcontentloaded' });
+      await sleep(300);
+      assert.ok(demoPage.url().endsWith('/page2'));
+
+      await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('Jarvis, back', { isFinal: true })
+      );
+      await demoPage.waitForFunction(
+        (expectedUrl) => window.location.href === expectedUrl,
+        { timeout: 5000 },
+        demoUrl
+      );
+      assert.equal(demoPage.url(), demoUrl, 'chrome.tabs.goBack should return to initial page');
+      await sleep(300);
+    });
+
+    await runTest('14. Graceful safety guard on restricted chrome:// page', async () => {
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });
       await sleep(250);
       await sidepanelPage.click('#test-connection-btn');

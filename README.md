@@ -18,12 +18,18 @@ A Manifest V3 Chrome Extension designed for children with motor impairments (cer
   - `TYPE_TEXT(text, submit)`: React/YouTube/Google-compatible native value setter + `input` & `change` events + optional `Enter` form submission.
   - `HIGHLIGHT_NEAREST(normX, normY)` & `TRIGGER_MAGNET_CLICK`: Smooth custom cursor with 80 px magnetic snapping, target label pill, and click ripple.
 
+### Step 3 — "Jarvis" Voice Assistant (`src/sidepanel/voiceParser.js` & `src/sidepanel/voiceAssistant.js`)
+- **Continuous Speech Recognition:** Runs `SpeechRecognition` / `webkitSpeechRecognition` with `continuous = true`, `interimResults = true`, automatic restart on `onend`/recoverable errors, and live switching between **English (`en-US`)**, **Russian (`ru-RU`)**, and **Kazakh (`kk-KZ`)** (persisted via `chrome.storage.local`).
+- **Wake-Word Activation & Chained Commands:** Standby mode listens for `"Jarvis"`, `"Assistant"`, `"Джарвис"`, and `"Көмек"`, animates the orb, speaks a localized TTS confirmation, and opens an 8-second active command window with a live countdown bar (also executes chained phrases like `"Jarvis, click three"` or `"Көмек, бірді бас"`).
+- **Deterministic Multilingual Command Parser:** Instant zero-LLM mapping for `Show numbers`, `Hide numbers`, `Click / Open [number]` (digits + EN/RU/KK spoken words up to 99), `Scroll up / down`, `Back` (`chrome.tabs.goBack`), `Type / Search [text]`, and `Sleep / Stop`.
+- **Dual-Layer TTS Self-Echo Guard:** Mutes/pauses recognition while `speechSynthesis` is speaking plus a 400 ms acoustic tail cooldown and watchdog cleanup (preventing Chrome's stuck-`speaking` deadlock).
+
 ## Quick Start & Live Tests
 
 ```bash
 npm install
 npm run build      # Builds ready-to-load MV3 extension into dist/
-npm test           # Builds + runs all 12 live visible Chrome E2E tests
+npm test           # Runs 9 parser unit tests + build + 15 live visible Chrome E2E tests
 ```
 
 Load `dist/` via `chrome://extensions` → **Developer mode** → **Load unpacked**.

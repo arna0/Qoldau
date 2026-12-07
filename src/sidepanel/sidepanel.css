@@ -33,8 +33,8 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 16px;
-  gap: 16px;
+  padding: 14px;
+  gap: 12px;
 }
 
 /* Header */
@@ -97,6 +97,25 @@ body {
   color: #6ee7b7;
 }
 
+.status-pill[data-state='standby'] {
+  border-color: rgba(34, 211, 238, 0.55);
+  background: rgba(34, 211, 238, 0.14);
+  color: #67e8f9;
+}
+
+.status-pill[data-state='listening'] {
+  border-color: rgba(56, 189, 248, 0.85);
+  background: rgba(56, 189, 248, 0.24);
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+
+.status-pill[data-state='speaking'] {
+  border-color: rgba(167, 139, 250, 0.75);
+  background: rgba(139, 92, 246, 0.22);
+  color: #ddd6fe;
+}
+
 .status-pill[data-state='error'] {
   border-color: rgba(251, 113, 133, 0.55);
   background: rgba(251, 113, 133, 0.14);
@@ -109,14 +128,14 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 18px 8px 10px;
-  gap: 14px;
+  padding: 8px 6px 4px;
+  gap: 10px;
 }
 
 .orb-wrapper {
   position: relative;
-  width: 148px;
-  height: 148px;
+  width: 124px;
+  height: 124px;
   border: none;
   background: transparent;
   cursor: pointer;
@@ -144,15 +163,15 @@ body {
 }
 
 .orb-ring-dashed {
-  inset: 12px;
+  inset: 10px;
   border: 1.5px dashed rgba(103, 232, 249, 0.45);
   animation: spinSlow 18s linear infinite;
 }
 
 .orb-core {
   position: relative;
-  width: 92px;
-  height: 92px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #67e8f9 0%, #0891b2 55%, #082f49 100%);
   box-shadow:
@@ -191,6 +210,43 @@ body {
   box-shadow: 0 0 30px var(--emerald-soft);
 }
 
+.orb-wrapper[data-state='standby'] .orb-core {
+  background: radial-gradient(circle at 35% 30%, #67e8f9 0%, #0e7490 58%, #082f49 100%);
+  box-shadow: 0 0 32px rgba(34, 211, 238, 0.72), inset 0 0 16px rgba(255, 255, 255, 0.48);
+  animation-duration: 2.4s;
+}
+
+.orb-wrapper[data-state='listening'] .orb-core {
+  background: radial-gradient(circle at 35% 30%, #e0f2fe 0%, #38bdf8 45%, #0369a1 100%);
+  box-shadow:
+    0 0 46px rgba(56, 189, 248, 0.95),
+    0 0 18px rgba(255, 255, 255, 0.6),
+    inset 0 0 20px rgba(255, 255, 255, 0.65);
+  animation-duration: 0.75s;
+}
+
+.orb-wrapper[data-state='listening'] .orb-ring-outer {
+  border-color: rgba(56, 189, 248, 0.9);
+  box-shadow: 0 0 36px rgba(56, 189, 248, 0.65);
+  animation-duration: 0.9s;
+}
+
+.orb-wrapper[data-state='listening'] .orb-ring-dashed {
+  border-color: rgba(224, 242, 254, 0.85);
+  animation-duration: 4.5s;
+}
+
+.orb-wrapper[data-state='speaking'] .orb-core {
+  background: radial-gradient(circle at 35% 30%, #ddd6fe 0%, #7c3aed 55%, #2e1065 100%);
+  box-shadow: 0 0 38px rgba(139, 92, 246, 0.85), inset 0 0 18px rgba(255, 255, 255, 0.5);
+  animation-duration: 1.1s;
+}
+
+.orb-wrapper[data-state='speaking'] .orb-ring-outer {
+  border-color: rgba(167, 139, 250, 0.75);
+  box-shadow: 0 0 32px rgba(139, 92, 246, 0.45);
+}
+
 .orb-wrapper[data-state='error'] .orb-core {
   background: radial-gradient(circle at 35% 30%, #fecdd3 0%, #e11d48 58%, #4c0519 100%);
   box-shadow: 0 0 34px rgba(251, 113, 133, 0.75), inset 0 0 18px rgba(255, 255, 255, 0.4);
@@ -222,6 +278,128 @@ body {
   border: 1px solid var(--border-subtle);
   padding: 4px 10px;
   border-radius: 999px;
+}
+
+.chip[data-state='standby'],
+.chip[data-state='listening'] {
+  color: #67e8f9;
+  border-color: rgba(34, 211, 238, 0.5);
+  background: rgba(8, 145, 178, 0.18);
+}
+
+.chip[data-state='speaking'] {
+  color: #ddd6fe;
+  border-color: rgba(167, 139, 250, 0.55);
+  background: rgba(124, 58, 237, 0.2);
+}
+
+.active-timer-track {
+  width: 100%;
+  max-width: 240px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.active-timer-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #34d399);
+  transition: width 90ms linear;
+}
+
+.transcript-box {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(14, 22, 40, 0.75);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.transcript-caption {
+  color: #64748b;
+  margin-right: 4px;
+}
+
+.transcript-text {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.transcript-box.is-interim .transcript-text {
+  color: #7dd3fc;
+  font-style: italic;
+}
+
+/* Voice Bar */
+.voice-controls {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.voice-btn {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.35), rgba(30, 64, 175, 0.45));
+  color: #e0f2fe;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 160ms ease;
+}
+
+.voice-btn:hover {
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+}
+
+.voice-btn[data-active='true'] {
+  border-color: rgba(52, 211, 153, 0.75);
+  background: linear-gradient(135deg, rgba(5, 150, 105, 0.4), rgba(6, 95, 70, 0.55));
+  color: #d1fae5;
+}
+
+.lang-bar {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(14, 22, 40, 0.9);
+  border: 1px solid var(--border-subtle);
+}
+
+.lang-btn {
+  min-width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.lang-btn[aria-pressed='true'] {
+  background: rgba(34, 211, 238, 0.22);
+  color: #67e8f9;
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.55);
 }
 
 /* Primary Control */
@@ -421,6 +599,11 @@ body {
 .log-tag[data-kind='RX'] {
   color: #6ee7b7;
   background: rgba(52, 211, 153, 0.16);
+}
+
+.log-tag[data-kind='VOICE'] {
+  color: #ddd6fe;
+  background: rgba(139, 92, 246, 0.22);
 }
 
 .log-tag[data-kind='ERR'] {

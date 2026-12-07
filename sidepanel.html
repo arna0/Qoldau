@@ -13,7 +13,7 @@
           <span class="brand-dot" aria-hidden="true"></span>
           <div>
             <h1>QOLQANAT</h1>
-            <p class="subtitle">Hands-Free Assistant</p>
+            <p class="subtitle">Jarvis Voice &amp; Hands-Free</p>
           </div>
         </div>
         <span id="status-pill" class="status-pill" data-state="idle">READY</span>
@@ -25,8 +25,8 @@
           class="orb-wrapper"
           type="button"
           data-state="idle"
-          aria-label="Assistant status orb. Activate to test page connection."
-          title="Click to test connection with active tab"
+          aria-label="Assistant status orb. Activate to toggle Jarvis Voice."
+          title="Click to toggle Jarvis Voice Assistant"
         >
           <span class="orb-ring orb-ring-outer" aria-hidden="true"></span>
           <span class="orb-ring orb-ring-dashed" aria-hidden="true"></span>
@@ -35,11 +35,33 @@
           </span>
         </button>
 
-        <p id="orb-label" class="orb-label">Standing by for active tab</p>
+        <p id="orb-label" class="orb-label">Standing by — click Start Voice or Test Connection</p>
+
+        <div class="active-timer-track" aria-hidden="true">
+          <div id="active-timer-fill" class="active-timer-fill"></div>
+        </div>
+
+        <div id="transcript-box" class="transcript-box" aria-live="polite">
+          <span class="transcript-caption">Wake-words:</span>
+          <span id="transcript-text" class="transcript-text">Jarvis · Assistant · Джарвис · Көмек</span>
+        </div>
 
         <div class="module-chips" aria-label="Subsystem readiness">
-          <span class="chip">Voice: Standby</span>
+          <span id="voice-chip" class="chip" data-state="off">Voice: Off</span>
           <span class="chip">Head-Track: Standby</span>
+        </div>
+      </section>
+
+      <section class="voice-controls" aria-label="Voice assistant settings">
+        <button id="voice-toggle-btn" class="voice-btn" type="button" data-active="false">
+          <span class="btn-icon" aria-hidden="true">&#x1F3A4;</span>
+          <span id="voice-toggle-label">Start Jarvis Voice</span>
+        </button>
+
+        <div class="lang-bar" role="group" aria-label="Voice recognition language">
+          <button class="lang-btn" type="button" data-lang="en-US" aria-pressed="true">EN</button>
+          <button class="lang-btn" type="button" data-lang="ru-RU" aria-pressed="false">RU</button>
+          <button class="lang-btn" type="button" data-lang="kk-KZ" aria-pressed="false">KZ</button>
         </div>
       </section>
 

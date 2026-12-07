@@ -1,0 +1,598 @@
+// Qolqanat "Jarvis" Voice Assistant Engine
+// Runs inside the MV3 Side Panel using Web Speech API (SpeechRecognition + speechSynthesis).
+// Features: continuous listening, EN/RU/KK switching, wake-word + 8s active window,
+// chained commands, automatic restart, and strict dual-layer TTS self-echo muting.
+
+import { extractWakeWord, parseVoiceCommand } from './voiceParser.js';
+
+export const SUPPORTED_LANGUAGES = {
+  'en-US': {
+    code: 'en-US',
+    short: 'EN',
+    label: 'English',
+    prompts: {
+      wake: 'Listening',
+      sleep: 'Standing by',
+      numbersShown: 'Numbers ready',
+      numbersHidden: 'Numbers hidden',
+      clicked: (n) => `Clicked ${n}`,
+      scrolled: (dir) => `Scrolling ${dir}`,
+      back: 'Going back',
+      typed: 'Text entered',
+      notUnderstood: 'Say that again',
+    },
+  },
+  'ru-RU': {
+    code: 'ru-RU',
+    short: 'RU',
+    label: 'Русский',
+    prompts: {
+      wake: 'Слушаю',
+      sleep: 'Жду команду',
+      numbersShown: 'Номера показаны',
+      numbersHidden: 'Номера скрыты',
+      clicked: (n) => `Нажато ${n}`,
+      scrolled: (dir) => (dir === 'up' ? 'Листаю вверх' : 'Листаю вниз'),
+      back: 'Назад',
+      typed: 'Текст введён',
+      notUnderstood: 'Повтори команду',
+    },
+  },
+  'kk-KZ': {
+    code: 'kk-KZ',
+    short: 'KZ',
+    label: 'Қазақша',
+    prompts: {
+      wake: 'Тыңдап тұрмын',
+      sleep: 'Күту режимі',
+      numbersShown: 'Нөмірлер көрсетілді',
+      numbersHidden: 'Нөмірлер жасырылды',
+      clicked: (n) => `${n} басылды`,
+      scrolled: (dir) => (dir === 'up' ? 'Жоғары' : 'Төмен'),
+      back: 'Артқа',
+      typed: 'Мәтін енгізілді',
+      notUnderstood: 'Қайталап айтыңыз',
+    },
+  },
+};
+
+const ACTIVE_WINDOW_MS = 8000;
+const ECHO_COOLDOWN_MS = 400;
+const RESTART_BACKOFF_MS = 280;
+const FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture']);
+
+export class JarvisVoiceAssistant {
+  constructor({
+    lang = 'en-US',
+    onStateChange = () => {},
+    onTranscript = () => {},
+    onCommand = async () => ({ ok: true }),
+    onLog = () => {},
+    onActiveTimerTick = () => {},
+  } = {}) {
+    this.lang = SUPPORTED_LANGUAGES[lang] ? lang : 'en-US';
+    this.onStateChange = onStateChange;
+    this.onTranscript = onTranscript;
+    this.onCommand = onCommand;
+    this.onLog = onLog;
+    this.onActiveTimerTick = onActiveTimerTick;
+
+    this.enabled = false;
+    this.micEnabled = false;
+    this.mode = 'off'; // 'off' | 'standby' | 'listening' | 'speaking' | 'error'
+    this.isSpeaking = false;
+    this.ignoreUntilTs = 0;
+
+    this.recognition = null;
+    this.recognitionRunning = false;
+    this.intentionalStop = false;
+
+    this.activeTimeoutId = null;
+    this.activeTickIntervalId = null;
+    this.activeExpiresAt = 0;
+    this.restartTimerId = null;
+    this.ttsWatchdogId = null;
+    this.ttsCooldownTimerId = null;
+
+    this.lastProcessedKey = '';
+    this.lastProcessedTs = 0;
+  }
+
+  getSpeechRecognitionCtor() {
+    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }
+
+  getLanguageConfig() {
+    return SUPPORTED_LANGUAGES[this.lang] || SUPPORTED_LANGUAGES['en-US'];
+  }
+
+  setMode(nextMode, detail = '') {
+    this.mode = nextMode;
+    this.onStateChange({
+      mode: this.mode,
+      enabled: this.enabled,
+      lang: this.lang,
+      isSpeaking: this.isSpeaking,
+      detail,
+    });
+  }
+
+  async setLanguage(nextLang) {
+    if (!SUPPORTED_LANGUAGES[nextLang]) return;
+    const prevLang = this.lang;
+    this.lang = nextLang;
+
+    if (prevLang !== nextLang) {
+      this.onLog('SYS', `Voice language switched to ${SUPPORTED_LANGUAGES[nextLang].label} (${nextLang})`);
+    }
+
+    if (this.enabled && this.micEnabled) {
+      // Restart recognition with the updated language tag
+      this.stopRecognitionInternal(true);
+      if (!this.isSpeaking) {
+        this.scheduleRestart(120);
+      }
+    }
+    this.setMode(this.mode, `Language: ${SUPPORTED_LANGUAGES[nextLang].short}`);
+  }
+
+  async ensureMicrophonePermission() {
+    if (!navigator.mediaDevices?.getUserMedia) return true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      return true;
+    } catch (err) {
+      this.onLog(
+        'ERR',
+        `Microphone access denied (${err?.name || 'PermissionError'}). Allow microphone for this extension in Chrome settings.`
+      );
+      return false;
+    }
+  }
+
+  async start({ skipPermissionCheck = false } = {}) {
+    if (this.enabled) return true;
+
+    const SpeechRecognitionCtor = this.getSpeechRecognitionCtor();
+    if (!SpeechRecognitionCtor) {
+      this.setMode('error', 'SpeechRecognition API unavailable in this browser');
+      this.onLog('ERR', 'Web Speech API (SpeechRecognition) is not supported in this browser.');
+      return false;
+    }
+
+    if (!skipPermissionCheck) {
+      const hasMic = await this.ensureMicrophonePermission();
+      if (!hasMic) {
+        this.setMode('error', 'Microphone permission required');
+        return false;
+      }
+    }
+
+    this.enabled = true;
+    this.micEnabled = true;
+    this.setMode('standby', `Listening for wake-word (${this.getLanguageConfig().short})`);
+    this.onLog('SYS', `Jarvis Voice enabled (${this.lang}). Say "Jarvis", "Assistant", "Джарвис", or "Көмек".`);
+    this.startRecognitionInternal();
+    return true;
+  }
+
+  stop() {
+    this.enabled = false;
+    this.micEnabled = false;
+    this.clearActiveWindow();
+    this.clearRestartTimer();
+    this.clearTtsTimers();
+    this.stopRecognitionInternal(true);
+    if (window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+    this.isSpeaking = false;
+    this.setMode('off', 'Voice assistant paused');
+    this.onLog('SYS', 'Jarvis Voice stopped.');
+  }
+
+  // =========================================================================
+  // SpeechRecognition Lifecycle (continuous + auto-restart)
+  // =========================================================================
+
+  clearRestartTimer() {
+    if (this.restartTimerId !== null) {
+      window.clearTimeout(this.restartTimerId);
+      this.restartTimerId = null;
+    }
+  }
+
+  scheduleRestart(delayMs = RESTART_BACKOFF_MS) {
+    this.clearRestartTimer();
+    if (!this.enabled || this.isSpeaking) return;
+
+    this.restartTimerId = window.setTimeout(() => {
+      this.restartTimerId = null;
+      if (this.enabled && !this.isSpeaking && !this.recognitionRunning) {
+        this.startRecognitionInternal();
+      }
+    }, delayMs);
+  }
+
+  stopRecognitionInternal(intentional = true) {
+    this.intentionalStop = intentional;
+    if (!this.recognition) return;
+    try {
+      this.recognition.abort();
+    } catch {
+      try {
+        this.recognition.stop();
+      } catch {
+        // Ignore already-stopped recognition instance
+      }
+    }
+    this.recognitionRunning = false;
+  }
+
+  startRecognitionInternal() {
+    if (!this.enabled || !this.micEnabled || this.isSpeaking || this.recognitionRunning) return;
+
+    const SpeechRecognitionCtor = this.getSpeechRecognitionCtor();
+    if (!SpeechRecognitionCtor) return;
+
+    const recognition = new SpeechRecognitionCtor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    recognition.lang = this.lang;
+
+    recognition.onstart = () => {
+      this.recognitionRunning = true;
+      this.intentionalStop = false;
+    };
+
+    recognition.onresult = (event) => {
+      // CRUCIAL ECHO GUARD: Ignore any speech captured while Jarvis is speaking or during echo tail
+      if (this.shouldIgnoreInput()) {
+        return;
+      }
+
+      let interimText = '';
+      let finalText = '';
+
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        const transcript = result[0]?.transcript || '';
+        if (result.isFinal) {
+          finalText += ` ${transcript}`;
+        } else {
+          interimText += ` ${transcript}`;
+        }
+      }
+
+      if (interimText.trim()) {
+        this.handleTranscript(interimText.trim(), { isFinal: false });
+      }
+      if (finalText.trim()) {
+        this.handleTranscript(finalText.trim(), { isFinal: true });
+      }
+    };
+
+    recognition.onerror = (event) => {
+      const code = event?.error || 'unknown';
+      this.recognitionRunning = false;
+
+      if (this.intentionalStop || this.isSpeaking) {
+        return;
+      }
+
+      if (FATAL_ERRORS.has(code)) {
+        this.enabled = false;
+        this.clearActiveWindow();
+        this.setMode('error', `Mic error: ${code}`);
+        this.onLog('ERR', `SpeechRecognition stopped (${code}). Check Chrome microphone permissions.`);
+        return;
+      }
+
+      // Recoverable errors: no-speech, network, aborted
+      if (code !== 'no-speech' && code !== 'aborted') {
+        this.onLog('SYS', `SpeechRecognition recoverable error (${code}); restarting...`);
+      }
+      this.scheduleRestart(RESTART_BACKOFF_MS);
+    };
+
+    recognition.onend = () => {
+      this.recognitionRunning = false;
+      if (!this.enabled || this.isSpeaking) return;
+      // Auto-restart continuous recognition cleanly
+      this.scheduleRestart(RESTART_BACKOFF_MS);
+    };
+
+    this.recognition = recognition;
+    try {
+      recognition.start();
+    } catch {
+      this.recognitionRunning = false;
+      this.scheduleRestart(500);
+    }
+  }
+
+  // =========================================================================
+  // Dual-Layer TTS Self-Echo Guard
+  // =========================================================================
+
+  shouldIgnoreInput() {
+    if (this.isSpeaking) return true;
+    if (Date.now() < this.ignoreUntilTs) return true;
+    return false;
+  }
+
+  clearTtsTimers() {
+    if (this.ttsWatchdogId !== null) {
+      window.clearTimeout(this.ttsWatchdogId);
+      this.ttsWatchdogId = null;
+    }
+    if (this.ttsCooldownTimerId !== null) {
+      window.clearTimeout(this.ttsCooldownTimerId);
+      this.ttsCooldownTimerId = null;
+    }
+  }
+
+  pickBestVoice(langCode) {
+    if (!window.speechSynthesis?.getVoices) return null;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
+    const base = langCode.split('-')[0].toLowerCase();
+    return (
+      voices.find((v) => v.lang?.toLowerCase() === langCode.toLowerCase()) ||
+      voices.find((v) => v.lang?.toLowerCase().startsWith(base)) ||
+      null
+    );
+  }
+
+  /**
+   * Speaks a short confirmation via window.speechSynthesis while muting/pausing
+   * SpeechRecognition so Jarvis NEVER triggers on its own voice.
+   */
+  speak(text, { returnToMode = null } = {}) {
+    if (!text) return Promise.resolve();
+
+    const targetModeAfter = returnToMode || (this.activeTimeoutId ? 'listening' : 'standby');
+
+    // 1. Immediately mute recognition BEFORE speaking
+    this.isSpeaking = true;
+    this.clearRestartTimer();
+    this.clearTtsTimers();
+    this.stopRecognitionInternal(true);
+    this.setMode('speaking', `Speaking: "${text}"`);
+
+    return new Promise((resolve) => {
+      let finished = false;
+
+      const finishSpeech = (fromWatchdog = false) => {
+        if (finished) return;
+        finished = true;
+        this.clearTtsTimers();
+
+        if (fromWatchdog && window.speechSynthesis) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            // Ignore cancel failure
+          }
+        }
+
+        // Keep brief acoustic echo-tail guard after speaker stops
+        this.ignoreUntilTs = Date.now() + ECHO_COOLDOWN_MS;
+
+        this.ttsCooldownTimerId = window.setTimeout(() => {
+          this.ttsCooldownTimerId = null;
+          this.isSpeaking = false;
+          this.ignoreUntilTs = 0;
+
+          if (this.enabled) {
+            const stayListening = targetModeAfter === 'listening' && this.activeExpiresAt > 0;
+            if (stayListening) {
+              // Give the user a full 8-second window after Jarvis finishes speaking
+              this.enterActiveWindow(ACTIVE_WINDOW_MS);
+            } else {
+              this.setMode('standby', 'Standing by for wake-word');
+            }
+            this.startRecognitionInternal();
+          } else {
+            this.setMode('off', 'Voice assistant paused');
+          }
+          resolve();
+        }, ECHO_COOLDOWN_MS);
+      };
+
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') {
+        finishSpeech();
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new window.SpeechSynthesisUtterance(text);
+        utterance.lang = this.lang;
+        utterance.rate = 1.05;
+        utterance.pitch = 1.0;
+
+        const matchedVoice = this.pickBestVoice(this.lang);
+        if (matchedVoice) {
+          utterance.voice = matchedVoice;
+        }
+
+        utterance.onend = () => finishSpeech(false);
+        utterance.onerror = () => finishSpeech(false);
+
+        // Watchdog guarantees mic never stays stuck muted if Chrome drops onend
+        const watchdogMs = Math.max(2800, text.length * 160);
+        this.ttsWatchdogId = window.setTimeout(() => finishSpeech(true), watchdogMs);
+
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        finishSpeech();
+      }
+    });
+  }
+
+  // =========================================================================
+  // 8-Second Active Command Window
+  // =========================================================================
+
+  clearActiveWindow() {
+    if (this.activeTimeoutId !== null) {
+      window.clearTimeout(this.activeTimeoutId);
+      this.activeTimeoutId = null;
+    }
+    if (this.activeTickIntervalId !== null) {
+      window.clearInterval(this.activeTickIntervalId);
+      this.activeTickIntervalId = null;
+    }
+    this.activeExpiresAt = 0;
+    this.onActiveTimerTick(0, ACTIVE_WINDOW_MS);
+  }
+
+  enterActiveWindow(durationMs = ACTIVE_WINDOW_MS) {
+    this.clearActiveWindow();
+    this.activeExpiresAt = Date.now() + durationMs;
+    this.onActiveTimerTick(durationMs, durationMs);
+
+    if (!this.isSpeaking) {
+      this.setMode('listening', 'Listening for command (8s)...');
+    }
+
+    this.activeTickIntervalId = window.setInterval(() => {
+      const remaining = Math.max(0, this.activeExpiresAt - Date.now());
+      this.onActiveTimerTick(remaining, durationMs);
+    }, 100);
+
+    this.activeTimeoutId = window.setTimeout(() => {
+      this.clearActiveWindow();
+      if (this.enabled && !this.isSpeaking) {
+        this.setMode('standby', 'Active window ended — standing by');
+        this.onLog('SYS', 'Active window timed out (8s). Returned to wake-word standby.');
+      }
+    }, durationMs);
+  }
+
+  // =========================================================================
+  // Transcript Processing & Command Execution
+  // =========================================================================
+
+  isDuplicateUtterance(key) {
+    const now = Date.now();
+    if (key === this.lastProcessedKey && now - this.lastProcessedTs < 900) {
+      return true;
+    }
+    this.lastProcessedKey = key;
+    this.lastProcessedTs = now;
+    return false;
+  }
+
+  async handleTranscript(rawText, { isFinal = true } = {}) {
+    const text = String(rawText || '').trim();
+    if (!text) return { ignored: true, reason: 'empty' };
+
+    if (this.shouldIgnoreInput()) {
+      this.onLog('SYS', `[Muted during TTS] Ignored self-echo: "${text}"`);
+      return { ignored: true, reason: 'tts_muted' };
+    }
+
+    this.onTranscript({ text, isFinal, mode: this.mode });
+
+    // Only execute commands on final results to avoid partial misfires on interim dictation
+    if (!isFinal) {
+      return { ignored: false, interim: true };
+    }
+
+    if (this.isDuplicateUtterance(text.toLowerCase())) {
+      return { ignored: true, reason: 'duplicate' };
+    }
+
+    const wake = extractWakeWord(text);
+    const inActiveMode = this.mode === 'listening' || Date.now() < this.activeExpiresAt;
+
+    // Standby mode: require wake-word
+    if (!inActiveMode) {
+      if (!wake.matched) {
+        return { ignored: true, reason: 'standby_no_wakeword' };
+      }
+
+      this.onLog('VOICE', `Wake-word detected: "${wake.wakeWord}"`);
+      this.enterActiveWindow(ACTIVE_WINDOW_MS);
+
+      // Chained command: e.g., "Jarvis, click three"
+      if (wake.remainder) {
+        const chainedCmd = parseVoiceCommand(wake.remainder);
+        if (chainedCmd) {
+          return this.executeParsedCommand(chainedCmd);
+        }
+      }
+
+      // Pure wake-word: reply via TTS ("Listening" / "Слушаю" / "Тыңдап тұрмын")
+      await this.speak(this.getLanguageConfig().prompts.wake, { returnToMode: 'listening' });
+      return { woke: true, command: null };
+    }
+
+    // Already in active command mode (strip optional repeated wake-word)
+    const commandText = wake.matched && wake.remainder ? wake.remainder : text;
+
+    // If user simply repeated the wake word while active, refresh 8s timer & confirm
+    if (wake.matched && !wake.remainder) {
+      this.enterActiveWindow(ACTIVE_WINDOW_MS);
+      await this.speak(this.getLanguageConfig().prompts.wake, { returnToMode: 'listening' });
+      return { woke: true, refreshed: true };
+    }
+
+    const cmd = parseVoiceCommand(commandText);
+    if (!cmd) {
+      this.onLog('VOICE', `Heard "${commandText}" (no matching command)`);
+      return { matched: false, transcript: commandText };
+    }
+
+    return this.executeParsedCommand(cmd);
+  }
+
+  async executeParsedCommand(cmd) {
+    const prompts = this.getLanguageConfig().prompts;
+
+    if (cmd.type === 'SLEEP') {
+      this.clearActiveWindow();
+      this.onLog('VOICE', `Command: SLEEP ("${cmd.raw}")`);
+      await this.speak(prompts.sleep, { returnToMode: 'standby' });
+      return { executed: true, command: cmd };
+    }
+
+    // Keep active mode alive for another 8s so user can chain follow-up commands
+    this.enterActiveWindow(ACTIVE_WINDOW_MS);
+    this.onLog('VOICE', `Command: ${cmd.type} ("${cmd.raw}")`);
+
+    const outcome = await this.onCommand(cmd);
+
+    if (outcome?.ok) {
+      let reply = '';
+      if (cmd.type === 'SHOW_NUMBERS') reply = prompts.numbersShown;
+      else if (cmd.type === 'HIDE_NUMBERS') reply = prompts.numbersHidden;
+      else if (cmd.type === 'CLICK_NUMBER') reply = prompts.clicked(cmd.number);
+      else if (cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
+      else if (cmd.type === 'NAV_BACK') reply = prompts.back;
+      else if (cmd.type === 'TYPE_TEXT') reply = prompts.typed;
+
+      if (reply) {
+        await this.speak(reply, { returnToMode: 'listening' });
+      }
+    }
+
+    return { executed: true, command: cmd, outcome };
+  }
+
+  /**
+   * Public simulation hook for mic-less demos & automated live E2E tests.
+   * Passes through the exact same echo-guard, wake-word, and parser pipeline.
+   */
+  simulateTranscript(text, { isFinal = true } = {}) {
+    if (!this.enabled) {
+      this.enabled = true;
+      this.setMode('standby', 'Simulated voice mode active');
+    }
+    return this.handleTranscript(text, { isFinal });
+  }
+}

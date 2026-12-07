@@ -1,9 +1,20 @@
 // Qolqanat Side Panel Controller
-// Manages assistant UI state, command log, and messaging to active tab content.js.
+// Integrates the Jarvis Voice Assistant (Wake-Word + EN/RU/KK + TTS self-echo guard)
+// with the MV3 active-tab interaction bridge (content.js).
+
+import { JarvisVoiceAssistant, SUPPORTED_LANGUAGES } from './voiceAssistant.js';
 
 const statusOrb = document.getElementById('status-orb');
 const statusPill = document.getElementById('status-pill');
 const orbLabel = document.getElementById('orb-label');
+const activeTimerFill = document.getElementById('active-timer-fill');
+const transcriptBox = document.getElementById('transcript-box');
+const transcriptText = document.getElementById('transcript-text');
+const voiceChip = document.getElementById('voice-chip');
+const voiceToggleBtn = document.getElementById('voice-toggle-btn');
+const voiceToggleLabel = document.getElementById('voice-toggle-label');
+const langButtons = Array.from(document.querySelectorAll('.lang-btn'));
+
 const testBtn = document.getElementById('test-connection-btn');
 const toggleNumbersBtn = document.getElementById('toggle-numbers-btn');
 const scrollUpBtn = document.getElementById('scroll-up-btn');
@@ -20,6 +31,9 @@ let numbersShown = false;
 
 const STATE_PILL_TEXT = {
   idle: 'READY',
+  standby: 'STANDBY',
+  listening: 'LISTENING',
+  speaking: 'SPEAKING',
   pinging: 'ACTIVE',
   connected: 'LINK OK',
   error: 'BLOCKED',
@@ -56,7 +70,9 @@ function setUIState(state, labelText, autoResetMs = 0) {
   statusOrb.dataset.state = state;
   statusPill.dataset.state = state;
   statusPill.textContent = STATE_PILL_TEXT[state] || 'READY';
-  orbLabel.textContent = labelText;
+  if (labelText) {
+    orbLabel.textContent = labelText;
+  }
 
   if (resetStateTimer !== null) {
     window.clearTimeout(resetStateTimer);
@@ -65,10 +81,20 @@ function setUIState(state, labelText, autoResetMs = 0) {
 
   if (autoResetMs > 0) {
     resetStateTimer = window.setTimeout(() => {
-      statusOrb.dataset.state = 'idle';
-      statusPill.dataset.state = 'idle';
-      statusPill.textContent = STATE_PILL_TEXT.idle;
-      orbLabel.textContent = 'Standing by for active tab';
+      const fallbackState = voiceAssistant.enabled
+        ? voiceAssistant.mode === 'off'
+          ? 'standby'
+          : voiceAssistant.mode
+        : 'idle';
+      statusOrb.dataset.state = fallbackState;
+      statusPill.dataset.state = fallbackState;
+      statusPill.textContent = STATE_PILL_TEXT[fallbackState] || 'READY';
+      orbLabel.textContent =
+        fallbackState === 'listening'
+          ? 'Listening for command...'
+          : fallbackState === 'standby'
+            ? 'Standby — say "Jarvis", "Джарвис", or "Көмек"'
+            : 'Standing by for active tab';
       resetStateTimer = null;
     }, autoResetMs);
   }
@@ -140,6 +166,12 @@ async function sendToActiveTab(payload) {
   return { response, latencyMs, tab: activeTab };
 }
 
+function syncNumbersButton(visible, count = 0) {
+  numbersShown = Boolean(visible);
+  toggleNumbersBtn.dataset.active = String(numbersShown);
+  toggleNumbersBtn.textContent = numbersShown ? `Hide Numbers (${count})` : 'Show Numbers';
+}
+
 async function runTabCommand(payload, txSummary, onSuccess) {
   setUIState('pinging', `Running ${payload.type}...`);
   try {
@@ -147,9 +179,9 @@ async function runTabCommand(payload, txSummary, onSuccess) {
     const result = await sendToActiveTab(payload);
     if (result?.response?.status === 'OK') {
       onSuccess(result);
-    } else {
-      throw new Error(result?.response?.error || `Command ${payload.type} returned ${result?.response?.status}`);
+      return { ok: true, result };
     }
+    throw new Error(result?.response?.error || `Command ${payload.type} returned ${result?.response?.status}`);
   } catch (error) {
     const label =
       error?.code === 'RESTRICTED_URL'
@@ -157,13 +189,167 @@ async function runTabCommand(payload, txSummary, onSuccess) {
         : 'Command failed — see log';
     setUIState('error', label, 3000);
     appendLog('ERR', error instanceof Error ? error.message : String(error));
+    return { ok: false, error };
   }
 }
+
+async function executeNavigationBack() {
+  try {
+    const activeTab = await getTargetActiveTab();
+    if (!activeTab || typeof activeTab.id !== 'number') {
+      throw new Error('No active browser tab to navigate back.');
+    }
+    appendLog('TX', `chrome.tabs.goBack(Tab #${activeTab.id})`);
+    await chrome.tabs.goBack(activeTab.id);
+    setUIState('connected', 'Navigated back', 1800);
+    appendLog('RX', 'NAV_BACK OK');
+    return { ok: true };
+  } catch (error) {
+    setUIState('error', 'Cannot go back on this tab', 2400);
+    appendLog('ERR', error instanceof Error ? error.message : String(error));
+    return { ok: false, error };
+  }
+}
+
+// =========================================================================
+// Jarvis Voice Assistant Integration
+// =========================================================================
+
+async function handleVoiceCommand(cmd) {
+  switch (cmd.type) {
+    case 'SHOW_NUMBERS':
+      return runTabCommand({ type: 'SHOW_NUMBERS' }, 'SHOW_NUMBERS (voice)', ({ response, latencyMs }) => {
+        syncNumbersButton(true, response.count);
+        setUIState('connected', `Showing ${response.count} numbered targets`, 1800);
+        appendLog('RX', `SHOW_NUMBERS OK (${latencyMs} ms) — ${response.count} elements`);
+      });
+
+    case 'HIDE_NUMBERS':
+      return runTabCommand({ type: 'HIDE_NUMBERS' }, 'HIDE_NUMBERS (voice)', ({ latencyMs }) => {
+        syncNumbersButton(false, 0);
+        setUIState('connected', 'Number badges hidden', 1600);
+        appendLog('RX', `HIDE_NUMBERS OK (${latencyMs} ms)`);
+      });
+
+    case 'CLICK_NUMBER':
+      return runTabCommand(
+        { type: 'CLICK_NUMBER', number: cmd.number },
+        `CLICK_NUMBER(${cmd.number}) (voice)`,
+        ({ response }) => {
+          setUIState('connected', `Clicked #${cmd.number}: ${response.label}`, 1800);
+          appendLog('RX', `CLICK_NUMBER(${cmd.number}) OK -> <${response.tag}> "${response.label}"`);
+        }
+      );
+
+    case 'SCROLL':
+      return runTabCommand(
+        { type: 'SCROLL', direction: cmd.direction, amount: cmd.amount || 460 },
+        `SCROLL(${cmd.direction}) (voice)`,
+        ({ response }) => {
+          setUIState('connected', `Scrolled ${cmd.direction}`, 1400);
+          appendLog('RX', `SCROLL(${cmd.direction}) OK (scrollY=${response.scrollY})`);
+        }
+      );
+
+    case 'NAV_BACK':
+      return executeNavigationBack();
+
+    case 'TYPE_TEXT':
+      return runTabCommand(
+        { type: 'TYPE_TEXT', text: cmd.text, submit: Boolean(cmd.submit) },
+        `TYPE_TEXT("${cmd.text}"${cmd.submit ? ', submit' : ''}) (voice)`,
+        ({ response }) => {
+          setUIState('connected', `Typed "${response.text}"`, 1800);
+          appendLog('RX', `TYPE_TEXT OK -> "${response.text}"${response.submitted ? ' [submitted]' : ''}`);
+        }
+      );
+
+    case 'TRIGGER_MAGNET_CLICK':
+      return runTabCommand({ type: 'TRIGGER_MAGNET_CLICK' }, 'TRIGGER_MAGNET_CLICK (voice)', ({ response }) => {
+        setUIState('connected', `Magnet clicked: ${response.label}`, 1600);
+        appendLog('RX', `MAGNET_CLICK OK -> "${response.label}"`);
+      });
+
+    default:
+      return { ok: false };
+  }
+}
+
+const voiceAssistant = new JarvisVoiceAssistant({
+  lang: 'en-US',
+  onStateChange: ({ mode, enabled, lang, detail }) => {
+    voiceToggleBtn.dataset.active = String(enabled);
+    voiceToggleLabel.textContent = enabled ? 'Stop Jarvis Voice' : 'Start Jarvis Voice';
+
+    const langShort = SUPPORTED_LANGUAGES[lang]?.short || 'EN';
+    voiceChip.dataset.state = mode;
+    if (mode === 'off') voiceChip.textContent = `Voice: Off (${langShort})`;
+    else if (mode === 'standby') voiceChip.textContent = `Voice: Standby (${langShort})`;
+    else if (mode === 'listening') voiceChip.textContent = `Voice: Listening (${langShort})`;
+    else if (mode === 'speaking') voiceChip.textContent = `Voice: Speaking (Muted)`;
+    else voiceChip.textContent = `Voice: Error`;
+
+    const orbState = mode === 'off' ? 'idle' : mode;
+    setUIState(orbState, detail || orbLabel.textContent, 0);
+  },
+  onTranscript: ({ text, isFinal }) => {
+    transcriptBox.classList.toggle('is-interim', !isFinal);
+    transcriptText.textContent = `"${text}"`;
+  },
+  onCommand: handleVoiceCommand,
+  onLog: (kind, msg) => appendLog(kind, msg),
+  onActiveTimerTick: (remainingMs, totalMs) => {
+    const pct = totalMs > 0 ? Math.max(0, Math.min(100, (remainingMs / totalMs) * 100)) : 0;
+    activeTimerFill.style.width = `${pct}%`;
+  },
+});
+
+function updateLangButtonsUI(langCode) {
+  langButtons.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.lang === langCode));
+  });
+}
+
+async function selectLanguage(langCode) {
+  if (!SUPPORTED_LANGUAGES[langCode]) return;
+  updateLangButtonsUI(langCode);
+  await voiceAssistant.setLanguage(langCode);
+  try {
+    await chrome.storage.local.set({ qolqanatVoiceLang: langCode });
+  } catch {
+    // Storage optional in constrained contexts
+  }
+}
+
+async function restoreSavedLanguage() {
+  try {
+    const stored = await chrome.storage.local.get('qolqanatVoiceLang');
+    const saved = stored?.qolqanatVoiceLang;
+    if (saved && SUPPORTED_LANGUAGES[saved]) {
+      updateLangButtonsUI(saved);
+      await voiceAssistant.setLanguage(saved);
+    }
+  } catch {
+    // Ignore storage lookup issues
+  }
+}
+
+async function toggleVoiceAssistant() {
+  if (voiceAssistant.enabled) {
+    voiceAssistant.stop();
+  } else {
+    await voiceAssistant.start();
+  }
+}
+
+// =========================================================================
+// Manual Controls & Event Bindings
+// =========================================================================
 
 async function testPageConnection() {
   testBtn.disabled = true;
   await runTabCommand({ type: 'PING' }, 'PING -> Active Tab', ({ response, latencyMs }) => {
-    setUIState('connected', `Connected (${latencyMs} ms) — Viewport flashed`, 2500);
+    setUIState('connected', `Connected (${latencyMs} ms) — Viewport flashed`, 2200);
     appendLog('RX', `OK (${latencyMs} ms) from "${response.title || 'Active Page'}"`);
   });
   testBtn.disabled = false;
@@ -172,13 +358,11 @@ async function testPageConnection() {
 async function toggleNumbers() {
   const nextType = numbersShown ? 'HIDE_NUMBERS' : 'SHOW_NUMBERS';
   await runTabCommand({ type: nextType }, nextType, ({ response, latencyMs }) => {
-    numbersShown = Boolean(response.visible);
-    toggleNumbersBtn.dataset.active = String(numbersShown);
-    toggleNumbersBtn.textContent = numbersShown ? `Hide Numbers (${response.count})` : 'Show Numbers';
+    syncNumbersButton(response.visible, response.count);
     setUIState(
       'connected',
       numbersShown ? `Showing ${response.count} numbered targets` : 'Number badges hidden',
-      2000
+      1800
     );
     appendLog('RX', `${nextType} OK (${latencyMs} ms) — ${response.count} elements`);
   });
@@ -191,7 +375,7 @@ async function clickNumberFromInput() {
     return;
   }
   await runTabCommand({ type: 'CLICK_NUMBER', number: n }, `CLICK_NUMBER(${n})`, ({ response }) => {
-    setUIState('connected', `Clicked #${n}: ${response.label}`, 2200);
+    setUIState('connected', `Clicked #${n}: ${response.label}`, 2000);
     appendLog(
       'RX',
       `CLICK_NUMBER(${n}) OK -> <${response.tag}> "${response.label}"${response.isInput ? ' [active input]' : ''}`
@@ -209,18 +393,23 @@ async function typeTextFromInput(submit = false) {
     { type: 'TYPE_TEXT', text, submit },
     `TYPE_TEXT("${text}"${submit ? ', submit' : ''})`,
     ({ response }) => {
-      setUIState('connected', `Typed into <${response.tag}>`, 2000);
+      setUIState('connected', `Typed into <${response.tag}>`, 1800);
       appendLog('RX', `TYPE_TEXT OK -> "${response.text}"${response.submitted ? ' [submitted]' : ''}`);
     }
   );
 }
 
+voiceToggleBtn.addEventListener('click', toggleVoiceAssistant);
+statusOrb.addEventListener('click', toggleVoiceAssistant);
+langButtons.forEach((btn) => {
+  btn.addEventListener('click', () => selectLanguage(btn.dataset.lang));
+});
+
 testBtn.addEventListener('click', testPageConnection);
-statusOrb.addEventListener('click', testPageConnection);
 toggleNumbersBtn.addEventListener('click', toggleNumbers);
 scrollUpBtn.addEventListener('click', () =>
   runTabCommand({ type: 'SCROLL', direction: 'up', amount: 420 }, 'SCROLL(up, 420)', ({ response }) => {
-    setUIState('connected', 'Scrolled up smoothly', 1500);
+    setUIState('connected', 'Scrolled up smoothly', 1400);
     appendLog('RX', `SCROLL OK (scrollY=${response.scrollY})`);
   })
 );
@@ -229,7 +418,7 @@ scrollDownBtn.addEventListener('click', () =>
     { type: 'SCROLL', direction: 'down', amount: 420 },
     'SCROLL(down, 420)',
     ({ response }) => {
-      setUIState('connected', 'Scrolled down smoothly', 1500);
+      setUIState('connected', 'Scrolled down smoothly', 1400);
       appendLog('RX', `SCROLL OK (scrollY=${response.scrollY})`);
     }
   )
@@ -244,7 +433,20 @@ clearLogBtn.addEventListener('click', () => {
   appendLog('SYS', 'Command log cleared.');
 });
 
-// Expose clean messaging bridge for automated live E2E tests & upcoming voice/head modules
+// Expose clean bridges for automated live E2E tests & upcoming head-tracking module
 window.QolqanatBridge = { sendToActiveTab };
+window.QolqanatVoice = {
+  assistant: voiceAssistant,
+  setLanguage: selectLanguage,
+  simulateTranscript: (text, opts) => voiceAssistant.simulateTranscript(text, opts),
+  getState: () => ({
+    enabled: voiceAssistant.enabled,
+    mode: voiceAssistant.mode,
+    lang: voiceAssistant.lang,
+    isSpeaking: voiceAssistant.isSpeaking,
+    activeExpiresAt: voiceAssistant.activeExpiresAt,
+  }),
+};
 
-appendLog('SYS', 'Qolqanat Side Panel initialized (MV3). Ready for commands.');
+restoreSavedLanguage();
+appendLog('SYS', 'Qolqanat Jarvis Voice Assistant ready (EN / RU / KZ).');

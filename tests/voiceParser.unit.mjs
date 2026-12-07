@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import {
+  extractWakeWord,
+  parseSpokenNumber,
+  parseVoiceCommand,
+} from '../src/sidepanel/voiceParser.js';
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`  PASS  ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.error(`  FAIL  ${name}: ${err.message}`);
+  }
+}
+
+console.log('\n=== Qolqanat Voice Parser — Deterministic Unit Tests (EN / RU / KK) ===\n');
+
+test('Wake-word detection for EN, RU, and KK primary wake words', () => {
+  assert.equal(extractWakeWord('Jarvis').matched, true);
+  assert.equal(extractWakeWord('Assistant').matched, true);
+  assert.equal(extractWakeWord('Джарвис').matched, true);
+  assert.equal(extractWakeWord('Көмек').matched, true);
+  assert.equal(extractWakeWord('hello random sentence').matched, false);
+});
+
+test('Chained wake-word extraction ("Jarvis, click three")', () => {
+  const wake = extractWakeWord('Jarvis, click three');
+  assert.equal(wake.matched, true);
+  assert.equal(wake.wakeWord, 'jarvis');
+  assert.equal(wake.remainder, 'click three');
+  assert.deepEqual(parseVoiceCommand(wake.remainder), {
+    type: 'CLICK_NUMBER',
+    number: 3,
+    raw: 'click three',
+  });
+});
+
+test('Chained RU & KK wake-word commands', () => {
+  const ru = extractWakeWord('Джарвис, покажи номера');
+  assert.equal(ru.matched, true);
+  assert.equal(parseVoiceCommand(ru.remainder)?.type, 'SHOW_NUMBERS');
+
+  const kk = extractWakeWord('Көмек, екіні бас');
+  assert.equal(kk.matched, true);
+  assert.deepEqual(parseVoiceCommand(kk.remainder), {
+    type: 'CLICK_NUMBER',
+    number: 2,
+    raw: 'екіні бас',
+  });
+});
+
+test('Spoken numbers: digits & words across EN, RU, KK', () => {
+  assert.equal(parseSpokenNumber('one'), 1);
+  assert.equal(parseSpokenNumber('two'), 2);
+  assert.equal(parseSpokenNumber('three'), 3);
+  assert.equal(parseSpokenNumber('twenty four'), 24);
+  assert.equal(parseSpokenNumber('12'), 12);
+  assert.equal(parseSpokenNumber('три'), 3);
+  assert.equal(parseSpokenNumber('двадцать один'), 21);
+  assert.equal(parseSpokenNumber('үш'), 3);
+  assert.equal(parseSpokenNumber('он екі'), 12);
+  assert.equal(parseSpokenNumber('жиырма бес'), 25);
+});
+
+test('Show/Hide numbers commands (EN / RU / KK)', () => {
+  assert.equal(parseVoiceCommand('Show numbers')?.type, 'SHOW_NUMBERS');
+  assert.equal(parseVoiceCommand('Numbers')?.type, 'SHOW_NUMBERS');
+  assert.equal(parseVoiceCommand('Hide numbers')?.type, 'HIDE_NUMBERS');
+  assert.equal(parseVoiceCommand('скрой номера')?.type, 'HIDE_NUMBERS');
+  assert.equal(parseVoiceCommand('нөмірлерді көрсет')?.type, 'SHOW_NUMBERS');
+  assert.equal(parseVoiceCommand('нөмірлерді жасыр')?.type, 'HIDE_NUMBERS');
+});
+
+test('Click/Open/Bare number commands', () => {
+  assert.equal(parseVoiceCommand('Click 4')?.number, 4);
+  assert.equal(parseVoiceCommand('Open seven')?.number, 7);
+  assert.equal(parseVoiceCommand('three')?.number, 3);
+  assert.equal(parseVoiceCommand('нажми два')?.number, 2);
+  assert.equal(parseVoiceCommand('үшті бас')?.number, 3);
+});
+
+test('Scroll & Back navigation commands', () => {
+  assert.equal(parseVoiceCommand('Scroll down')?.direction, 'down');
+  assert.equal(parseVoiceCommand('Scroll up')?.direction, 'up');
+  assert.equal(parseVoiceCommand('листай вниз')?.direction, 'down');
+  assert.equal(parseVoiceCommand('жоғары')?.direction, 'up');
+  assert.equal(parseVoiceCommand('Back')?.type, 'NAV_BACK');
+  assert.equal(parseVoiceCommand('назад')?.type, 'NAV_BACK');
+  assert.equal(parseVoiceCommand('артқа')?.type, 'NAV_BACK');
+});
+
+test('Type & Search commands preserve dictated text', () => {
+  assert.deepEqual(parseVoiceCommand('Type Hello World'), {
+    type: 'TYPE_TEXT',
+    text: 'Hello World',
+    submit: false,
+    raw: 'Type Hello World',
+  });
+  assert.deepEqual(parseVoiceCommand('Search cartoons for kids'), {
+    type: 'TYPE_TEXT',
+    text: 'cartoons for kids',
+    submit: true,
+    raw: 'Search cartoons for kids',
+  });
+  assert.deepEqual(parseVoiceCommand('найди сказки на казахском'), {
+    type: 'TYPE_TEXT',
+    text: 'сказки на казахском',
+    submit: true,
+    raw: 'найди сказки на казахском',
+  });
+});
+
+test('Sleep / Stop returns SLEEP command', () => {
+  assert.equal(parseVoiceCommand('Sleep')?.type, 'SLEEP');
+  assert.equal(parseVoiceCommand('Stop')?.type, 'SLEEP');
+  assert.equal(parseVoiceCommand('Стоп')?.type, 'SLEEP');
+  assert.equal(parseVoiceCommand('Тоқта')?.type, 'SLEEP');
+});
+
+console.log(`\n=== Unit Summary: ${passed} passed, ${failed} failed ===\n`);
+if (failed > 0) process.exit(1);

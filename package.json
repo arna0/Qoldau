@@ -7,8 +7,9 @@
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build",
+    "test:unit": "node tests/voiceParser.unit.mjs",
     "test:live": "node tests/e2e.live.mjs",
-    "test": "npm run build && npm run test:live"
+    "test": "npm run test:unit && npm run build && npm run test:live"
   },
   "devDependencies": {
     "puppeteer-core": "^23.11.1",
