@@ -136,6 +136,12 @@ test('Natural speech alignment: polite fillers, "click number N" & ASR mishearin
   assert.equal(parseVoiceCommand('please show the numbers')?.type, 'SHOW_NUMBERS');
   assert.equal(parseVoiceCommand('click number 5')?.type, 'CLICK_NUMBER');
   assert.equal(parseVoiceCommand('click number 5')?.number, 5);
+  assert.equal(parseVoiceCommand('quick 5')?.number, 5);
+  assert.equal(parseVoiceCommand('clock 3')?.number, 3);
+  assert.equal(parseVoiceCommand('жми 2')?.number, 2);
+  assert.equal(parseVoiceCommand('тройка')?.number, 3);
+  assert.equal(parseVoiceCommand('for', { numbersVisible: true })?.number, 4);
+  assert.equal(parseVoiceCommand('tree', { numbersVisible: true })?.number, 3);
   assert.equal(parseVoiceCommand('number 3')?.type, 'CLICK_NUMBER');
   assert.equal(parseVoiceCommand('number 3')?.number, 3);
   assert.equal(parseVoiceCommand('press number two')?.number, 2);

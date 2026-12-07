@@ -527,6 +527,7 @@ async function restoreAiSettings() {
 
 const voiceAssistant = new JarvisVoiceAssistant({
   lang: 'en-US',
+  isNumbersVisible: () => numbersShown,
   interpretWithAI: async (text) => {
     if (!aiBrain.isReady()) return null;
     const page = await getPageContextForAI();
@@ -562,7 +563,10 @@ const voiceAssistant = new JarvisVoiceAssistant({
     if (matchedActionText) {
       if (!isFinal) matchedActionText.textContent = 'Listening...';
       else if (matchedAction) matchedActionText.textContent = matchedAction;
-      else matchedActionText.textContent = voiceAssistant.directMode ? 'Not recognized — try again' : 'Waiting for wake-word';
+      else
+        matchedActionText.textContent = voiceAssistant.directMode
+          ? 'Not recognized — try again'
+          : 'Say "Mila" first (or switch to Direct mode)';
     }
     if (aiReplyText && reply) {
       aiReplyText.textContent = reply;
@@ -642,9 +646,13 @@ async function toggleNumbers() {
   const nextType = numbersShown ? 'HIDE_NUMBERS' : 'SHOW_NUMBERS';
   await runTabCommand({ type: nextType }, nextType, ({ response, latencyMs }) => {
     syncNumbersButton(response.visible, response.count);
+    // When numbers appear and Voice is on, open an active listening window right away
+    if (numbersShown && voiceAssistant.enabled && !voiceAssistant.directMode) {
+      voiceAssistant.enterActiveWindow();
+    }
     setUIState(
       'connected',
-      numbersShown ? `Showing ${response.count} numbered targets` : 'Number badges hidden',
+      numbersShown ? `Showing ${response.count} numbered targets — say any number to click` : 'Number badges hidden',
       1800
     );
     appendLog('RX', `${nextType} OK (${latencyMs} ms) — ${response.count} elements`);

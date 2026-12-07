@@ -73,6 +73,7 @@ export class JarvisVoiceAssistant {
     onCriticalCancel = () => {},
     onPermissionNeeded = () => {},
     onAudioActivity = () => {},
+    isNumbersVisible = () => false,
     interpretWithAI = null,
     isAiFirst = () => false,
     onThinking = () => {},
@@ -87,6 +88,7 @@ export class JarvisVoiceAssistant {
     this.onCriticalCancel = onCriticalCancel;
     this.onPermissionNeeded = onPermissionNeeded;
     this.onAudioActivity = onAudioActivity;
+    this.isNumbersVisible = isNumbersVisible;
     this.interpretWithAI = interpretWithAI;
     this.isAiFirst = isAiFirst;
     this.onThinking = onThinking;
@@ -298,35 +300,52 @@ export class JarvisVoiceAssistant {
     const recognition = new SpeechRecognitionCtor();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 5;
     recognition.lang = this.lang;
 
     recognition.onstart = () => {
+      if (this.recognition !== recognition) return;
       this.recognitionRunning = true;
       this.intentionalStop = false;
     };
 
-    recognition.onsoundstart = () => this.onAudioActivity(true);
-    recognition.onspeechstart = () => this.onAudioActivity(true);
-    recognition.onsoundend = () => this.onAudioActivity(false);
-    recognition.onspeechend = () => this.onAudioActivity(false);
+    recognition.onsoundstart = () => {
+      if (this.recognition === recognition) this.onAudioActivity(true);
+    };
+    recognition.onspeechstart = () => {
+      if (this.recognition === recognition) this.onAudioActivity(true);
+    };
+    recognition.onsoundend = () => {
+      if (this.recognition === recognition) this.onAudioActivity(false);
+    };
+    recognition.onspeechend = () => {
+      if (this.recognition === recognition) this.onAudioActivity(false);
+    };
 
     recognition.onresult = (event) => {
-      // CRUCIAL ECHO GUARD: Ignore any speech captured while Jarvis is speaking or during echo tail
+      if (this.recognition !== recognition) return;
+      // CRUCIAL ECHO GUARD: Ignore any speech captured while Mila is speaking or during echo tail
       if (this.shouldIgnoreInput()) {
         return;
       }
 
       let interimText = '';
       let finalText = '';
+      const finalAlternatives = [];
 
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
-        const transcript = result[0]?.transcript || '';
+        const topTranscript = result[0]?.transcript || '';
         if (result.isFinal) {
-          finalText += ` ${transcript}`;
+          finalText += ` ${topTranscript}`;
+          for (let a = 0; a < result.length; a += 1) {
+            const alt = String(result[a]?.transcript || '').trim();
+            if (alt && !finalAlternatives.includes(alt)) {
+              finalAlternatives.push(alt);
+            }
+          }
         } else {
-          interimText += ` ${transcript}`;
+          interimText += ` ${topTranscript}`;
         }
       }
 
@@ -334,11 +353,12 @@ export class JarvisVoiceAssistant {
         this.handleTranscript(interimText.trim(), { isFinal: false });
       }
       if (finalText.trim()) {
-        this.handleTranscript(finalText.trim(), { isFinal: true });
+        this.handleTranscript(finalText.trim(), { isFinal: true, alternatives: finalAlternatives });
       }
     };
 
     recognition.onerror = (event) => {
+      if (this.recognition !== recognition) return;
       const code = event?.error || 'unknown';
       this.recognitionRunning = false;
 
@@ -364,6 +384,7 @@ export class JarvisVoiceAssistant {
     };
 
     recognition.onend = () => {
+      if (this.recognition !== recognition) return;
       this.recognitionRunning = false;
       if (!this.enabled || this.isSpeaking) return;
       // Auto-restart continuous recognition cleanly
@@ -453,12 +474,16 @@ export class JarvisVoiceAssistant {
           this.ignoreUntilTs = 0;
 
           if (this.enabled) {
-            const stayListening = targetModeAfter === 'listening' && this.activeExpiresAt > 0;
-            if (stayListening) {
-              // Give the user a full 8-second window after Jarvis finishes speaking
-              this.enterActiveWindow(ACTIVE_WINDOW_MS);
+            if (this.directMode) {
+              this.setMode('listening', 'Direct mode active — speak any command');
             } else {
-              this.setMode('standby', 'Standing by for wake-word');
+              const stayListening = targetModeAfter === 'listening' && this.activeExpiresAt > 0;
+              if (stayListening) {
+                // Give the user a full 8-second window after Mila finishes speaking
+                this.enterActiveWindow(ACTIVE_WINDOW_MS);
+              } else {
+                this.setMode('standby', 'Standing by for wake-word');
+              }
             }
             this.startRecognitionInternal();
           } else {
@@ -553,7 +578,7 @@ export class JarvisVoiceAssistant {
     return false;
   }
 
-  async handleTranscript(rawText, { isFinal = true } = {}) {
+  async handleTranscript(rawText, { isFinal = true, alternatives = [] } = {}) {
     const text = String(rawText || '').trim();
     if (!text) return { ignored: true, reason: 'empty' };
 
@@ -581,12 +606,35 @@ export class JarvisVoiceAssistant {
       return { ignored: true, reason: 'duplicate' };
     }
 
-    const wake = extractWakeWord(text);
-    const inActiveMode = this.directMode || this.mode === 'listening' || Date.now() < this.activeExpiresAt;
+    const candidates = [text, ...alternatives.filter((a) => a && a !== text)];
+    let wake = extractWakeWord(text);
+    if (!wake.matched && candidates.length > 1) {
+      for (let i = 1; i < candidates.length; i += 1) {
+        const altWake = extractWakeWord(candidates[i]);
+        if (altWake.matched) {
+          wake = altWake;
+          break;
+        }
+      }
+    }
 
-    // Standby mode: require wake-word
+    const inActiveMode = this.directMode || this.mode === 'listening' || Date.now() < this.activeExpiresAt;
+    const numbersVisible = Boolean(this.isNumbersVisible());
+
+    // Standby mode: normally require wake-word, EXCEPT when numbered badges are visibly shown on screen —
+    // let the user immediately say "click 5", "open 3", "5", or "hide numbers" without repeating "Mila"!
     if (!inActiveMode) {
       if (!wake.matched) {
+        if (numbersVisible) {
+          const directNumberCmd = this.findLocalCommand(candidates, { numbersVisible: true });
+          if (
+            directNumberCmd &&
+            (directNumberCmd.type === 'CLICK_NUMBER' || directNumberCmd.type === 'HIDE_NUMBERS')
+          ) {
+            this.enterActiveWindow(ACTIVE_WINDOW_MS);
+            return this.executeParsedCommand(directNumberCmd);
+          }
+        }
         this.onTranscript({ text, isFinal: true, mode: this.mode, matchedAction: null });
         return { ignored: true, reason: 'standby_no_wakeword' };
       }
@@ -596,7 +644,14 @@ export class JarvisVoiceAssistant {
 
       // Chained command: e.g., "Mila, click three"
       if (wake.remainder) {
-        const chainedCmd = await this.resolveCommand(wake.remainder);
+        const remainderCandidates = [wake.remainder];
+        for (const alt of candidates) {
+          const w = extractWakeWord(alt);
+          if (w.matched && w.remainder && !remainderCandidates.includes(w.remainder)) {
+            remainderCandidates.push(w.remainder);
+          }
+        }
+        const chainedCmd = await this.resolveCommand(wake.remainder, remainderCandidates);
         if (chainedCmd) {
           return this.executeParsedCommand(chainedCmd);
         }
@@ -623,7 +678,16 @@ export class JarvisVoiceAssistant {
       return { woke: true, refreshed: true };
     }
 
-    const cmd = await this.resolveCommand(commandText);
+    const commandCandidates = [commandText];
+    for (const alt of candidates) {
+      const w = extractWakeWord(alt);
+      const cleaned = w.matched && w.remainder ? w.remainder : alt;
+      if (cleaned && !commandCandidates.includes(cleaned)) {
+        commandCandidates.push(cleaned);
+      }
+    }
+
+    const cmd = await this.resolveCommand(commandText, commandCandidates);
     if (!cmd) {
       this.onTranscript({ text: commandText, isFinal: true, mode: this.mode, matchedAction: 'No match' });
       this.onLog('VOICE', `Heard "${commandText}" (no matching command)`);
@@ -633,14 +697,30 @@ export class JarvisVoiceAssistant {
     return this.executeParsedCommand(cmd);
   }
 
+  findLocalCommand(candidates, { numbersVisible = Boolean(this.isNumbersVisible()) } = {}) {
+    for (const phrase of candidates) {
+      const parsed = parseVoiceCommand(phrase, { numbersVisible });
+      if (parsed) return parsed;
+    }
+    return null;
+  }
+
   /**
-   * Resolves a phrase into a command: Gemini AI (dynamic, any wording) when configured,
-   * with the instant offline deterministic parser as a fast path and safety fallback.
+   * Resolves a phrase into a command: instant offline deterministic execution for explicit
+   * number clicks / badges / sleep, and Gemini AI for dynamic natural requests & answers.
    */
-  async resolveCommand(text) {
-    const local = parseVoiceCommand(text);
-    // Sleep/stop must always work instantly, even offline
-    if (local?.type === 'SLEEP') return local;
+  async resolveCommand(text, candidates = [text]) {
+    const local = this.findLocalCommand(candidates);
+    // Explicit number clicks, badge toggles, and sleep execute instantly (<10ms) even when AI is enabled
+    if (
+      local &&
+      (local.type === 'SLEEP' ||
+        local.type === 'CLICK_NUMBER' ||
+        local.type === 'SHOW_NUMBERS' ||
+        local.type === 'HIDE_NUMBERS')
+    ) {
+      return local;
+    }
 
     const aiAvailable = typeof this.interpretWithAI === 'function';
     if (aiAvailable && (!local || this.isAiFirst())) {

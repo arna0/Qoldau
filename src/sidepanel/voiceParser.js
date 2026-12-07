@@ -62,6 +62,8 @@ const SINGLE_NUMBER_WORDS = {
   nineteen: 19,
 
   // Russian
+  раз: 1,
+  единица: 1,
   один: 1,
   одна: 1,
   одну: 1,
@@ -70,26 +72,48 @@ const SINGLE_NUMBER_WORDS = {
   первое: 1,
   два: 2,
   две: 2,
+  двойка: 2,
   второй: 2,
   вторую: 2,
   три: 3,
+  тройка: 3,
   третий: 3,
   третью: 3,
   четыре: 4,
+  четверка: 4,
+  четвёрка: 4,
   четвертый: 4,
   четвёртый: 4,
+  четвертую: 4,
+  четвёртую: 4,
   пять: 5,
+  пятерка: 5,
+  пятёрка: 5,
   пятый: 5,
+  пятую: 5,
   шесть: 6,
+  шестерка: 6,
+  шестёрка: 6,
   шестой: 6,
+  шестую: 6,
   семь: 7,
+  семерка: 7,
+  семёрка: 7,
   седьмой: 7,
+  седьмую: 7,
   восемь: 8,
+  восьмерка: 8,
+  восьмёрка: 8,
   восьмой: 8,
+  восьмую: 8,
   девять: 9,
+  девятка: 9,
   девятый: 9,
+  девятую: 9,
   десять: 10,
+  десятка: 10,
   десятый: 10,
+  десятую: 10,
   одиннадцать: 11,
   двенадцать: 12,
   тринадцать: 13,
@@ -221,7 +245,7 @@ export function parseSpokenNumber(rawFragment, { allowHomophones = false } = {})
   const clean = normalizeSpeechText(rawFragment).replace(/[#№]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) return null;
 
-  const digitMatch = clean.match(/\b(\d{1,3})\b/);
+  const digitMatch = clean.match(/\b(\d{1,3})(?:st|nd|rd|th)?\b/i);
   if (digitMatch) {
     const val = Number(digitMatch[1]);
     return val >= 1 ? val : null;
@@ -270,7 +294,7 @@ export function isCriticalCancelPhrase(rawText) {
  * Deterministically maps natural spoken phrases (EN / RU / KK) into structured actions.
  * Handles polite fillers and real Chrome ASR variations gracefully.
  */
-export function parseVoiceCommand(rawText) {
+export function parseVoiceCommand(rawText, { numbersVisible = false } = {}) {
   const originalTrimmed = String(rawText || '').trim();
   const normalized = normalizeSpeechText(rawText);
   const text = stripFillers(normalized);
@@ -313,7 +337,7 @@ export function parseVoiceCommand(rawText) {
 
   // 3. Explicit Click / Open [number] BEFORE Show Numbers so "click number 5" or "number 3" never triggers SHOW_NUMBERS!
   const clickPrefixMatch = text.match(
-    /(?:^|\s)(?:click|clicked|open|press|select|choose|tap|pick|number|нажми|нажать|открой|открыть|кликни|выбери|номер|бас|аш|таңда)\s+(?:number\s+|номер\s+|нөмір\s+)?(.+)$/i
+    /(?:^|\s)(?:click|clicked|clique|clock|quick|clip|flick|kick|tick|open|press|select|choose|tap|pick|hit|push|go to|number|жми|нажми|нажать|нажимать|открой|открыть|клик|кликни|тыкни|выбери|выбрать|номер|бас|басып|аш|таңда)\s+(?:number\s+|номер\s+|нөмір\s+)?(.+)$/i
   );
   if (clickPrefixMatch) {
     const num = parseSpokenNumber(clickPrefixMatch[1], { allowHomophones: true });
@@ -389,9 +413,10 @@ export function parseVoiceCommand(rawText) {
   }
 
   // 8. Bare number (e.g. "three", "3", "два", "екі")
+  // When numbered badges are visible on screen, also accept common ASR homophones ("to"->2, "tree"->3, "for"->4)
   const tokens = text.split(' ').filter(Boolean);
   if (tokens.length <= 2) {
-    const bareNum = parseSpokenNumber(text, { allowHomophones: false });
+    const bareNum = parseSpokenNumber(text, { allowHomophones: Boolean(numbersVisible) });
     if (bareNum !== null) {
       return { type: 'CLICK_NUMBER', number: bareNum, raw: originalTrimmed };
     }

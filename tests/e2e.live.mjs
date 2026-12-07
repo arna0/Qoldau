@@ -611,6 +611,19 @@ async function main() {
       const sleepState = await sidepanelPage.evaluate(() => window.QolqanatVoice.getState());
       assert.equal(sleepState.mode, 'standby');
 
+      // While numbered badges are visibly shown, saying "click 1" even from standby MUST click immediately!
+      const standbyBefore = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
+      await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('click 1', { isFinal: true })
+      );
+      const standbyAfter = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
+      assert.equal(standbyAfter, standbyBefore + 1, 'Saying "click 1" while numbers are visible should click even from standby');
+
+      // Return to standby before testing Kazakh wake-word chained command
+      await sidepanelPage.evaluate(() =>
+        window.QolqanatVoice.simulateTranscript('Стоп', { isFinal: true })
+      );
+
       // Switch to Kazakh & run chained wake-word command "Көмек, бірді бас" (clicks element #1: Play Video)
       await sidepanelPage.click('.lang-btn[data-lang="kk-KZ"]');
       const beforeClicks = await demoPage.evaluate(() => window.__TEST_EVENTS__.playClicks);
