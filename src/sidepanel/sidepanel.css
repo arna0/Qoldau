@@ -1,60 +1,58 @@
-/* Tirek — Canva Black-Purple-Magenta Accessible Design System
- * Inspired by Canva template EAGMnir9-ow ("Black Purple Gradient"):
- * - Deep black-violet gradient canvas (#120326 -> #0A0216 -> #1A0533)
- * - Vibrant magenta-to-purple CTA gradient (#D90B7E -> #B00B8C -> #7C0B9E)
- * - Signature two-weight split hero headline (Light White + Bold Vivid Orchid #DF36B0)
- * - Soft frosted-violet obsidian cards & lavender-orchid hairline borders
- * - Generous, accessible font sizes (14.5-16px controls, 22-25px titles) & oversized 48-52px tap targets
- *   built specifically for users with motor & visual limitations, plus working A+ Large Text mode.
+/* Qoldau — Moss Gradient & Chartreuse Accessible Design System
+ * Clean, borderless organic dark theme crafted with Spotify-inspired Circular typography:
+ * - Deep forest moss gradient canvas (#16291C -> #0B150E -> #1A2F1F)
+ * - Luminous chartreuse primary accents & CTAs (#C7F03D -> #9AD632) with WCAG AAA pine-black ink (#0A160D)
+ * - Signature two-weight split hero headline (Light Ivory + Bold Chartreuse #C7F03D)
+ * - Clean borderless tonal surfaces (zero glowing outlines, bevels, or heavy shadows)
+ * - Generous, accessible font sizes (14.5-16px controls, 23px hero) & 48-52px tap targets + A+ Large Text.
  */
 
 :root {
-  --bg-top: #120326;
-  --bg-mid: #0a0216;
-  --bg-bot: #1a0533;
+  --bg-top: #16291c;
+  --bg-mid: #0b150e;
+  --bg-bot: #1a2f1f;
 
-  /* Clean Borderless Canva Black-Purple Surfaces (tonal hierarchy, zero glowing edges) */
+  /* Clean Borderless Moss Surfaces (tonal hierarchy, zero glowing edges) */
   --glass-rail: rgba(255, 255, 255, 0.06);
-  --glass-card: rgba(255, 255, 255, 0.06);
+  --glass-card: rgba(255, 255, 255, 0.055);
   --glass-card-strong: rgba(255, 255, 255, 0.09);
-  --glass-control: rgba(255, 255, 255, 0.11);
-  --glass-control-hover: rgba(255, 255, 255, 0.18);
-  --glass-input: rgba(0, 0, 0, 0.34);
-  --glass-active-pill: linear-gradient(90deg, #d90b7e 0%, #b00b8c 52%, #7c0b9e 100%);
+  --glass-control: rgba(255, 255, 255, 0.1);
+  --glass-control-hover: rgba(199, 240, 61, 0.18);
+  --glass-input: rgba(5, 11, 7, 0.46);
+  --glass-active-pill: linear-gradient(90deg, #9ad632 0%, #c7f03d 100%);
 
   --border-glass: transparent;
   --border-glass-strong: transparent;
   --shadow-glass: none;
 
-  /* Typography (WCAG AA+ contrast on deep black-purple) */
-  --text-white: #ffffff;
-  --text-soft: #d9d0ec;
-  --text-muted: #b4a7ce;
+  /* Typography (WCAG AAA/AA+ contrast on deep forest moss) */
+  --text-white: #f5faf3;
+  --text-soft: #c9dac9;
+  --text-muted: #8fa892;
+  --text-on-accent: #09150c;
 
-  /* Canva Black-Purple-Magenta Accents */
-  --indigo: #7c0b9e;
-  --violet: #9b8cff;
-  --orchid: #df36b0;
-  --magenta: #d90b7e;
-  --cyan: #df36b0;
+  /* Moss & Chartreuse Accents */
+  --indigo: #4f772d;
+  --violet: #9ad632;
+  --orchid: #c7f03d;
+  --magenta: #b5e632;
+  --cyan: #c7f03d;
 
-  --hero-banner-bg:
-    radial-gradient(circle at 50% 48%, rgba(217, 11, 126, 0.28) 0%, rgba(124, 11, 158, 0.2) 48%, transparent 76%),
-    linear-gradient(180deg, #16042e 0%, #0d021d 100%);
-  --cta-gradient: linear-gradient(90deg, #d90b7e 0%, #b00b8c 52%, #7c0b9e 100%);
-  --cta-hover: linear-gradient(90deg, #ea1c8f 0%, #c6179f 52%, #9215b8 100%);
-  --wave-gradient: linear-gradient(90deg, #d90b7e 0%, #df36b0 50%, #9b8cff 100%);
+  --hero-banner-bg: transparent;
+  --cta-gradient: linear-gradient(90deg, #98d42e 0%, #c7f03d 55%, #daf768 100%);
+  --cta-hover: linear-gradient(90deg, #a7e23d 0%, #d3f752 55%, #e6ff82 100%);
+  --wave-gradient: linear-gradient(90deg, #528a36 0%, #98d42e 48%, #c7f03d 100%);
 
   /* Accessible Status Accents */
-  --mint: #34d399;
-  --emerald: #34d399;
-  --emerald-bg: rgba(16, 185, 129, 0.2);
-  --amber: #fcd34d;
-  --amber-bg: rgba(245, 158, 11, 0.2);
+  --mint: #4ade80;
+  --emerald: #4ade80;
+  --emerald-bg: rgba(74, 222, 128, 0.16);
+  --amber: #facc15;
+  --amber-bg: rgba(250, 204, 21, 0.18);
   --coral: #fda4af;
-  --coral-bg: rgba(244, 63, 94, 0.22);
+  --coral-bg: rgba(244, 63, 94, 0.2);
 
-  --font-main: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-main: 'Circular', 'Circular Std', 'CircularSp', 'Plus Jakarta Sans', 'DM Sans', 'Avenir Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --scale: 1;
 }
 
@@ -72,12 +70,13 @@ html,
 body {
   height: 100%;
   background:
-    radial-gradient(ellipse 95% 42% at 50% -8%, rgba(217, 11, 126, 0.24) 0%, rgba(124, 11, 158, 0.12) 42%, transparent 72%),
+    radial-gradient(ellipse 95% 44% at 50% -10%, rgba(168, 224, 56, 0.16) 0%, rgba(62, 114, 48, 0.12) 44%, transparent 74%),
     linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
   color: var(--text-white);
   font-family: var(--font-main);
   font-size: calc(15px * var(--scale));
-  line-height: 1.45;
+  letter-spacing: -0.01em;
+  line-height: 1.44;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -123,10 +122,10 @@ body {
 }
 
 .brand-name {
-  font-size: calc(17px * var(--scale));
+  font-size: calc(17.5px * var(--scale));
   font-weight: 700;
   color: var(--text-white);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
 
 .topbar-actions {
@@ -150,7 +149,8 @@ body {
 
 .top-pill-btn:hover,
 .top-pill-btn[aria-pressed='true'] {
-  background: rgba(223, 54, 176, 0.34);
+  background: rgba(199, 240, 61, 0.22);
+  color: #efffad;
 }
 
 .status-pill {
@@ -171,13 +171,13 @@ body {
 }
 
 .status-pill[data-state='listening'] {
-  background: rgba(223, 54, 176, 0.28);
-  color: #fbcfe8;
+  background: rgba(199, 240, 61, 0.22);
+  color: #e4ff82;
 }
 
 .status-pill[data-state='thinking'] {
-  background: rgba(155, 140, 255, 0.24);
-  color: #e9d5ff;
+  background: rgba(132, 204, 22, 0.22);
+  color: #d9f99d;
 }
 
 .status-pill[data-state='speaking'],
@@ -201,7 +201,7 @@ body {
   gap: 12px;
   padding: 12px 14px;
   border-radius: 16px;
-  background: rgba(217, 11, 126, 0.2);
+  background: rgba(154, 214, 50, 0.16);
   border: none;
 }
 
@@ -229,7 +229,7 @@ body {
   border-radius: 12px;
   border: none;
   background: var(--cta-gradient);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: calc(14px * var(--scale));
   font-weight: 700;
   cursor: pointer;
@@ -266,7 +266,8 @@ body {
 
 .tab-btn[aria-selected='true'] {
   background: var(--cta-gradient);
-  color: var(--text-white);
+  color: var(--text-on-accent);
+  font-weight: 700;
 }
 
 .tab-panel {
@@ -311,14 +312,14 @@ body {
   text-align: center;
   font-size: calc(23px * var(--scale));
   font-weight: 700;
-  line-height: 1.2;
-  color: #ffffff;
-  letter-spacing: -0.01em;
+  line-height: 1.18;
+  color: var(--text-white);
+  letter-spacing: -0.025em;
 }
 
 .hero-light {
   font-weight: 300;
-  color: #ffffff;
+  color: var(--text-white);
 }
 
 .hero-accent {
@@ -331,7 +332,7 @@ body {
   font-weight: 700;
   line-height: 1.2;
   color: var(--text-white);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
 
 .section-title-block {
@@ -376,7 +377,7 @@ body {
   bottom: 6px;
   padding: 4px 13px;
   border-radius: 999px;
-  background: rgba(14, 3, 28, 0.82);
+  background: rgba(11, 21, 14, 0.84);
   border: none;
   color: var(--text-white);
   font-size: calc(12px * var(--scale));
@@ -450,25 +451,25 @@ body {
 }
 
 .mini-chip[data-state='listening'] {
-  background: rgba(223, 54, 176, 0.26);
-  color: #fbcfe8;
+  background: rgba(199, 240, 61, 0.22);
+  color: #e4ff82;
 }
 
 /* ========================================================================= */
-/* Primary Canva Magenta -> Purple Clean CTA Button (borderless)             */
+/* Primary Moss -> Chartreuse Clean CTA Button (borderless, WCAG AAA ink)    */
 /* ========================================================================= */
 .gradient-cta-btn {
   width: 100%;
   min-height: 52px;
   padding: 12px 18px;
-  border-radius: 16px;
+  border-radius: 999px;
   border: none;
   background: var(--cta-gradient);
   box-shadow: none;
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: calc(15.5px * var(--scale));
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   cursor: pointer;
   transition: background 150ms ease, transform 120ms ease;
 }
@@ -482,7 +483,8 @@ body {
 }
 
 .gradient-cta-btn[data-active='true'] {
-  background: linear-gradient(90deg, #10b981 0%, #0d9488 100%);
+  background: linear-gradient(90deg, #2d5a36 0%, #3d7a47 100%);
+  color: #f5faf3;
   box-shadow: none;
 }
 
@@ -539,7 +541,8 @@ body {
 .lang-btn[aria-pressed='true'],
 .mode-btn[aria-pressed='true'] {
   background: var(--cta-gradient);
-  color: #ffffff;
+  color: var(--text-on-accent);
+  font-weight: 700;
 }
 
 .toggle-check {
@@ -643,7 +646,7 @@ body {
 }
 
 .transcript-card.is-interim .transcript-text {
-  color: #fbcfe8;
+  color: #e4ff82;
   font-style: italic;
 }
 
@@ -655,7 +658,7 @@ body {
 
 .ai-reply-text {
   font-size: calc(14.5px * var(--scale));
-  color: #f5d0fe;
+  color: #e8f5c8;
   font-weight: 500;
   line-height: 1.42;
 }
@@ -669,6 +672,8 @@ body {
 .ask-btn {
   min-width: 72px;
   background: var(--cta-gradient);
+  color: var(--text-on-accent);
+  font-weight: 700;
   border: none;
 }
 
@@ -729,9 +734,9 @@ body {
   margin-left: 4px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(223, 54, 176, 0.24);
+  background: rgba(199, 240, 61, 0.2);
   border: none;
-  color: #fbcfe8;
+  color: #e4ff82;
   font-size: calc(11.5px * var(--scale));
   font-weight: 700;
   vertical-align: middle;
@@ -768,6 +773,8 @@ body {
 
 .soft-btn[data-active='true'] {
   background: var(--cta-gradient);
+  color: var(--text-on-accent);
+  font-weight: 700;
 }
 
 .input-action-row {
@@ -804,8 +811,8 @@ body {
 }
 
 select.frosted-input option {
-  background: #120326;
-  color: #ffffff;
+  background: #112116;
+  color: #f5faf3;
 }
 
 .align-start {
@@ -840,7 +847,8 @@ select.frosted-input option {
 
 .preset-btn[aria-pressed='true'] {
   background: var(--cta-gradient);
-  color: #ffffff;
+  color: var(--text-on-accent);
+  font-weight: 700;
 }
 
 .preset-btn:disabled {
@@ -879,7 +887,8 @@ select.frosted-input option {
 
 .gesture-btn[aria-pressed='true'] {
   background: var(--cta-gradient);
-  color: #ffffff;
+  color: var(--text-on-accent);
+  font-weight: 700;
 }
 
 .gesture-btn:focus-visible {
@@ -925,7 +934,7 @@ select.frosted-input option {
 }
 
 .ai-privacy-card {
-  background: rgba(124, 11, 158, 0.18);
+  background: rgba(154, 214, 50, 0.1);
   border: none;
 }
 
@@ -953,7 +962,7 @@ select.frosted-input option {
   max-height: 168px;
   border-radius: 16px;
   overflow: hidden;
-  background: #0a0216;
+  background: #07100a;
   border: none;
   box-shadow: none;
 }
@@ -981,8 +990,8 @@ select.frosted-input option {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: rgba(12, 3, 26, 0.86);
-  color: #ffffff;
+  background: rgba(11, 21, 14, 0.86);
+  color: #f5faf3;
   font-size: calc(17px * var(--scale));
   font-weight: 700;
 }
@@ -993,7 +1002,7 @@ select.frosted-input option {
   justify-content: space-between;
   padding: 6px 12px;
   gap: 8px;
-  background: rgba(12, 3, 26, 0.78);
+  background: rgba(11, 21, 14, 0.8);
   border-top: none;
   font-size: calc(12.5px * var(--scale));
 }
@@ -1257,13 +1266,13 @@ select.frosted-input option {
 }
 
 .log-tag[data-kind='VOICE'] {
-  background: rgba(44, 230, 245, 0.2);
-  color: #a5f8ff;
+  background: rgba(199, 240, 61, 0.2);
+  color: #e4ff82;
 }
 
 .log-tag[data-kind='AI'] {
-  background: rgba(142, 84, 233, 0.32);
-  color: #f3e8ff;
+  background: rgba(132, 204, 22, 0.24);
+  color: #d9f99d;
 }
 
 .log-tag[data-kind='HEAD'] {
@@ -1317,7 +1326,7 @@ select.frosted-input option {
   align-items: center;
   justify-content: center;
   padding: 18px;
-  background: rgba(10, 2, 22, 0.95);
+  background: rgba(8, 16, 10, 0.95);
   backdrop-filter: blur(12px);
 }
 
@@ -1326,7 +1335,7 @@ select.frosted-input option {
 }
 
 .critical-overlay[data-phase='sos'] {
-  background: rgba(16, 4, 30, 0.97);
+  background: rgba(12, 22, 14, 0.97);
 }
 
 .critical-card {
@@ -1338,7 +1347,7 @@ select.frosted-input option {
   gap: 16px;
   padding: 24px 20px;
   border-radius: 22px;
-  background: #1b0636;
+  background: #142619;
   border: none;
   box-shadow: none;
 }
@@ -1348,7 +1357,7 @@ select.frosted-input option {
 }
 
 .sos-card {
-  background: #21083d;
+  background: #192d1e;
 }
 
 .critical-pill {
@@ -1356,9 +1365,9 @@ select.frosted-input option {
   font-weight: 700;
   padding: 5px 13px;
   border-radius: 999px;
-  background: rgba(223, 54, 176, 0.24);
+  background: rgba(199, 240, 61, 0.2);
   border: none;
-  color: #fbcfe8;
+  color: #e4ff82;
 }
 
 .sos-pill {

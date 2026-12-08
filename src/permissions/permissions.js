@@ -1,4 +1,4 @@
-// Tirek Dedicated Permission Onboarding Page (permissions.html)
+// Qoldau Dedicated Permission Onboarding Page (permissions.html)
 // Chrome Side Panels cannot reliably display or persist first-time getUserMedia popups.
 // Granting permissions once in this normal extension tab permanently unlocks Camera & Mic
 // for the entire chrome-extension://<id> origin (including the Side Panel).
@@ -96,7 +96,7 @@ function startMicMeter(stream) {
 
 async function notifySidePanelGranted(details) {
   try {
-    await chrome.storage.local.set({ tirekPermissionsGranted: true });
+    await chrome.storage.local.set({ qoldauPermissionsGranted: true });
   } catch {
     // Ignore
   }
@@ -150,7 +150,7 @@ async function requestDevices({ video, audio }) {
 
     closeTabBtn.hidden = false;
     diagnosticBox.innerHTML =
-      '<strong>Success!</strong> Hardware access is now permanently allowed for Tirek. Click <strong>All Set — Return to Side Panel</strong> to release the preview and start using Voice &amp; Head-Tracking.';
+      '<strong>Success!</strong> Hardware access is now permanently allowed for Qoldau. Click <strong>All Set — Return to Side Panel</strong> to release the preview and start using Voice &amp; Head-Tracking.';
 
     await notifySidePanelGranted({ video, audio });
   } catch (err) {

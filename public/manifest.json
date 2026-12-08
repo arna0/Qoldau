@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Tirek — Hands-Free Web Assistant",
+  "name": "Qoldau — Hands-Free Web Assistant",
   "version": "2.0.0",
-  "description": "Hands-free web assistant with dynamic Gemini AI voice control (EN/RU/KZ), between-eyes local head-tracking with blink/mouth click gestures, tremor smoothing, and non-medical safety check-in.",
+  "description": "Hands-free web assistant with 1280x720 Hybrid Head & Iris gaze tracking, One Euro Filter, 5-edge calibration, Mila multilingual voice (EN/RU/KZ), Gemini Screen Vision, and calm safety check-in.",
   "permissions": [
     "sidePanel",
     "activeTab",
@@ -14,7 +14,7 @@
     "<all_urls>"
   ],
   "action": {
-    "default_title": "Open Tirek Assistant",
+    "default_title": "Open Qoldau Assistant",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -39,7 +39,7 @@
         "default": "Ctrl+Shift+S",
         "mac": "Command+Shift+S"
       },
-      "description": "Trigger Tirek Critical Mode safety check-in globally"
+      "description": "Trigger Qoldau Critical Mode safety check-in globally"
     }
   },
   "content_scripts": [

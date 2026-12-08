@@ -1,4 +1,4 @@
-// Tirek Side Panel Controller
+// Qoldau Side Panel Controller
 // Integrates the Jarvis Voice Assistant (Wake-Word + EN/RU/KK + TTS self-echo guard)
 // with the MV3 active-tab interaction bridge (content.js).
 
@@ -294,7 +294,7 @@ async function sendToActiveTab(payload) {
   }
 
   const startedAt = performance.now();
-  const message = { ...payload, source: 'tirek-sidepanel', timestamp: Date.now() };
+  const message = { ...payload, source: 'qoldau-sidepanel', timestamp: Date.now() };
 
   let response;
   try {
@@ -591,7 +591,7 @@ function saveAiSettingsFromUI() {
   aiBrain.setSettings(next);
   updateAiStatusUI();
   try {
-    chrome.storage.local.set({ tirekAiSettings: next });
+    chrome.storage.local.set({ qoldauAiSettings: next });
   } catch {
     // Optional storage failure
   }
@@ -600,8 +600,8 @@ function saveAiSettingsFromUI() {
 
 async function restoreAiSettings() {
   try {
-    const stored = await chrome.storage.local.get('tirekAiSettings');
-    const saved = stored?.tirekAiSettings;
+    const stored = await chrome.storage.local.get('qoldauAiSettings');
+    const saved = stored?.qoldauAiSettings;
     if (saved) {
       if (aiEnabledCheck) aiEnabledCheck.checked = Boolean(saved.enabled);
       if (aiKeyInput && saved.apiKey) aiKeyInput.value = saved.apiKey;
@@ -697,7 +697,7 @@ async function selectLanguage(langCode) {
   updateLangButtonsUI(langCode);
   await voiceAssistant.setLanguage(langCode);
   try {
-    await chrome.storage.local.set({ tirekVoiceLang: langCode });
+    await chrome.storage.local.set({ qoldauVoiceLang: langCode });
   } catch {
     // Storage optional in constrained contexts
   }
@@ -705,8 +705,8 @@ async function selectLanguage(langCode) {
 
 async function restoreSavedLanguage() {
   try {
-    const stored = await chrome.storage.local.get('tirekVoiceLang');
-    const saved = stored?.tirekVoiceLang;
+    const stored = await chrome.storage.local.get('qoldauVoiceLang');
+    const saved = stored?.qoldauVoiceLang;
     if (saved && SUPPORTED_LANGUAGES[saved]) {
       updateLangButtonsUI(saved);
       await voiceAssistant.setLanguage(saved);
@@ -835,7 +835,7 @@ largeTextBtn?.addEventListener('click', () => {
   const next = !document.body.classList.contains('large-text');
   applyLargeText(next);
   try {
-    chrome.storage.local.set({ tirekLargeText: next });
+    chrome.storage.local.set({ qoldauLargeText: next });
   } catch {
     // Optional preference storage
   }
@@ -843,8 +843,8 @@ largeTextBtn?.addEventListener('click', () => {
 
 async function restoreLargeText() {
   try {
-    const stored = await chrome.storage.local.get('tirekLargeText');
-    if (stored?.tirekLargeText) {
+    const stored = await chrome.storage.local.get('qoldauLargeText');
+    if (stored?.qoldauLargeText) {
       applyLargeText(true);
     }
   } catch {
@@ -956,7 +956,7 @@ function syncSafetySettingsFromInputs() {
   };
   criticalMode.setSettings(settings);
   try {
-    chrome.storage.local.set({ tirekSafetySettings: settings });
+    chrome.storage.local.set({ qoldauSafetySettings: settings });
   } catch {
     // Ignore optional storage errors
   }
@@ -964,8 +964,8 @@ function syncSafetySettingsFromInputs() {
 
 async function restoreSafetySettings() {
   try {
-    const stored = await chrome.storage.local.get('tirekSafetySettings');
-    const saved = stored?.tirekSafetySettings;
+    const stored = await chrome.storage.local.get('qoldauSafetySettings');
+    const saved = stored?.qoldauSafetySettings;
     if (saved) {
       if (saved.contactName) trustedContactInput.value = saved.contactName;
       if (saved.webhookUrl) webhookUrlInput.value = saved.webhookUrl;
@@ -1052,8 +1052,8 @@ function drawSparkline() {
   });
   sparkCtx.stroke();
 
-  // Filtered smooth signal (Canva vivid orchid-magenta)
-  sparkCtx.strokeStyle = '#DF36B0';
+  // Filtered smooth signal (Qoldau luminous chartreuse)
+  sparkCtx.strokeStyle = '#C7F03D';
   sparkCtx.lineWidth = 2.2;
   sparkCtx.beginPath();
   sparkHistory.forEach((pt, idx) => {
@@ -1249,9 +1249,9 @@ const headTracker = new HeadTrackingController({
     if (calibration || gazeModel || pupilBaseline) {
       try {
         const toSave = {};
-        if (calibration) toSave.tirekHeadCalibration = calibration;
-        if (gazeModel) toSave.tirekGazeModel = gazeModel;
-        if (pupilBaseline) toSave.tirekPupilBaseline = pupilBaseline;
+        if (calibration) toSave.qoldauHeadCalibration = calibration;
+        if (gazeModel) toSave.qoldauGazeModel = gazeModel;
+        if (pupilBaseline) toSave.qoldauPupilBaseline = pupilBaseline;
         chrome.storage.local.set(toSave);
       } catch {
         // Ignore optional storage failure
@@ -1325,69 +1325,69 @@ function applyTrackingModeUI(mode) {
 async function restoreHeadSettings() {
   try {
     const stored = await chrome.storage.local.get([
-      'tirekSmoothingAlpha',
-      'tirekHeadSensitivity',
-      'tirekTrackingMode',
-      'tirekHybridPrecision',
-      'tirekFlipX',
-      'tirekHeadCalibration',
-      'tirekGazeModel',
-      'tirekPupilBaseline',
-      'tirekGestureMode',
-      'tirekDwellEnabled',
-      'tirekDwellMs',
-      'tirekEdgeScrollEnabled',
+      'qoldauSmoothingAlpha',
+      'qoldauHeadSensitivity',
+      'qoldauTrackingMode',
+      'qoldauHybridPrecision',
+      'qoldauFlipX',
+      'qoldauHeadCalibration',
+      'qoldauGazeModel',
+      'qoldauPupilBaseline',
+      'qoldauGestureMode',
+      'qoldauDwellEnabled',
+      'qoldauDwellMs',
+      'qoldauEdgeScrollEnabled',
     ]);
-    if (typeof stored?.tirekSmoothingAlpha === 'number') {
-      smoothingSlider.value = String(stored.tirekSmoothingAlpha);
-      headTracker.setSmoothingAlpha(stored.tirekSmoothingAlpha);
-      updateSmoothingLabel(stored.tirekSmoothingAlpha);
+    if (typeof stored?.qoldauSmoothingAlpha === 'number') {
+      smoothingSlider.value = String(stored.qoldauSmoothingAlpha);
+      headTracker.setSmoothingAlpha(stored.qoldauSmoothingAlpha);
+      updateSmoothingLabel(stored.qoldauSmoothingAlpha);
     } else {
       smoothingSlider.value = String(DEFAULT_UI_ALPHA);
       headTracker.setSmoothingAlpha(DEFAULT_UI_ALPHA);
       updateSmoothingLabel(DEFAULT_UI_ALPHA);
     }
-    if (typeof stored?.tirekHeadSensitivity === 'number') {
-      applySensitivityUI(stored.tirekHeadSensitivity);
+    if (typeof stored?.qoldauHeadSensitivity === 'number') {
+      applySensitivityUI(stored.qoldauHeadSensitivity);
     } else {
       applySensitivityUI(DEFAULT_UI_SENSITIVITY);
     }
-    applyTrackingModeUI(typeof stored?.tirekTrackingMode === 'string' ? stored.tirekTrackingMode : 'pupils');
+    applyTrackingModeUI(typeof stored?.qoldauTrackingMode === 'string' ? stored.qoldauTrackingMode : 'pupils');
     const hybridOn =
-      typeof stored?.tirekHybridPrecision === 'boolean' ? stored.tirekHybridPrecision : true;
+      typeof stored?.qoldauHybridPrecision === 'boolean' ? stored.qoldauHybridPrecision : true;
     headTracker.setHybridPrecision(hybridOn);
     if (hybridPrecisionCheck) hybridPrecisionCheck.checked = hybridOn;
-    const flipXOn = Boolean(stored?.tirekFlipX);
+    const flipXOn = Boolean(stored?.qoldauFlipX);
     headTracker.setFlipX(flipXOn);
     if (flipXCheck) flipXCheck.checked = flipXOn;
-    if (stored?.tirekHeadCalibration) {
-      headTracker.setCalibration(stored.tirekHeadCalibration);
+    if (stored?.qoldauHeadCalibration) {
+      headTracker.setCalibration(stored.qoldauHeadCalibration);
     }
-    if (stored?.tirekGazeModel) {
-      const ok = headTracker.setGazeModel(stored.tirekGazeModel);
+    if (stored?.qoldauGazeModel) {
+      const ok = headTracker.setGazeModel(stored.qoldauGazeModel);
       if (!ok) {
         // Auto-clear legacy v1 gaze models that could have inverted yaw weights
-        chrome.storage.local.remove('tirekGazeModel').catch(() => {});
+        chrome.storage.local.remove('qoldauGazeModel').catch(() => {});
       }
     }
-    if (stored?.tirekPupilBaseline) {
-      headTracker.setPupilNeutral(stored.tirekPupilBaseline);
+    if (stored?.qoldauPupilBaseline) {
+      headTracker.setPupilNeutral(stored.qoldauPupilBaseline);
     }
-    if (typeof stored?.tirekGestureMode === 'string') {
-      headTracker.setGestureMode(stored.tirekGestureMode);
-      updateGestureUI(stored.tirekGestureMode);
+    if (typeof stored?.qoldauGestureMode === 'string') {
+      headTracker.setGestureMode(stored.qoldauGestureMode);
+      updateGestureUI(stored.qoldauGestureMode);
     } else {
       updateGestureUI(headTracker.gesture.mode);
     }
     applyDwellTimeUI(
-      typeof stored?.tirekDwellMs === 'number' ? stored.tirekDwellMs : DEFAULT_UI_DWELL_MS
+      typeof stored?.qoldauDwellMs === 'number' ? stored.qoldauDwellMs : DEFAULT_UI_DWELL_MS
     );
     // Default Hold-to-Click OFF so the pointer never ambushes the user with unexpected fast clicks
     applyDwellEnabledUI(
-      typeof stored?.tirekDwellEnabled === 'boolean' ? stored.tirekDwellEnabled : false
+      typeof stored?.qoldauDwellEnabled === 'boolean' ? stored.qoldauDwellEnabled : false
     );
     applyEdgeScrollUI(
-      typeof stored?.tirekEdgeScrollEnabled === 'boolean' ? stored.tirekEdgeScrollEnabled : true
+      typeof stored?.qoldauEdgeScrollEnabled === 'boolean' ? stored.qoldauEdgeScrollEnabled : true
     );
   } catch {
     headTracker.setSmoothingAlpha(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
@@ -1442,7 +1442,7 @@ verifyPupilsBtn?.addEventListener('click', () => {
 hybridPrecisionCheck?.addEventListener('change', () => {
   const on = headTracker.setHybridPrecision(hybridPrecisionCheck.checked);
   try {
-    chrome.storage.local.set({ tirekHybridPrecision: on });
+    chrome.storage.local.set({ qoldauHybridPrecision: on });
   } catch {
     // Optional storage
   }
@@ -1450,7 +1450,7 @@ hybridPrecisionCheck?.addEventListener('change', () => {
 flipXCheck?.addEventListener('change', () => {
   const on = headTracker.setFlipX(flipXCheck.checked);
   try {
-    chrome.storage.local.set({ tirekFlipX: on });
+    chrome.storage.local.set({ qoldauFlipX: on });
   } catch {
     // Optional storage
   }
@@ -1465,8 +1465,8 @@ gestureButtons.forEach((btn) => {
       applyDwellEnabledUI(false);
     }
     try {
-      const payload = { tirekGestureMode: mode };
-      if (mode === 'off') payload.tirekDwellEnabled = false;
+      const payload = { qoldauGestureMode: mode };
+      if (mode === 'off') payload.qoldauDwellEnabled = false;
       chrome.storage.local.set(payload);
     } catch {
       // Optional storage
@@ -1476,7 +1476,7 @@ gestureButtons.forEach((btn) => {
 dwellEnabledCheck?.addEventListener('change', () => {
   const on = applyDwellEnabledUI(dwellEnabledCheck.checked);
   try {
-    chrome.storage.local.set({ tirekDwellEnabled: on });
+    chrome.storage.local.set({ qoldauDwellEnabled: on });
   } catch {
     // Optional storage
   }
@@ -1484,7 +1484,7 @@ dwellEnabledCheck?.addEventListener('change', () => {
 edgeScrollCheck?.addEventListener('change', () => {
   const on = applyEdgeScrollUI(edgeScrollCheck.checked);
   try {
-    chrome.storage.local.set({ tirekEdgeScrollEnabled: on });
+    chrome.storage.local.set({ qoldauEdgeScrollEnabled: on });
   } catch {
     // Optional storage
   }
@@ -1494,7 +1494,7 @@ dwellTimeButtons.forEach((btn) => {
     const ms = applyDwellTimeUI(btn.dataset.dwellMs);
     applyDwellEnabledUI(true);
     try {
-      chrome.storage.local.set({ tirekDwellMs: ms, tirekDwellEnabled: true });
+      chrome.storage.local.set({ qoldauDwellMs: ms, qoldauDwellEnabled: true });
     } catch {
       // Optional storage
     }
@@ -1564,7 +1564,7 @@ smoothingSlider.addEventListener('input', () => {
   updateSmoothingLabel(alpha);
   headTracker.setSmoothingAlpha(alpha);
   try {
-    chrome.storage.local.set({ tirekSmoothingAlpha: alpha });
+    chrome.storage.local.set({ qoldauSmoothingAlpha: alpha });
   } catch {
     // Ignore storage issues
   }
@@ -1573,7 +1573,7 @@ smoothingSlider.addEventListener('input', () => {
 sensitivitySlider?.addEventListener('input', () => {
   const val = applySensitivityUI(sensitivitySlider.value);
   try {
-    chrome.storage.local.set({ tirekHeadSensitivity: val });
+    chrome.storage.local.set({ qoldauHeadSensitivity: val });
   } catch {
     // Ignore storage issues
   }
@@ -1583,7 +1583,7 @@ sensitivityPresetButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     const val = applySensitivityUI(btn.dataset.sensitivity);
     try {
-      chrome.storage.local.set({ tirekHeadSensitivity: val });
+      chrome.storage.local.set({ qoldauHeadSensitivity: val });
     } catch {
       // Ignore storage issues
     }
@@ -1594,7 +1594,7 @@ trackModeButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
     const mode = applyTrackingModeUI(btn.dataset.trackMode);
     try {
-      chrome.storage.local.set({ tirekTrackingMode: mode });
+      chrome.storage.local.set({ qoldauTrackingMode: mode });
     } catch {
       // Ignore storage issues
     }
@@ -1641,8 +1641,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 // Expose clean bridges for automated live E2E tests & upcoming modules
-window.TirekBridge = { sendToActiveTab };
-window.TirekVoice = {
+window.QoldauBridge = { sendToActiveTab };
+window.QoldauVoice = {
   assistant: voiceAssistant,
   setLanguage: selectLanguage,
   simulateTranscript: (text, opts) => voiceAssistant.simulateTranscript(text, opts),
@@ -1654,7 +1654,7 @@ window.TirekVoice = {
     activeExpiresAt: voiceAssistant.activeExpiresAt,
   }),
 };
-window.TirekHead = {
+window.QoldauHead = {
   tracker: headTracker,
   loadLocalLandmarker: () => headTracker.ensureLandmarkerLoaded(),
   setAlpha: (alpha) => {
@@ -1676,7 +1676,7 @@ window.TirekHead = {
   processSimulatedNose: (x, y, nowMs) => headTracker.processSimulatedNose(x, y, nowMs),
   processSimulatedGesture: (scores, nowMs) => headTracker.processSimulatedGesture(scores, nowMs),
 };
-window.TirekAI = {
+window.QoldauAI = {
   brain: aiBrain,
   configure: (opts) => {
     aiBrain.setSettings(opts);
@@ -1696,7 +1696,7 @@ window.TirekAI = {
     historyLength: aiBrain.history.length,
   }),
 };
-window.TirekSafety = {
+window.QoldauSafety = {
   monitor: safetyMonitor,
   criticalMode,
   triggerCheckin: (opts) => criticalMode.enterCheckin(opts),
@@ -1784,4 +1784,4 @@ restoreAiSettings();
 restoreLargeText();
 checkHardwarePermissionsBanner();
 drawSparkline();
-appendLog('SYS', 'Tirek 2.0 ready — Gemini AI Voice (EN/RU/KZ), Between-Eyes Head Mouse + Gesture Click & Safety Mode.');
+appendLog('SYS', 'Qoldau 2.0 ready — Gemini AI Voice (EN/RU/KZ), Between-Eyes Head Mouse + Gesture Click & Safety Mode.');

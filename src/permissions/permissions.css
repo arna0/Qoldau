@@ -1,23 +1,24 @@
-/* Tirek Hardware Setup — Canva Black-Purple-Magenta Styling */
+/* Qoldau Hardware Setup — Moss Gradient & Chartreuse Styling (Circular Typography) */
 
 :root {
-  --bg-top: #120326;
-  --bg-mid: #0a0216;
-  --bg-bot: #1a0533;
-  --glass-shell: rgba(22, 6, 44, 0.88);
-  --glass-card: rgba(34, 12, 62, 0.72);
+  --bg-top: #16291c;
+  --bg-mid: #0b150e;
+  --bg-bot: #1a2f1f;
+  --glass-shell: rgba(255, 255, 255, 0.05);
+  --glass-card: rgba(255, 255, 255, 0.06);
   --glass-control: rgba(255, 255, 255, 0.1);
-  --border-glass: rgba(168, 159, 189, 0.24);
-  --cyan: #df36b0;
-  --indigo: #7c0b9e;
-  --orchid: #df36b0;
-  --cta-gradient: linear-gradient(90deg, #d90b7e 0%, #b00b8c 52%, #7c0b9e 100%);
-  --wave-gradient: linear-gradient(90deg, #d90b7e 0%, #df36b0 50%, #9b8cff 100%);
-  --emerald: #34d399;
-  --amber: #fcd34d;
+  --border-glass: transparent;
+  --cyan: #c7f03d;
+  --indigo: #4f772d;
+  --orchid: #c7f03d;
+  --cta-gradient: linear-gradient(90deg, #98d42e 0%, #c7f03d 55%, #daf768 100%);
+  --wave-gradient: linear-gradient(90deg, #528a36 0%, #98d42e 48%, #c7f03d 100%);
+  --emerald: #4ade80;
+  --amber: #facc15;
   --coral: #fda4af;
-  --text-main: #ffffff;
-  --text-sub: #d9d0ec;
+  --text-main: #f5faf3;
+  --text-sub: #c9dac9;
+  --text-on-accent: #09150c;
 }
 
 * {
@@ -32,10 +33,11 @@ body {
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(ellipse 80% 42% at 50% -10%, rgba(217, 11, 126, 0.28) 0%, transparent 70%),
+    radial-gradient(ellipse 80% 42% at 50% -10%, rgba(168, 224, 56, 0.16) 0%, transparent 70%),
     linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
   color: var(--text-main);
-  font-family: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Circular', 'Circular Std', 'CircularSp', 'Plus Jakarta Sans', 'DM Sans', 'Avenir Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  letter-spacing: -0.01em;
   font-size: 15px;
 }
 
@@ -65,7 +67,7 @@ body {
   height: 48px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: linear-gradient(135deg, #d90b7e 0%, #df36b0 55%, #7c0b9e 100%);
+  background: linear-gradient(135deg, #528a36 0%, #98d42e 55%, #c7f03d 100%);
 }
 
 .setup-header h1 {
@@ -145,7 +147,7 @@ body {
   aspect-ratio: 16 / 10;
   border-radius: 14px;
   overflow: hidden;
-  background: #0a0216;
+  background: #07100a;
   border: none;
   display: grid;
   place-items: center;
@@ -223,8 +225,10 @@ body {
 .primary-cta {
   flex: 1;
   min-width: 220px;
+  border-radius: 999px;
   background: var(--cta-gradient);
-  color: #ffffff;
+  color: var(--text-on-accent);
+  font-weight: 800;
   box-shadow: none;
 }
 

@@ -19,7 +19,7 @@ function test(name, fn) {
   }
 }
 
-console.log('\n=== Tirek Voice Parser — Deterministic Unit Tests (EN / RU / KK) ===\n');
+console.log('\n=== Qoldau Voice Parser — Deterministic Unit Tests (EN / RU / KK) ===\n');
 
 test('Wake-word detection for EN, RU, and KK primary wake words', () => {
   assert.equal(extractWakeWord('Mila').matched, true);

@@ -1,30 +1,30 @@
 <p align="center">
-  <img src="public/icons/icon128.png" width="96" height="96" alt="Tirek Logo" />
+  <img src="public/icons/icon128.png" width="96" height="96" alt="Qoldau Logo" />
 </p>
 
-<h1 align="center">Tirek 2.0 — Hands-Free Web Assistant</h1>
+<h1 align="center">Qoldau 2.0 — Hands-Free Web Assistant</h1>
 
 <p align="center">
   <strong>Pupil &amp; Head Tracking · Mila Voice (EN / RU / KZ) · Google Gemini Screen Vision · Calm Safety Check-In</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/arna0/Qolqanat/raw/main/releases/tirek-chrome-extension.zip">
-    <strong>⬇ Download Tirek for Google Chrome (.zip)</strong>
+  <a href="https://github.com/arna0/Qolqanat/raw/main/releases/qoldau-chrome-extension.zip">
+    <strong>⬇ Download Qoldau for Google Chrome (.zip)</strong>
   </a>
 </p>
 
 ---
 
-**Tirek** (*support / pillar*) is a Manifest V3 Chrome Extension built for people and children with motor, tremor, or speech limitations to browse any website hands-free from Chrome's Side Panel.
+**Qoldau** (*support / helping hand*) is a Manifest V3 Chrome Extension built for people and children with motor, tremor, or speech limitations to browse any website hands-free from Chrome's Side Panel.
 
 ## Install in Google Chrome (30 Seconds)
 
-1. **[Download `tirek-chrome-extension.zip`](https://github.com/arna0/Qolqanat/raw/main/releases/tirek-chrome-extension.zip)** and unzip it to a folder on your computer.
+1. **[Download `qoldau-chrome-extension.zip`](https://github.com/arna0/Qolqanat/raw/main/releases/qoldau-chrome-extension.zip)** and unzip it to a folder on your computer.
 2. Open Chrome and go to `chrome://extensions`.
 3. Turn on **Developer mode** (top-right switch).
 4. Click **Load unpacked** and select the unzipped folder (`manifest.json` inside).
-5. Pin **Tirek** in the Chrome toolbar, click its icon to open the Side Panel, and tap **Setup** (or **Allow**) once to grant Camera & Microphone permissions.
+5. Pin **Qoldau** in the Chrome toolbar, click its icon to open the Side Panel, and tap **Setup** (or **Allow**) once to grant Camera & Microphone permissions.
 
 > *(Optional, Free)* Open the **AI** tab, click **Get a free key at Google AI Studio**, paste your key (`AIza...`), click **SAVE**, and tap **Test AI** to unlock dynamic Google Gemini voice & screen-vision navigation.
 
@@ -52,8 +52,8 @@
 - **Phase 1 (6s Calm Check-In):** Gently dims the page and Side Panel (non-flashing), asks *"Are you okay?"* aloud, and cancels via giant button, wake-word-free voice `"Cancel"`, or steady gaze recovery.
 - **Phase 2 (Support Card):** Displays trusted contact, gentle muteable chime, local event log, and optional Webhook / Telegram Bot alert. Global **`Ctrl+Shift+S`** demo hotkey works from any tab.
 
-### 5. Accessible Canva Black–Purple–Magenta UI
-- Deep black–purple–magenta gradient design (`#120326 → #0A0216 → #1A0533`, `#D90B7E → #7C0B9E` CTAs, vivid orchid `#DF36B0` accents) with centered 3D voice-reactive sphere, live magenta–lavender audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, collapsible **"What can I say?"** guide, and 1-click Hardware Setup (`permissions.html`).
+### 5. Accessible Moss Gradient & Chartreuse UI (Circular Typography)
+- Borderless deep moss gradient design (`#16291C → #0B150E → #1A2F1F`, luminous chartreuse `#C7F03D` accents with WCAG AAA pine-black `#09150C` CTA ink, Spotify-inspired Circular typography, and a minimalist geometric `Q` focus logo) with centered 3D voice-reactive sphere, live moss–chartreuse audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, collapsible **"What can I say?"** guide, and 1-click Hardware Setup (`permissions.html`).
 
 ---
 
@@ -67,4 +67,4 @@ npm test           # Runs 48 unit tests + production build + 27 live Chrome E2E 
 
 ## Privacy
 - **Camera video is processed 100% locally in your browser and never leaves your device.**
-- When Gemini AI is enabled with your own free key, only your spoken/typed request, page context, and (if Screen Vision is checked) a screenshot of the active webpage tab are sent to Google Gemini. Without a key, Tirek runs 100% offline.
+- When Gemini AI is enabled with your own free key, only your spoken/typed request, page context, and (if Screen Vision is checked) a screenshot of the active webpage tab are sent to Google Gemini. Without a key, Qoldau runs 100% offline.

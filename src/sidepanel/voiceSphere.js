@@ -1,56 +1,56 @@
-// Tirek 3D Voice-Reactive Sphere + Canva Magenta->Orchid->Lavender Live Waveform
-// Runs 100% locally on Canvas 2D at 60fps in the Canva Black-Purple-Magenta palette
-// (#D90B7E magenta, #DF36B0 vivid orchid, #9B8CFF soft lavender, #7C0B9E deep violet).
+// Qoldau 3D Voice-Reactive Sphere + Moss->Chartreuse Live Waveform
+// Runs 100% locally on Canvas 2D at 60fps in the Qoldau Moss Gradient & Chartreuse palette
+// (#528A36 botanical moss, #98D42E fresh lime, #C7F03D luminous chartreuse, #E4FF82 sunlit tip).
 
 const STATE_PALETTES = {
   idle: {
-    core: '#9B8CFF',
-    accent: '#DF36B0',
-    mid: '#7C0B9E',
-    ring: 'rgba(217, 11, 126, 0.48)',
-    glow: 'rgba(176, 11, 140, 0.36)',
+    core: '#84B859',
+    accent: '#C7F03D',
+    mid: '#4D7C2F',
+    ring: 'rgba(199, 240, 61, 0.42)',
+    glow: 'rgba(132, 184, 89, 0.34)',
   },
   standby: {
-    core: '#C084FC',
-    accent: '#D90B7E',
-    mid: '#9B8CFF',
-    ring: 'rgba(223, 54, 176, 0.62)',
-    glow: 'rgba(176, 11, 140, 0.44)',
+    core: '#A3D944',
+    accent: '#C7F03D',
+    mid: '#5B8F38',
+    ring: 'rgba(199, 240, 61, 0.56)',
+    glow: 'rgba(154, 214, 50, 0.4)',
   },
   listening: {
-    core: '#F472B6',
-    accent: '#DF36B0',
-    mid: '#E879F9',
-    ring: 'rgba(244, 114, 182, 0.88)',
-    glow: 'rgba(217, 11, 126, 0.56)',
+    core: '#E4FF82',
+    accent: '#C7F03D',
+    mid: '#98D42E',
+    ring: 'rgba(199, 240, 61, 0.88)',
+    glow: 'rgba(199, 240, 61, 0.52)',
   },
   speaking: {
-    core: '#C4B5FD',
-    accent: '#A855F7',
-    mid: '#DF36B0',
-    ring: 'rgba(168, 85, 247, 0.8)',
-    glow: 'rgba(124, 11, 158, 0.5)',
+    core: '#D9F99D',
+    accent: '#84CC16',
+    mid: '#65A30D',
+    ring: 'rgba(163, 230, 53, 0.78)',
+    glow: 'rgba(101, 163, 13, 0.46)',
   },
   thinking: {
-    core: '#E9D5FF',
-    accent: '#DF36B0',
-    mid: '#9B8CFF',
-    ring: 'rgba(223, 54, 176, 0.84)',
-    glow: 'rgba(124, 11, 158, 0.54)',
+    core: '#ECFCCB',
+    accent: '#C7F03D',
+    mid: '#65A30D',
+    ring: 'rgba(199, 240, 61, 0.82)',
+    glow: 'rgba(132, 204, 22, 0.48)',
   },
   pinging: {
     core: '#FDE68A',
-    accent: '#F59E0B',
-    mid: '#FBBF24',
-    ring: 'rgba(251, 191, 36, 0.78)',
-    glow: 'rgba(245, 158, 11, 0.4)',
+    accent: '#FACC15',
+    mid: '#EAB308',
+    ring: 'rgba(250, 204, 21, 0.78)',
+    glow: 'rgba(234, 179, 8, 0.4)',
   },
   connected: {
-    core: '#6EE7B7',
-    accent: '#10B981',
-    mid: '#34D399',
-    ring: 'rgba(52, 211, 153, 0.8)',
-    glow: 'rgba(16, 185, 129, 0.44)',
+    core: '#86EFAC',
+    accent: '#4ADE80',
+    mid: '#22C55E',
+    ring: 'rgba(74, 222, 128, 0.8)',
+    glow: 'rgba(34, 197, 94, 0.44)',
   },
   error: {
     core: '#FDA4AF',
@@ -168,11 +168,11 @@ export class VoiceReactiveSphere {
 
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Deep obsidian-violet halo + luminous magenta-purple core aura
+    // 1. Deep forest-moss halo + luminous chartreuse-moss core aura
     const backdropGrad = ctx.createRadialGradient(cx, cy, baseR * 0.15, cx, cy, baseR * 1.18);
-    backdropGrad.addColorStop(0, 'rgba(22, 5, 44, 0.72)');
-    backdropGrad.addColorStop(0.68, 'rgba(18, 3, 38, 0.42)');
-    backdropGrad.addColorStop(1, 'rgba(10, 2, 22, 0)');
+    backdropGrad.addColorStop(0, 'rgba(18, 34, 22, 0.72)');
+    backdropGrad.addColorStop(0.68, 'rgba(11, 21, 14, 0.42)');
+    backdropGrad.addColorStop(1, 'rgba(11, 21, 14, 0)');
     ctx.fillStyle = backdropGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, baseR * 1.18, 0, Math.PI * 2);
@@ -186,10 +186,10 @@ export class VoiceReactiveSphere {
       cy,
       baseR * (1.06 + this.energy * 0.14)
     );
-    bodyGrad.addColorStop(0, 'rgba(255, 255, 255, 0.48)');
+    bodyGrad.addColorStop(0, 'rgba(242, 255, 191, 0.46)');
     bodyGrad.addColorStop(0.42, palette.glow);
-    bodyGrad.addColorStop(0.82, 'rgba(124, 11, 158, 0.36)');
-    bodyGrad.addColorStop(1, 'rgba(10, 2, 22, 0)');
+    bodyGrad.addColorStop(0.82, 'rgba(79, 119, 45, 0.34)');
+    bodyGrad.addColorStop(1, 'rgba(11, 21, 14, 0)');
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, baseR * (1.1 + this.energy * 0.18), 0, Math.PI * 2);
@@ -287,9 +287,9 @@ export class VoiceReactiveSphere {
     ctx.clearRect(0, 0, w, h);
 
     const grad = ctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, '#D90B7E');
-    grad.addColorStop(0.5, '#DF36B0');
-    grad.addColorStop(1, '#9B8CFF');
+    grad.addColorStop(0, '#528A36');
+    grad.addColorStop(0.5, '#98D42E');
+    grad.addColorStop(1, '#C7F03D');
 
     const barCount = 34;
     const gap = w / barCount;

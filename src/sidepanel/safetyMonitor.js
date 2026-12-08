@@ -1,4 +1,4 @@
-// Tirek Non-Medical Safety & Presence Anomaly Detector (Pure Logic)
+// Qoldau Non-Medical Safety & Presence Anomaly Detector (Pure Logic)
 // Detects two configurable ergonomic/accessibility anomalies during active head-tracking:
 //   Trigger A: Sudden drop below calibrated lower bound or out-of-frame for 4+ seconds
 //   Trigger B: High-amplitude erratic spikes lasting 3+ seconds followed by prolonged freeze

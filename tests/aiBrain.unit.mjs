@@ -22,7 +22,7 @@ async function test(name, fn) {
   }
 }
 
-console.log('\n=== Tirek Gemini AI Brain — Prompt, Validation & API Unit Tests ===\n');
+console.log('\n=== Qoldau Gemini AI Brain — Prompt, Validation & API Unit Tests ===\n');
 
 await test('buildSystemInstruction localizes reply language for EN, RU, and KK', () => {
   assert.ok(buildSystemInstruction('en-US').includes('English'));

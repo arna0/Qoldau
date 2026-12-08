@@ -1,4 +1,4 @@
-// Tirek MV3 Service Worker
+// Qoldau MV3 Service Worker
 // 1. Opens the Side Panel when the extension toolbar icon is clicked.
 // 2. Relays the global Ctrl+Shift+S Critical Mode shortcut even when a webpage has focus.
 
@@ -6,7 +6,7 @@ async function enableOpenPanelOnActionClick() {
   try {
     await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   } catch (error) {
-    console.error('[Tirek] Failed to configure sidePanel behavior:', error);
+    console.error('[Qoldau] Failed to configure sidePanel behavior:', error);
   }
 }
 

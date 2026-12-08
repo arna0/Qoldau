@@ -42,7 +42,7 @@ function test(name, fn) {
   }
 }
 
-console.log('\n=== Tirek Head Filter — Calibration, Tremor EMA & Dwell Unit Tests ===\n');
+console.log('\n=== Qoldau Head Filter — Calibration, Tremor EMA & Dwell Unit Tests ===\n');
 
 test('extractNosePoint mirrors X and blends nose tip (1) + nose bridge (6)', () => {
   const fakeLandmarks = Array.from({ length: 10 }, () => ({ x: 0.5, y: 0.5 }));

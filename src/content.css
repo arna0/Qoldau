@@ -1,9 +1,9 @@
-/* Tirek Accessible Webpage Overlays (Shadow-DOM Isolated)
- * Matches the Canva Black-Purple-Magenta theme while preserving ultra-high contrast
- * and large readable badges on both light (Wikipedia/Google) and dark (YouTube) websites.
+/* Qoldau Accessible Webpage Overlays (Shadow-DOM Isolated)
+ * Matches the Moss Gradient & Chartreuse theme with Circular typography while preserving
+ * ultra-high contrast on both light (Wikipedia/Google) and dark (YouTube) websites.
  */
 
-#tirek-overlay-host {
+#qoldau-overlay-host {
   all: initial !important;
   position: fixed !important;
   inset: 0 !important;
@@ -23,17 +23,17 @@
   height: 100vh;
   z-index: 2147483647;
   pointer-events: none;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Circular', 'Circular Std', 'CircularSp', 'Plus Jakarta Sans', 'DM Sans', 'Avenir Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-.tirek-root,
-.tirek-root * {
+.qoldau-root,
+.qoldau-root * {
   box-sizing: border-box;
   pointer-events: none;
   user-select: none;
 }
 
-.tirek-root {
+.qoldau-root {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -42,40 +42,40 @@
 }
 
 /* 1. PING Viewport Confirmation Border */
-.tirek-viewport-flash {
+.qoldau-viewport-flash {
   position: fixed;
   inset: 0;
-  border: 6px solid #df36b0;
-  box-shadow: inset 0 0 28px rgba(217, 11, 126, 0.48);
+  border: 6px solid #c7f03d;
+  box-shadow: inset 0 0 28px rgba(152, 212, 46, 0.42);
   opacity: 0;
   transition: opacity 180ms ease-out;
 }
 
-.tirek-viewport-flash.is-visible {
+.qoldau-viewport-flash.is-visible {
   opacity: 1;
 }
 
-.tirek-viewport-badge {
+.qoldau-viewport-badge {
   position: fixed;
   top: 16px;
   right: 16px;
   padding: 8px 16px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #d90b7e 0%, #b00b8c 52%, #7c0b9e 100%);
-  border: 2px solid #ffffff;
-  color: #ffffff;
+  background: linear-gradient(90deg, #98d42e 0%, #c7f03d 100%);
+  border: 2px solid #0b150e;
+  color: #09150c;
   font-size: 13.5px;
-  font-weight: 700;
-  box-shadow: 0 8px 20px rgba(10, 2, 22, 0.5);
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgba(7, 16, 10, 0.45);
 }
 
 /* 2. Large High-Contrast Numbered Badges */
-.tirek-badges-layer {
+.qoldau-badges-layer {
   position: fixed;
   inset: 0;
 }
 
-.tirek-num-badge {
+.qoldau-num-badge {
   position: fixed;
   top: 0;
   left: 0;
@@ -96,13 +96,13 @@
   will-change: transform;
 }
 
-.tirek-num-badge.is-input {
-  background: #b00b8c;
+.qoldau-num-badge.is-input {
+  background: #4f772d;
   color: #ffffff;
   border-color: #ffffff;
 }
 
-.tirek-num-badge.is-active {
+.qoldau-num-badge.is-active {
   background: #10b981;
   color: #ffffff;
   border-color: #ffffff;
@@ -110,7 +110,7 @@
 }
 
 /* 3. Click / Dictation Confirmation Highlight */
-.tirek-action-highlight {
+.qoldau-action-highlight {
   position: fixed;
   top: 0;
   left: 0;
@@ -122,19 +122,19 @@
   transition: opacity 120ms ease-out;
 }
 
-.tirek-action-highlight.is-visible {
+.qoldau-action-highlight.is-visible {
   opacity: 1;
 }
 
 /* 4. Magnetic Target Snap Box */
-.tirek-magnet-box {
+.qoldau-magnet-box {
   position: fixed;
   top: 0;
   left: 0;
   border-radius: 10px;
-  border: 3px solid #df36b0;
-  background: rgba(217, 11, 126, 0.16);
-  box-shadow: 0 0 0 2px #120326;
+  border: 3px solid #c7f03d;
+  background: rgba(152, 212, 46, 0.16);
+  box-shadow: 0 0 0 2px #0b150e;
   opacity: 0;
   transition:
     transform 70ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -144,35 +144,35 @@
     border-color 110ms ease;
 }
 
-.tirek-magnet-box.is-visible {
+.qoldau-magnet-box.is-visible {
   opacity: 1;
 }
 
-.tirek-magnet-box.is-clicking {
+.qoldau-magnet-box.is-clicking {
   border-color: #34d399;
   background: rgba(16, 185, 129, 0.25);
 }
 
-.tirek-magnet-label {
+.qoldau-magnet-label {
   position: absolute;
   left: 0;
   bottom: calc(100% + 8px);
   max-width: 260px;
   padding: 5px 12px;
   border-radius: 9px;
-  background: #120326;
-  border: 2px solid #df36b0;
-  color: #ffffff;
+  background: #0e1d13;
+  border: 2px solid #c7f03d;
+  color: #f5faf3;
   font-size: 13.5px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 6px 18px rgba(10, 2, 22, 0.54);
+  box-shadow: 0 6px 18px rgba(7, 16, 10, 0.5);
 }
 
 /* 5. Sleek Precision Head/Pupil Pointer + Circular Dwell Arc */
-.tirek-cursor {
+.qoldau-cursor {
   position: fixed;
   top: 0;
   left: 0;
@@ -191,11 +191,11 @@
     border-color 110ms ease;
 }
 
-.tirek-cursor.is-visible {
+.qoldau-cursor.is-visible {
   opacity: 1;
 }
 
-.tirek-cursor::after {
+.qoldau-cursor::after {
   content: '';
   position: absolute;
   top: 50%;
@@ -209,16 +209,16 @@
   border: 1px solid #1c1e33;
 }
 
-.tirek-cursor.is-snapped {
+.qoldau-cursor.is-snapped {
   border-color: #34d399;
 }
 
-.tirek-cursor.is-clicking {
+.qoldau-cursor.is-clicking {
   border-color: #ffffff;
   background: rgba(16, 185, 129, 0.42);
 }
 
-.tirek-dwell-ring {
+.qoldau-dwell-ring {
   position: absolute;
   top: -9.5px;
   left: -9.5px;
@@ -230,17 +230,17 @@
   pointer-events: none;
 }
 
-.tirek-dwell-ring.is-active {
+.qoldau-dwell-ring.is-active {
   opacity: 1;
 }
 
-.tirek-dwell-track {
+.qoldau-dwell-track {
   fill: none;
   stroke: rgba(28, 30, 51, 0.68);
   stroke-width: 5;
 }
 
-.tirek-dwell-arc {
+.qoldau-dwell-arc {
   fill: none;
   stroke: #34d399;
   stroke-width: 5;
@@ -249,7 +249,7 @@
 }
 
 /* 6. Calm Non-Flashing Critical Mode Webpage Veil */
-.tirek-critical-veil {
+.qoldau-critical-veil {
   position: fixed;
   inset: 0;
   background: rgba(24, 26, 46, 0.66);
@@ -262,15 +262,15 @@
   transition: opacity 280ms ease;
 }
 
-.tirek-critical-veil.is-visible {
+.qoldau-critical-veil.is-visible {
   opacity: 1;
 }
 
-.tirek-critical-veil.is-sos {
+.qoldau-critical-veil.is-sos {
   background: rgba(28, 28, 48, 0.74);
 }
 
-.tirek-critical-banner {
+.qoldau-critical-banner {
   max-width: 480px;
   padding: 16px 24px;
   border-radius: 18px;
@@ -281,53 +281,53 @@
   box-shadow: 0 14px 36px rgba(10, 12, 28, 0.5);
 }
 
-.tirek-critical-veil.is-sos .tirek-critical-banner {
+.qoldau-critical-veil.is-sos .qoldau-critical-banner {
   border-color: #ffbd2e;
 }
 
-.tirek-critical-title {
+.qoldau-critical-title {
   font-size: 18px;
   font-weight: 700;
   color: #ffffff;
   margin-bottom: 4px;
 }
 
-.tirek-critical-sub {
+.qoldau-critical-sub {
   font-size: 14px;
   color: #d5d9f0;
 }
 
 /* 7. Head Edge-Scroll Indicator */
-.tirek-edge-scroll {
+.qoldau-edge-scroll {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   padding: 7px 18px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #d90b7e 0%, #b00b8c 52%, #7c0b9e 100%);
-  border: 2px solid #ffffff;
-  color: #ffffff;
+  background: linear-gradient(90deg, #98d42e 0%, #c7f03d 100%);
+  border: 2px solid #0b150e;
+  color: #09150c;
   font-size: 13.5px;
-  font-weight: 700;
-  box-shadow: 0 6px 18px rgba(10, 2, 22, 0.5);
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(7, 16, 10, 0.45);
   opacity: 0;
   transition: opacity 130ms ease;
 }
 
-.tirek-edge-scroll.is-top {
+.qoldau-edge-scroll.is-top {
   top: 12px;
 }
 
-.tirek-edge-scroll.is-bottom {
+.qoldau-edge-scroll.is-bottom {
   bottom: 12px;
 }
 
-.tirek-edge-scroll.is-visible {
+.qoldau-edge-scroll.is-visible {
   opacity: 1;
 }
 
 /* 8. On-Page 5-Point Gaze Calibration Bullseye Target */
-.tirek-cal-dot {
+.qoldau-cal-dot {
   position: fixed;
   top: 0;
   left: 0;
@@ -336,38 +336,38 @@
   margin-left: -22px;
   margin-top: -22px;
   border-radius: 50%;
-  background: rgba(18, 3, 38, 0.88);
-  border: 3.5px solid #df36b0;
-  box-shadow: 0 0 0 3px #ffffff, 0 0 24px rgba(217, 11, 126, 0.78);
+  background: rgba(11, 21, 14, 0.9);
+  border: 3.5px solid #c7f03d;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 24px rgba(199, 240, 61, 0.72);
   display: grid;
   place-items: center;
   opacity: 0;
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
 }
 
-@keyframes tirek-cal-pulse {
+@keyframes qoldau-cal-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 3px #ffffff, 0 0 22px rgba(223, 54, 176, 0.88);
+    box-shadow: 0 0 0 3px #ffffff, 0 0 22px rgba(199, 240, 61, 0.85);
   }
   50% {
-    box-shadow: 0 0 0 5px #ffffff, 0 0 34px rgba(155, 140, 255, 0.92);
+    box-shadow: 0 0 0 5px #ffffff, 0 0 34px rgba(152, 212, 46, 0.92);
   }
 }
 
-.tirek-cal-dot.is-visible {
+.qoldau-cal-dot.is-visible {
   opacity: 1;
-  animation: tirek-cal-pulse 1.1s ease-in-out infinite;
+  animation: qoldau-cal-pulse 1.1s ease-in-out infinite;
 }
 
-.tirek-cal-dot-inner {
+.qoldau-cal-dot-inner {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: #d90b7e;
-  border: 2px solid #ffffff;
+  background: #c7f03d;
+  border: 2px solid #0b150e;
 }
 
-.tirek-cal-dot-label {
+.qoldau-cal-dot-label {
   position: absolute;
   top: calc(100% + 10px);
   left: 50%;
@@ -375,25 +375,25 @@
   white-space: nowrap;
   padding: 5px 12px;
   border-radius: 999px;
-  background: #120326;
-  border: 2px solid #df36b0;
-  color: #ffffff;
+  background: #0e1d13;
+  border: 2px solid #c7f03d;
+  color: #f5faf3;
   font-size: 13.5px;
   font-weight: 700;
-  box-shadow: 0 6px 18px rgba(10, 2, 22, 0.6);
+  box-shadow: 0 6px 18px rgba(7, 16, 10, 0.58);
 }
 
-.tirek-cal-dot.is-bottom-edge .tirek-cal-dot-label {
+.qoldau-cal-dot.is-bottom-edge .qoldau-cal-dot-label {
   top: auto;
   bottom: calc(100% + 10px);
 }
 
-.tirek-cal-dot.is-left-edge .tirek-cal-dot-label {
+.qoldau-cal-dot.is-left-edge .qoldau-cal-dot-label {
   left: 0;
   transform: none;
 }
 
-.tirek-cal-dot.is-right-edge .tirek-cal-dot-label {
+.qoldau-cal-dot.is-right-edge .qoldau-cal-dot-label {
   left: auto;
   right: 0;
   transform: none;
