@@ -248,53 +248,309 @@
   transition: stroke-dashoffset 45ms linear;
 }
 
-/* 6. Calm Non-Flashing Critical Mode Webpage Veil */
+/* 6. Calm Non-Flashing Full-Screen High-Contrast Critical / SOS Banner */
 .qoldau-critical-veil {
   position: fixed;
   inset: 0;
-  background: rgba(24, 26, 46, 0.66);
-  backdrop-filter: blur(3px);
+  background: rgba(8, 16, 11, 0.84);
+  backdrop-filter: blur(5px);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding-top: 28px;
+  padding: 24px;
   opacity: 0;
-  transition: opacity 280ms ease;
+  visibility: hidden;
+  pointer-events: none !important;
+  transition: opacity 220ms ease, visibility 220ms ease;
+}
+
+.qoldau-critical-veil *,
+.qoldau-critical-veil .qoldau-critical-banner,
+.qoldau-critical-veil .qoldau-sos-btn {
+  pointer-events: none !important;
 }
 
 .qoldau-critical-veil.is-visible {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto !important;
+}
+
+.qoldau-critical-veil.is-visible .qoldau-critical-banner,
+.qoldau-critical-veil.is-visible .qoldau-sos-btn {
+  pointer-events: auto !important;
 }
 
 .qoldau-critical-veil.is-sos {
-  background: rgba(28, 28, 48, 0.74);
+  background: rgba(24, 12, 8, 0.92);
 }
 
 .qoldau-critical-banner {
-  max-width: 480px;
-  padding: 16px 24px;
-  border-radius: 18px;
-  background: #252844;
-  border: 2px solid #2ce6f5;
-  color: #ffffff;
+  width: min(560px, 94vw);
+  padding: 28px 30px;
+  border-radius: 20px;
+  background: #0d1811;
+  border: 3px solid #c7f03d;
+  color: #f7fbf5;
   text-align: center;
-  box-shadow: 0 14px 36px rgba(10, 12, 28, 0.5);
 }
 
 .qoldau-critical-veil.is-sos .qoldau-critical-banner {
-  border-color: #ffbd2e;
+  background: #1c1008;
+  border-color: #fdba74;
+}
+
+.qoldau-critical-badge {
+  display: inline-block;
+  margin-bottom: 12px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(199, 240, 61, 0.16);
+  color: #c7f03d;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.qoldau-critical-veil.is-sos .qoldau-critical-badge {
+  background: #fdba74;
+  color: #1c1008;
 }
 
 .qoldau-critical-title {
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 800;
   color: #ffffff;
-  margin-bottom: 4px;
+  margin-bottom: 8px;
 }
 
 .qoldau-critical-sub {
-  font-size: 14px;
-  color: #d5d9f0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #d9e6dc;
+  margin-bottom: 14px;
+}
+
+.qoldau-sos-info {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f8f3;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-bottom: 18px;
+}
+
+.qoldau-sos-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.qoldau-sos-btn {
+  cursor: pointer;
+  min-height: 46px;
+  padding: 10px 22px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  transition: transform 90ms ease, opacity 120ms ease;
+}
+
+.qoldau-sos-btn:active {
+  transform: scale(0.97);
+}
+
+.qoldau-sos-btn-safe {
+  background: #c7f03d;
+  color: #0b160e;
+}
+
+.qoldau-sos-btn-mute {
+  background: #27382c;
+  color: #f4f8f3;
+  border-color: #8ba692;
+}
+
+/* 9. Minimal High-Contrast Floating Status HUD Pill (Shadow DOM Isolated) */
+.qoldau-hud-pill {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: rgba(11, 21, 14, 0.94);
+  border: 2px solid rgba(199, 240, 61, 0.45);
+  color: #f4f8f3;
+  font-size: 12.5px;
+  font-weight: 700;
+  pointer-events: auto !important;
+  z-index: 5;
+}
+
+.qoldau-hud-pill[hidden] {
+  display: none !important;
+}
+
+.qoldau-hud-pill.is-high-contrast {
+  background: #0a140d;
+  border-color: #c7f03d;
+}
+
+.qoldau-hud-btn,
+.qoldau-hud-mic {
+  pointer-events: auto !important;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: none;
+  background: #1a2c1f;
+  color: #f2f7f2;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.qoldau-hud-btn {
+  cursor: pointer;
+}
+
+.qoldau-hud-btn:hover {
+  background: #243c2b;
+}
+
+.qoldau-hud-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #7b9381;
+  flex-shrink: 0;
+}
+
+.qoldau-hud-track[data-state='active'] {
+  background: #1d3b21;
+  color: #d9f99d;
+}
+.qoldau-hud-track[data-state='active'] .qoldau-hud-dot {
+  background: #c7f03d;
+}
+
+.qoldau-hud-track[data-state='paused'] {
+  background: #3b2a14;
+  color: #fdba74;
+}
+.qoldau-hud-track[data-state='paused'] .qoldau-hud-dot {
+  background: #fdba74;
+}
+
+.qoldau-hud-track[data-state='warn'] {
+  background: #3b2a14;
+  color: #fde68a;
+}
+.qoldau-hud-track[data-state='warn'] .qoldau-hud-dot {
+  background: #facc15;
+}
+
+.qoldau-hud-mode[data-mode='scroll'] {
+  background: #173447;
+  color: #7dd3fc;
+}
+
+.qoldau-hud-hints[data-active='true'] {
+  background: #facc15;
+  color: #0b150e;
+}
+
+.qoldau-hud-mic[data-state='live'] {
+  background: #173447;
+  color: #7dd3fc;
+}
+.qoldau-hud-mic[data-state='live'] .qoldau-hud-dot {
+  background: #7dd3fc;
+}
+.qoldau-hud-mic[data-state='standby'] .qoldau-hud-dot {
+  background: #a3c96e;
+}
+
+.qoldau-hud-sos {
+  background: #522314;
+  color: #ffedd5;
+  padding: 0 12px;
+}
+
+.qoldau-hud-sos[data-active='true'] {
+  background: #fdba74;
+  color: #1c1008;
+}
+
+.qoldau-hud-sos-fill {
+  position: absolute;
+  inset: 0;
+  background: #fdba74;
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.qoldau-hud-sos-label {
+  position: relative;
+  z-index: 1;
+}
+
+/* 10. Safe Rest Corner Indicator (Top-Left Hold to Pause / Resume) */
+.qoldau-safe-corner {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  min-width: 126px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #0a140d;
+  border: 2px solid #fdba74;
+  color: #ffedd5;
+  font-size: 12px;
+  font-weight: 800;
+  opacity: 0;
+  overflow: hidden;
+  transition: opacity 120ms ease;
+}
+
+.qoldau-safe-corner.is-visible {
+  opacity: 1;
+}
+
+.qoldau-safe-corner-fill {
+  position: absolute;
+  inset: 0;
+  background: rgba(253, 186, 116, 0.34);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.qoldau-safe-corner-label {
+  position: relative;
+  z-index: 1;
+}
+
+/* Paused cursor dim state (anti-Midas Touch) */
+.qoldau-cursor.is-paused {
+  border-color: #fdba74;
+  opacity: 0.55;
 }
 
 /* 7. Head Edge-Scroll Indicator */

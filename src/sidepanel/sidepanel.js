@@ -5,11 +5,14 @@
 import { JarvisVoiceAssistant, SUPPORTED_LANGUAGES } from './voiceAssistant.js';
 import { HeadTrackingController } from './headTracker.js';
 import {
+  DEFAULT_CENTER_DEADZONE_RADIUS,
   DEFAULT_EMA_ALPHA,
+  DEFAULT_SCROLL_SPEED,
   DEFAULT_UI_ALPHA,
   DEFAULT_UI_DWELL_MS,
   DEFAULT_UI_SENSITIVITY,
 } from './headFilter.js';
+import { MSG, PORT_NAMES, loadSettings, saveSettings } from '../shared/settings.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
@@ -103,6 +106,14 @@ const gestureStatusText = document.getElementById('gesture-status-text');
 const gestureMeterFill = document.getElementById('gesture-meter-fill');
 const dwellEnabledCheck = document.getElementById('dwell-enabled-check');
 const dwellTimeButtons = Array.from(document.querySelectorAll('.dwell-time-btn[data-dwell-ms]'));
+const pauseTrackingBtn = document.getElementById('pause-tracking-btn');
+const controlModeButtons = Array.from(document.querySelectorAll('.control-mode-btn[data-control-mode]'));
+const offscreenPersistCheck = document.getElementById('offscreen-persist-check');
+const deadzoneSlider = document.getElementById('deadzone-slider');
+const deadzoneValue = document.getElementById('deadzone-value');
+const scrollSpeedSlider = document.getElementById('scroll-speed-slider');
+const scrollSpeedValue = document.getElementById('scroll-speed-value');
+const hudContrastCheck = document.getElementById('hud-contrast-check');
 
 const aiStatusChip = document.getElementById('ai-status-chip');
 const aiEnabledCheck = document.getElementById('ai-enabled-check');
@@ -561,6 +572,37 @@ async function handleVoiceCommand(cmd) {
         appendLog('RX', `MAGNET_CLICK OK -> "${response.label}"`);
       });
 
+    case 'PAUSE_TRACKING': {
+      applyPausedUI(true);
+      setUIState('standby', 'Tracking paused — say "Resume" or hold top-left corner', 2200);
+      appendLog('VOICE', 'Tracking paused via voice command.');
+      return { ok: true, paused: true };
+    }
+
+    case 'RESUME_TRACKING': {
+      applyPausedUI(false);
+      setUIState('connected', 'Tracking resumed', 1800);
+      appendLog('VOICE', 'Tracking resumed via voice command.');
+      return { ok: true, paused: false };
+    }
+
+    case 'SET_CONTROL_MODE': {
+      const nextMode = applyControlModeUI(cmd.mode === 'scroll' ? 'scroll' : 'cursor');
+      setUIState('connected', nextMode === 'scroll' ? 'Smooth Auto-Scroll Mode' : 'Virtual Cursor Mode', 1800);
+      appendLog('VOICE', `Switched to ${nextMode} mode.`);
+      return { ok: true, mode: nextMode };
+    }
+
+    case 'TRIGGER_SOS': {
+      syncSafetySettingsFromInputs();
+      criticalMode.enterCheckin({
+        reason: `Voice distress phrase ("${cmd.raw || 'help'}")`,
+        triggerType: 'VOICE_SOS',
+        elapsedMs: 1000,
+      });
+      return { ok: true, sos: true };
+    }
+
     default:
       return { ok: false };
   }
@@ -694,6 +736,7 @@ const voiceAssistant = new JarvisVoiceAssistant({
 
     const orbState = mode === 'off' ? 'idle' : mode;
     setUIState(orbState, detail || orbLabel.textContent, 0);
+    syncHubState({ micState: mode });
   },
   onTranscript: ({ text, isFinal, matchedAction, reply }) => {
     transcriptBox.classList.toggle('is-interim', !isFinal);
@@ -1310,7 +1353,14 @@ const headTracker = new HeadTrackingController({
     else if (status === 'calibrating') headChip.textContent = 'Calibrating';
     else if (status === 'tracking') headChip.textContent = 'Camera Active';
     else if (status === 'error') headChip.textContent = 'Camera Error';
+    else if (status === 'paused') headChip.textContent = 'Camera Paused';
     else headChip.textContent = 'Camera Off';
+
+    syncHubState({
+      trackingActive: Boolean(running),
+      paused: Boolean(headTracker.paused),
+      controlMode: headTracker.controlMode,
+    });
 
     if (!running) {
       latestHeadCursor = { active: false, normX: 0.5, normY: 0.5, snapped: false, label: null };
@@ -1357,19 +1407,90 @@ async function toggleCameraTracking() {
   cameraToggleBtn.disabled = true;
   if (headTracker.running) {
     await headTracker.stop();
+    postToBackgroundPort({ type: MSG.OFFSCREEN_STOP });
   } else {
+    // Stop offscreen camera first if running so webcam hardware transfers cleanly into Side Panel preview
+    postToBackgroundPort({ type: MSG.OFFSCREEN_STOP });
     await headTracker.start();
   }
   cameraToggleBtn.disabled = false;
 }
 
+// Seamless MV3 Offscreen handoff when Side Panel closes while tracking is active
+window.addEventListener('pagehide', () => {
+  if (headTracker.running && offscreenPersistCheck?.checked) {
+    try {
+      chrome.runtime.sendMessage({
+        type: MSG.OFFSCREEN_START,
+        config: {
+          controlMode: headTracker.controlMode,
+          trackingAnchor: headTracker.trackingMode,
+          sensitivity: headTracker.filter.sensitivity,
+          smoothingAlpha: headTracker.filter.alpha,
+          deadZoneRadius: headTracker.deadZoneRadius,
+          scrollSpeed: headTracker.scrollSpeed,
+          dwellEnabled: headTracker.dwellEnabled,
+          dwellMs: headTracker.dwell.dwellMs,
+          edgeScrollEnabled: headTracker.edgeScrollEnabled,
+          hybridPrecision: headTracker.hybridPrecision,
+          flipX: headTracker.flipX,
+          trackingPaused: headTracker.paused,
+          calibration: headTracker.getCalibration(),
+        },
+      });
+    } catch {
+      // Ignore during unload
+    }
+  }
+});
+
 function applyDwellTimeUI(ms) {
-  const val = Math.max(800, Math.min(5000, Number(ms) || DEFAULT_UI_DWELL_MS));
+  const val = Math.max(400, Math.min(5000, Number(ms) || DEFAULT_UI_DWELL_MS));
   headTracker.setDwellMs(val);
   dwellTimeButtons.forEach((btn) => {
     btn.setAttribute('aria-pressed', String(Number(btn.dataset.dwellMs) === val));
   });
+  syncHubState({ dwellMs: val });
   return val;
+}
+
+function applyPausedUI(paused, { persist = true } = {}) {
+  const next = headTracker.setPaused(Boolean(paused));
+  if (pauseTrackingBtn) {
+    pauseTrackingBtn.setAttribute('aria-pressed', String(next));
+    pauseTrackingBtn.textContent = next ? 'Resume Tracking' : 'Pause Tracking';
+  }
+  syncHubState({ paused: next });
+  if (persist) saveSettings({ trackingPaused: next }).catch(() => {});
+  return next;
+}
+
+function applyControlModeUI(mode, { persist = true } = {}) {
+  const next = headTracker.setControlMode(mode);
+  controlModeButtons.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.controlMode === next));
+  });
+  syncHubState({ controlMode: next });
+  if (persist) saveSettings({ controlMode: next }).catch(() => {});
+  return next;
+}
+
+function applyDeadZoneUI(radius, { persist = true } = {}) {
+  const next = headTracker.setDeadZoneRadius(radius);
+  if (deadzoneSlider) deadzoneSlider.value = next.toFixed(2);
+  if (deadzoneValue) deadzoneValue.textContent = `${Math.round(next * 100)}% · ${next <= 0.05 ? 'Fine' : next >= 0.14 ? 'Wide Rest' : 'Calm Center'}`;
+  syncHubState({ deadZoneRadius: next });
+  if (persist) saveSettings({ deadZoneRadius: next }).catch(() => {});
+  return next;
+}
+
+function applyScrollSpeedUI(speed, { persist = true } = {}) {
+  const next = headTracker.setScrollSpeed(speed);
+  if (scrollSpeedSlider) scrollSpeedSlider.value = next.toFixed(1);
+  if (scrollSpeedValue) scrollSpeedValue.textContent = `${next.toFixed(1)}× · ${next <= 0.7 ? 'Gentle' : next >= 1.6 ? 'Fast' : 'Smooth'}`;
+  syncHubState({ scrollSpeed: next });
+  if (persist) saveSettings({ scrollSpeed: next }).catch(() => {});
+  return next;
 }
 
 function applyDwellEnabledUI(enabled) {
@@ -1397,7 +1518,8 @@ function applyTrackingModeUI(mode) {
   });
   if (pupilQualityBadge) {
     pupilQualityBadge.dataset.state = 'off';
-    pupilQualityBadge.textContent = next === 'pupils' ? 'Pupils · Ready' : 'Forehead Mode';
+    pupilQualityBadge.textContent =
+      next === 'pupils' ? 'Pupils · Ready' : next === 'nose_bridge' ? 'Nose Bridge' : 'Forehead Mode';
   }
   return next;
 }
@@ -1469,12 +1591,23 @@ async function restoreHeadSettings() {
     applyEdgeScrollUI(
       typeof stored?.qoldauEdgeScrollEnabled === 'boolean' ? stored.qoldauEdgeScrollEnabled : true
     );
+    const unified = await loadSettings();
+    applyControlModeUI(unified.controlMode, { persist: false });
+    applyPausedUI(Boolean(unified.trackingPaused), { persist: false });
+    applyDeadZoneUI(unified.deadZoneRadius ?? DEFAULT_CENTER_DEADZONE_RADIUS, { persist: false });
+    applyScrollSpeedUI(unified.scrollSpeed ?? DEFAULT_SCROLL_SPEED, { persist: false });
+    if (offscreenPersistCheck) offscreenPersistCheck.checked = Boolean(unified.offscreenPersistent);
+    if (hudContrastCheck) hudContrastCheck.checked = Boolean(unified.highContrastHud);
+    syncHubState({ highContrastHud: Boolean(unified.highContrastHud) });
   } catch {
     headTracker.setSmoothingAlpha(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
     updateSmoothingLabel(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
     applyDwellTimeUI(DEFAULT_UI_DWELL_MS);
     applyDwellEnabledUI(false);
     applyEdgeScrollUI(true);
+    applyControlModeUI('cursor', { persist: false });
+    applyDeadZoneUI(DEFAULT_CENTER_DEADZONE_RADIUS, { persist: false });
+    applyScrollSpeedUI(DEFAULT_SCROLL_SPEED, { persist: false });
   }
 }
 
@@ -1578,10 +1711,43 @@ dwellTimeButtons.forEach((btn) => {
     applyDwellEnabledUI(true);
     try {
       chrome.storage.local.set({ qoldauDwellMs: ms, qoldauDwellEnabled: true });
+      saveSettings({ dwellMs: ms, dwellEnabled: true }).catch(() => {});
     } catch {
       // Optional storage
     }
   });
+});
+
+pauseTrackingBtn?.addEventListener('click', () => {
+  applyPausedUI(!headTracker.paused);
+});
+
+controlModeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    applyControlModeUI(btn.dataset.controlMode);
+  });
+});
+
+offscreenPersistCheck?.addEventListener('change', () => {
+  const on = Boolean(offscreenPersistCheck.checked);
+  saveSettings({ offscreenPersistent: on }).catch(() => {});
+  if (!on) {
+    postToBackgroundPort({ type: MSG.OFFSCREEN_STOP });
+  }
+});
+
+deadzoneSlider?.addEventListener('input', () => {
+  applyDeadZoneUI(Number(deadzoneSlider.value));
+});
+
+scrollSpeedSlider?.addEventListener('input', () => {
+  applyScrollSpeedUI(Number(scrollSpeedSlider.value));
+});
+
+hudContrastCheck?.addEventListener('change', () => {
+  const on = Boolean(hudContrastCheck.checked);
+  saveSettings({ highContrastHud: on }).catch(() => {});
+  syncHubState({ highContrastHud: on });
 });
 
 // Ask Mila text bar (same AI + offline command pipeline without needing a mic)
@@ -1756,8 +1922,21 @@ window.QoldauHead = {
   setDwellEnabled: (on) => applyDwellEnabledUI(on),
   setDwellMs: (ms) => applyDwellTimeUI(ms),
   setEdgeScrollEnabled: (on) => applyEdgeScrollUI(on),
+  setControlMode: (mode) => applyControlModeUI(mode),
+  setPaused: (paused) => applyPausedUI(paused),
+  setDeadZoneRadius: (r) => applyDeadZoneUI(r),
+  setScrollSpeed: (s) => applyScrollSpeedUI(s),
   processSimulatedNose: (x, y, nowMs) => headTracker.processSimulatedNose(x, y, nowMs),
   processSimulatedGesture: (scores, nowMs) => headTracker.processSimulatedGesture(scores, nowMs),
+};
+window.QoldauHub = {
+  syncHubState,
+  triggerOffscreenStart: (cfg = {}) =>
+    chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_START, config: cfg }),
+  triggerOffscreenStop: () => chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_STOP }),
+  getHubState: () => chrome.runtime.sendMessage({ type: MSG.GET_HUB_STATE }),
+  dispatchContentAction: (action, detail = {}) =>
+    chrome.runtime.sendMessage({ type: MSG.CONTENT_ACTION, action, detail }),
 };
 window.QoldauAI = {
   brain: aiBrain,
@@ -1836,12 +2015,81 @@ chrome.runtime.onMessage.addListener((message) => {
       triggerType: 'GLOBAL_HOTKEY',
       elapsedMs: 4000,
     });
+  } else if (message.type === 'GLOBAL_PAUSE_HOTKEY') {
+    applyPausedUI(typeof message.paused === 'boolean' ? message.paused : !headTracker.paused, { persist: false });
   } else if (message.type === 'PERMISSIONS_GRANTED') {
     permissionBanner.hidden = true;
     appendLog('SYS', 'Camera & Microphone permissions granted! You can now start Voice and Camera.');
   }
   return false;
 });
+
+// =========================================================================
+// Long-Lived Port to MV3 Background Hub (Syncs HUD, Offscreen & Tab Switch)
+// =========================================================================
+
+let backgroundPort = null;
+let bgPortReconnectTimer = null;
+
+function postToBackgroundPort(msg) {
+  if (backgroundPort) {
+    try {
+      backgroundPort.postMessage(msg);
+      return;
+    } catch {
+      // Fallback below
+    }
+  }
+  try {
+    chrome.runtime.sendMessage(msg).catch(() => {});
+  } catch {
+    // Ignore optional relay errors
+  }
+}
+
+function syncHubState(partialState) {
+  postToBackgroundPort({ type: MSG.HUD_STATE_SYNC, state: partialState });
+  sendToActiveTab({ type: MSG.HUD_STATE_SYNC, state: partialState }).catch(() => {});
+}
+
+function connectSidepanelPort() {
+  if (bgPortReconnectTimer !== null) {
+    window.clearTimeout(bgPortReconnectTimer);
+    bgPortReconnectTimer = null;
+  }
+  try {
+    backgroundPort = chrome.runtime.connect({ name: PORT_NAMES.SIDEPANEL });
+  } catch {
+    bgPortReconnectTimer = window.setTimeout(connectSidepanelPort, 1500);
+    return;
+  }
+  backgroundPort.onMessage.addListener((msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === MSG.HUD_STATE_SYNC && msg.state) {
+      if (typeof msg.state.paused === 'boolean' && msg.state.paused !== headTracker.paused) {
+        applyPausedUI(msg.state.paused, { persist: false });
+      }
+      if (msg.state.controlMode && msg.state.controlMode !== headTracker.controlMode) {
+        applyControlModeUI(msg.state.controlMode, { persist: false });
+      }
+    } else if (msg.type === MSG.SOS_BROADCAST && criticalMode.phase === 'normal') {
+      syncSafetySettingsFromInputs();
+      criticalMode.enterCheckin({
+        reason: msg.reason || 'HUD Distress Alert',
+        triggerType: 'HUD_SOS',
+        elapsedMs: 1000,
+      });
+    } else if (msg.type === MSG.SOS_RESOLVE && criticalMode.phase !== 'normal') {
+      criticalMode.cancel('hud_resolve', { announce: false });
+    }
+  });
+  backgroundPort.onDisconnect.addListener(() => {
+    backgroundPort = null;
+    bgPortReconnectTimer = window.setTimeout(connectSidepanelPort, 1500);
+  });
+}
+
+connectSidepanelPort();
 
 // Auto-sync Side Panel "Show Numbers" button & cached active tab when user switches tabs or navigates
 chrome.tabs.onActivated?.addListener(() => {

@@ -182,5 +182,30 @@ test('Point-and-Speak Head Mouse + Voice click phrases (EN / RU / KK)', () => {
   assert.equal(parseVoiceCommand(chained.remainder)?.type, 'TRIGGER_MAGNET_CLICK');
 });
 
+test('Compact accessibility whitelist: hints, pause, resume, scroll/cursor mode, help/SOS', () => {
+  assert.equal(parseVoiceCommand('hints')?.type, 'SHOW_NUMBERS');
+  assert.equal(parseVoiceCommand('show hints')?.type, 'SHOW_NUMBERS');
+  assert.equal(parseVoiceCommand('hide hints')?.type, 'HIDE_NUMBERS');
+  assert.equal(parseVoiceCommand('pause')?.type, 'PAUSE_TRACKING');
+  assert.equal(parseVoiceCommand('resume')?.type, 'RESUME_TRACKING');
+  assert.equal(parseVoiceCommand('scroll mode')?.mode, 'scroll');
+  assert.equal(parseVoiceCommand('cursor mode')?.mode, 'cursor');
+  assert.equal(parseVoiceCommand('help')?.type, 'TRIGGER_SOS');
+  assert.equal(parseVoiceCommand('emergency')?.type, 'TRIGGER_SOS');
+  assert.equal(parseVoiceCommand('помогите')?.type, 'TRIGGER_SOS');
+  assert.equal(parseVoiceCommand('көмектесіңіз')?.type, 'TRIGGER_SOS');
+});
+
+test('Impaired-speech phonetic & Levenshtein fuzzy matching resolves slurred commands', () => {
+  assert.equal(parseVoiceCommand('scrol don')?.direction, 'down');
+  assert.equal(parseVoiceCommand('scrol ap')?.direction, 'up');
+  assert.equal(parseVoiceCommand('hinds')?.type, 'SHOW_NUMBERS');
+  assert.equal(parseVoiceCommand('pauze')?.type, 'PAUSE_TRACKING');
+  assert.equal(parseVoiceCommand('resoom')?.type, 'RESUME_TRACKING');
+  assert.equal(parseVoiceCommand('halp')?.type, 'TRIGGER_SOS');
+  assert.equal(parseVoiceCommand('klik for')?.number, 4);
+  assert.equal(parseVoiceCommand('random unrelated chatter'), null);
+});
+
 console.log(`\n=== Unit Summary: ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exit(1);

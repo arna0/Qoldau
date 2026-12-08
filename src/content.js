@@ -3,6 +3,11 @@
 // so host site styles never interfere and host layouts never shift.
 
 import overlayStyles from './content.css';
+import { resolveBadgePositions } from './content/hints.js';
+import { ContentDwellController, SafeCornerHoldDetector, SmoothAutoScroller } from './content/dwell.js';
+import { QoldauFloatingHud } from './content/hud.js';
+import { ContentSosBanner } from './content/sos.js';
+import { MSG, PORT_NAMES } from './shared/settings.js';
 
 (() => {
   if (window.__QOLDAU_CONTENT_INITIALIZED__) {
@@ -56,12 +61,35 @@ import overlayStyles from './content.css';
   let cursorEl = null;
   let dwellRingEl = null;
   let dwellArcEl = null;
-  let criticalVeilEl = null;
-  let criticalTitleEl = null;
-  let criticalSubEl = null;
   let edgeScrollEl = null;
   let calDotEl = null;
   let calDotLabelEl = null;
+
+  // Modular controllers (HUD, Fail-Safe SOS, Dwell, Safe-Corner Pause, Smooth Auto-Scroll, Port)
+  let floatingHud = null;
+  let sosBanner = null;
+  let contentPort = null;
+  let portReconnectTimer = null;
+  let hubSyncState = {
+    trackingActive: false,
+    paused: false,
+    controlMode: 'cursor',
+    hintsVisible: false,
+    micState: 'off',
+    highContrastHud: true,
+    hudVisible: true,
+    sosPhase: 'normal',
+    contactName: 'Trusted Caregiver',
+    contactPhone: '103 / 112',
+    emergencyNote: 'Child with motor accessibility needs — please check in immediately.',
+    dwellMs: 900,
+  };
+  const localDwell = new ContentDwellController({ dwellMs: 900 });
+  const safeCornerDetector = new SafeCornerHoldDetector({ holdMs: 1500 });
+  const smoothAutoScroller = new SmoothAutoScroller(() => findScrollableContainer());
+  let sosDwellStartTs = 0;
+  let sosDwellTriggered = false;
+  const SOS_DWELL_HOLD_MS = 1400;
 
   // Spatial cache (2000ms TTL, debounced MutationObserver invalidation) so animated SPAs never stutter the 60fps cursor
   const SPATIAL_CACHE_TTL_MS = 2000;
@@ -263,19 +291,7 @@ import overlayStyles from './content.css';
     dwellRingEl.append(trackCircle, dwellArcEl);
     cursorEl.appendChild(dwellRingEl);
 
-    // 6. Calm non-flashing Critical Mode webpage veil
-    criticalVeilEl = document.createElement('div');
-    criticalVeilEl.className = 'qoldau-critical-veil';
-    const criticalBanner = document.createElement('div');
-    criticalBanner.className = 'qoldau-critical-banner';
-    criticalTitleEl = document.createElement('div');
-    criticalTitleEl.className = 'qoldau-critical-title';
-    criticalSubEl = document.createElement('div');
-    criticalSubEl.className = 'qoldau-critical-sub';
-    criticalBanner.append(criticalTitleEl, criticalSubEl);
-    criticalVeilEl.appendChild(criticalBanner);
-
-    // 7. Hands-free Head Edge-Scroll indicator
+    // 6. Hands-free Head Edge-Scroll / Smooth Auto-Scroll indicator
     edgeScrollEl = document.createElement('div');
     edgeScrollEl.className = 'qoldau-edge-scroll';
 
@@ -293,13 +309,60 @@ import overlayStyles from './content.css';
       actionHighlightEl,
       magnetBoxEl,
       cursorEl,
-      criticalVeilEl,
       edgeScrollEl,
       calDotEl
     );
 
+    // 7. Minimal High-Contrast Floating HUD Pill + Safe Rest Corner indicator
+    floatingHud = new QoldauFloatingHud(rootLayer, {
+      onAction: (action, detail) => dispatchHubAction(action, detail),
+    });
+    floatingHud.updateState(hubSyncState);
+
+    // 8. Fail-Safe Offline Full-Screen SOS Banner (with interactive Cancel / Mute)
+    sosBanner = new ContentSosBanner(rootLayer, {
+      onCancel: (source) => dispatchHubAction('CANCEL_SOS', { source }),
+      onToggleMute: () => dispatchHubAction('MUTE_SOS'),
+      onEscalate: () => dispatchHubAction('TRIGGER_SOS', { immediate: true, reason: 'Check-in timeout' }),
+    });
+
     shadowRoot.append(styleEl, rootLayer);
     ensureCacheListeners();
+  }
+
+  function dispatchHubAction(action, detail = {}) {
+    // Immediate local responsiveness even if SW is waking up
+    if (action === 'TOGGLE_HINTS') {
+      if (numbersVisible) hideNumbers();
+      else showNumbers();
+    } else if (action === 'TOGGLE_PAUSE') {
+      hubSyncState.paused = !hubSyncState.paused;
+      if (hubSyncState.paused) {
+        smoothAutoScroller.stop();
+        localDwell.reset();
+        updateDwellRing(0);
+      }
+      floatingHud?.updateState({ paused: hubSyncState.paused });
+    } else if (action === 'CYCLE_MODE') {
+      hubSyncState.controlMode = hubSyncState.controlMode === 'cursor' ? 'scroll' : 'cursor';
+      if (hubSyncState.controlMode !== 'scroll') smoothAutoScroller.stop();
+      floatingHud?.updateState({ controlMode: hubSyncState.controlMode });
+    }
+
+    const msg = { type: MSG.CONTENT_ACTION, action, detail };
+    if (contentPort) {
+      try {
+        contentPort.postMessage(msg);
+        return;
+      } catch {
+        // Fall through to one-shot message
+      }
+    }
+    try {
+      chrome.runtime.sendMessage(msg).catch(() => {});
+    } catch {
+      // Extension context may be reloading
+    }
   }
 
   // =========================================================================
@@ -794,6 +857,10 @@ import overlayStyles from './content.css';
     badgesLayerEl.innerHTML = '';
 
     const items = scanVisibleInteractiveElements();
+    const badgePositions = resolveBadgePositions(
+      items.map((it, idx) => ({ rect: it.rect, labelText: String(idx + 1) })),
+      { viewportW: window.innerWidth, viewportH: window.innerHeight }
+    );
     const fragment = document.createDocumentFragment();
     const summary = [];
 
@@ -806,7 +873,12 @@ import overlayStyles from './content.css';
       badge.className = editable ? 'qoldau-num-badge is-input' : 'qoldau-num-badge';
       badge.dataset.qoldauNumber = String(num);
       badge.textContent = String(num);
-      positionBadgeForElement(badge, rect);
+      const pos = badgePositions[index];
+      if (pos) {
+        badge.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
+      } else {
+        positionBadgeForElement(badge, rect);
+      }
 
       badgeNodes.set(num, badge);
       fragment.appendChild(badge);
@@ -823,6 +895,8 @@ import overlayStyles from './content.css';
       numbersVisible = true;
       attachViewportListeners();
     }
+    hubSyncState.hintsVisible = true;
+    floatingHud?.updateState({ hintsVisible: true });
 
     return {
       status: 'OK',
@@ -840,6 +914,8 @@ import overlayStyles from './content.css';
     if (badgesLayerEl) {
       badgesLayerEl.innerHTML = '';
     }
+    hubSyncState.hintsVisible = false;
+    floatingHud?.updateState({ hintsVisible: false });
     return { status: 'OK', visible: false, count: 0 };
   }
 
@@ -1352,14 +1428,132 @@ import overlayStyles from './content.css';
     return null;
   }
 
-  function handleHighlightNearest(normX, normY, dwellProgress = 0, edgeScroll = false) {
+  function checkHudSosDwell(rawX, rawY, nowMs = Date.now()) {
+    if (!floatingHud || hubSyncState.sosPhase !== 'normal') {
+      sosDwellStartTs = 0;
+      sosDwellTriggered = false;
+      floatingHud?.setSosDwellProgress(0);
+      return false;
+    }
+    const rect = floatingHud.getSosButtonRect();
+    if (!rect || rect.width <= 0) return false;
+    const pad = 16;
+    const inside =
+      rawX >= rect.left - pad &&
+      rawX <= rect.right + pad &&
+      rawY >= rect.top - pad &&
+      rawY <= rect.bottom + pad;
+    if (!inside) {
+      sosDwellStartTs = 0;
+      sosDwellTriggered = false;
+      floatingHud.setSosDwellProgress(0);
+      return false;
+    }
+    if (!sosDwellStartTs) sosDwellStartTs = nowMs;
+    const progress = Math.min(1, (nowMs - sosDwellStartTs) / SOS_DWELL_HOLD_MS);
+    floatingHud.setSosDwellProgress(progress);
+    if (progress >= 1 && !sosDwellTriggered) {
+      sosDwellTriggered = true;
+      floatingHud.setSosDwellProgress(0);
+      dispatchHubAction('TRIGGER_SOS', { reason: 'Hands-free SOS dwell hold (1.4s)', immediate: false });
+    }
+    return true;
+  }
+
+  function handleHighlightNearest(
+    normX,
+    normY,
+    dwellProgress = 0,
+    edgeScroll = false,
+    { controlMode = 'cursor', autoScroll = null, paused = false, useLocalDwell = false } = {}
+  ) {
     ensureOverlay();
 
     const clampedX = Math.max(0, Math.min(1, Number(normX) || 0));
     const clampedY = Math.max(0, Math.min(1, Number(normY) || 0));
     const rawX = clampedX * window.innerWidth;
     const rawY = clampedY * window.innerHeight;
+    const nowMs = Date.now();
 
+    // 1. Safe-Corner Hold (top-left) lets user Pause / Resume hands-free anytime!
+    const corner = safeCornerDetector.update(clampedX, clampedY, nowMs);
+    floatingHud?.updateSafeCorner({
+      visible: corner.inCorner && !corner.inCooldown,
+      progress: corner.progress,
+      paused: Boolean(paused),
+    });
+    if (corner.triggered) {
+      dispatchHubAction('TOGGLE_PAUSE');
+    }
+
+    // 2. Deliberate Hands-Free SOS Dwell Gesture on the HUD SOS button
+    if (!paused && checkHudSosDwell(rawX, rawY, nowMs)) {
+      cursorEl.classList.add('is-visible');
+      cursorEl.classList.remove('is-snapped', 'is-paused');
+      setSmoothCursorTarget(rawX, rawY);
+      magnetBoxEl.classList.remove('is-visible');
+      updateDwellRing(0);
+      return { status: 'OK', snapped: false, targetId: null, x: Math.round(rawX), y: Math.round(rawY) };
+    }
+
+    // 3. Explicit Pause Mode (anti-fatigue / Midas Touch protection while watching video or reading)
+    if (paused) {
+      smoothAutoScroller.stop();
+      localDwell.reset();
+      magnetTarget = null;
+      cursorEl.classList.add('is-visible', 'is-paused');
+      cursorEl.classList.remove('is-snapped');
+      setSmoothCursorTarget(rawX, rawY);
+      magnetBoxEl.classList.remove('is-visible');
+      edgeScrollEl.classList.remove('is-visible', 'is-top', 'is-bottom');
+      updateDwellRing(0);
+      return {
+        status: 'OK',
+        paused: true,
+        snapped: false,
+        targetId: null,
+        x: Math.round(rawX),
+        y: Math.round(rawY),
+      };
+    }
+
+    cursorEl.classList.remove('is-paused');
+
+    // 4. Smooth Auto-Scroll Mode (head tilt up/down beyond configurable Center Dead Zone)
+    if (controlMode === 'scroll') {
+      localDwell.reset();
+      magnetTarget = null;
+      magnetBoxEl.classList.remove('is-visible');
+      cursorEl.classList.remove('is-visible', 'is-snapped');
+      updateDwellRing(0);
+
+      if (autoScroll && autoScroll.active && autoScroll.direction) {
+        smoothAutoScroller.setTarget(autoScroll);
+        edgeScrollEl.textContent =
+          autoScroll.direction === 'up'
+            ? `▲ Auto-Scroll Up (${autoScroll.speedPxPerSec} px/s)`
+            : `▼ Auto-Scroll Down (${autoScroll.speedPxPerSec} px/s)`;
+        edgeScrollEl.classList.toggle('is-top', autoScroll.direction === 'up');
+        edgeScrollEl.classList.toggle('is-bottom', autoScroll.direction === 'down');
+        edgeScrollEl.classList.add('is-visible');
+      } else {
+        smoothAutoScroller.stop();
+        edgeScrollEl.classList.remove('is-visible', 'is-top', 'is-bottom');
+      }
+
+      return {
+        status: 'OK',
+        controlMode: 'scroll',
+        snapped: false,
+        targetId: null,
+        edgeScrolling: autoScroll?.active ? autoScroll.direction : null,
+        x: Math.round(rawX),
+        y: Math.round(rawY),
+      };
+    }
+
+    // 5. Cursor Mode
+    smoothAutoScroller.stop();
     const edgeScrolling = handleEdgeScrollZone(clampedY, Boolean(edgeScroll));
     const nearest = findNearestInteractive(rawX, rawY, MAGNET_RADIUS_PX);
 
@@ -1375,12 +1569,30 @@ import overlayStyles from './content.css';
       const glideY = rawY + (cy - rawY) * pull;
       cursorEl.classList.add('is-visible', 'is-snapped');
       setSmoothCursorTarget(glideX, glideY);
-      updateDwellRing(dwellProgress);
+
+      let effectiveDwellProgress = dwellProgress;
+      if (useLocalDwell) {
+        const dState = localDwell.update(targetId, nowMs);
+        effectiveDwellProgress = dState.progress;
+        if (dState.shouldClick) {
+          handleTriggerMagnetClick();
+          effectiveDwellProgress = 0;
+        }
+      }
+      updateDwellRing(effectiveDwellProgress);
 
       positionBox(magnetBoxEl, nearest.rect, 4);
+      let matchedHintNum = null;
+      if (numbersVisible) {
+        for (const [num, el] of numberedElements.entries()) {
+          if (el === nearest.el) {
+            matchedHintNum = num;
+            break;
+          }
+        }
+      }
       const label = getAccessibleLabel(nearest.el);
-      magnetLabelEl.textContent = label;
-      // Flip label below target if target is near the top edge of viewport
+      magnetLabelEl.textContent = matchedHintNum !== null ? `#${matchedHintNum} · ${label}` : label;
       if (nearest.rect.top < 36) {
         magnetLabelEl.style.bottom = 'auto';
         magnetLabelEl.style.top = 'calc(100% + 6px)';
@@ -1394,6 +1606,7 @@ import overlayStyles from './content.css';
         status: 'OK',
         snapped: true,
         targetId,
+        hintNumber: matchedHintNum,
         distance: nearest.distance,
         tag: nearest.el.tagName.toLowerCase(),
         label,
@@ -1403,6 +1616,8 @@ import overlayStyles from './content.css';
       };
     }
 
+    // Immediate cancellation of dwell when cursor leaves target bounds!
+    if (useLocalDwell) localDwell.reset();
     magnetTarget = null;
     cursorEl.classList.add('is-visible');
     cursorEl.classList.remove('is-snapped');
@@ -1479,6 +1694,10 @@ import overlayStyles from './content.css';
   function handleHideCursor() {
     magnetTarget = null;
     cursorInitialized = false;
+    smoothAutoScroller.stop();
+    localDwell.reset();
+    safeCornerDetector.reset();
+    floatingHud?.updateSafeCorner({ visible: false, progress: 0 });
     if (cursorRafId !== null) {
       window.cancelAnimationFrame(cursorRafId);
       cursorRafId = null;
@@ -1488,7 +1707,7 @@ import overlayStyles from './content.css';
       edgeScrollEl.classList.remove('is-visible', 'is-top', 'is-bottom');
     }
     if (cursorEl) {
-      cursorEl.classList.remove('is-visible', 'is-snapped', 'is-clicking');
+      cursorEl.classList.remove('is-visible', 'is-snapped', 'is-clicking', 'is-paused');
     }
     if (magnetBoxEl) {
       magnetBoxEl.classList.remove('is-visible', 'is-clicking');
@@ -1498,26 +1717,26 @@ import overlayStyles from './content.css';
 
   function handleCriticalOverlay(message) {
     ensureOverlay();
-    const isSos = message.phase === 'sos';
-    criticalVeilEl.classList.add('is-visible');
-    criticalVeilEl.classList.toggle('is-sos', isSos);
-
-    if (isSos) {
-      criticalTitleEl.textContent = `Qoldau Support Active — ${message.contactName || 'Trusted Contact'}`;
-      criticalSubEl.textContent = message.message || 'Safety check-in escalated. Use Side Panel to resolve or mute.';
-    } else {
-      const sec = typeof message.remainingSec === 'number' ? ` (${message.remainingSec}s)` : '';
-      criticalTitleEl.textContent = `Are you okay?${sec}`;
-      criticalSubEl.textContent =
-        message.message || "Say 'Cancel' or look at the screen if you don't need help.";
-    }
-    return { status: 'OK', phase: message.phase || 'checkin', visible: true };
+    const phase = message.phase === 'sos' ? 'sos' : 'checkin';
+    hubSyncState.sosPhase = phase;
+    floatingHud?.updateState({ sosPhase: phase });
+    sosBanner.show({
+      phase,
+      remainingSec: typeof message.remainingSec === 'number' ? message.remainingSec : 6,
+      contactName: message.contactName || hubSyncState.contactName,
+      contactPhone: message.contactPhone || hubSyncState.contactPhone,
+      emergencyNote: message.emergencyNote || hubSyncState.emergencyNote,
+      message: message.message || '',
+      playLocalAudio: Boolean(message.playLocalAudio),
+      autoEscalate: Boolean(message.autoEscalate),
+    });
+    return { status: 'OK', phase, visible: true };
   }
 
   function handleExitCriticalOverlay() {
-    if (criticalVeilEl) {
-      criticalVeilEl.classList.remove('is-visible', 'is-sos');
-    }
+    hubSyncState.sosPhase = 'normal';
+    floatingHud?.updateState({ sosPhase: 'normal' });
+    sosBanner?.hide();
     return { status: 'OK', visible: false };
   }
 
@@ -1615,7 +1834,13 @@ import overlayStyles from './content.css';
             message.normX,
             message.normY,
             message.dwellProgress,
-            Boolean(message.edgeScroll)
+            Boolean(message.edgeScroll),
+            {
+              controlMode: message.controlMode || hubSyncState.controlMode || 'cursor',
+              autoScroll: message.autoScroll || null,
+              paused: typeof message.paused === 'boolean' ? message.paused : hubSyncState.paused,
+              useLocalDwell: Boolean(message.useLocalDwell),
+            }
           )
         );
         return false;
@@ -1652,8 +1877,114 @@ import overlayStyles from './content.css';
         return false;
       }
 
+      case MSG.HUD_STATE_SYNC: {
+        applyHubSyncState(message.state || {});
+        sendResponse({ status: 'OK' });
+        return false;
+      }
+
+      case MSG.SOS_BROADCAST: {
+        sendResponse(
+          handleCriticalOverlay({
+            ...message,
+            playLocalAudio: message.phase === 'sos',
+            autoEscalate: message.phase === 'checkin',
+          })
+        );
+        return false;
+      }
+
+      case MSG.SOS_RESOLVE: {
+        sendResponse(handleExitCriticalOverlay());
+        return false;
+      }
+
       default:
         return false;
     }
   });
+
+  // =========================================================================
+  // Long-Lived Port Connection to Background Hub (Auto-Reconnects on SW Idle)
+  // =========================================================================
+
+  function applyHubSyncState(nextState) {
+    hubSyncState = { ...hubSyncState, ...nextState };
+    if (typeof hubSyncState.dwellMs === 'number') {
+      localDwell.setDwellMs(hubSyncState.dwellMs);
+    }
+    ensureOverlay();
+    floatingHud?.updateState(hubSyncState);
+    if (hubSyncState.paused) {
+      smoothAutoScroller.stop();
+      localDwell.reset();
+    }
+  }
+
+  function handlePortMessage(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === MSG.HUD_STATE_SYNC && msg.state) {
+      applyHubSyncState(msg.state);
+    } else if (msg.type === MSG.TRACKING_FRAME) {
+      if (msg.faceLost) {
+        floatingHud?.updateState({ faceLost: true, trackingActive: true });
+        smoothAutoScroller.stop();
+        localDwell.reset();
+        updateDwellRing(0);
+        return;
+      }
+      floatingHud?.updateState({ faceLost: false, trackingActive: true, paused: Boolean(msg.paused) });
+      if (typeof msg.dwellMs === 'number') localDwell.setDwellMs(msg.dwellMs);
+      handleHighlightNearest(msg.normX, msg.normY, 0, Boolean(msg.edgeScrollEnabled), {
+        controlMode: msg.controlMode || hubSyncState.controlMode,
+        autoScroll: msg.autoScroll || null,
+        paused: Boolean(msg.paused || hubSyncState.paused),
+        useLocalDwell: Boolean(msg.dwellEnabled),
+      });
+    } else if (msg.type === 'SHOW_NUMBERS') {
+      showNumbers();
+    } else if (msg.type === 'HIDE_NUMBERS') {
+      hideNumbers();
+    } else if (msg.type === 'HIDE_CURSOR') {
+      handleHideCursor();
+    } else if (msg.type === MSG.SOS_BROADCAST) {
+      handleCriticalOverlay({
+        ...msg,
+        playLocalAudio: msg.phase === 'sos',
+        autoEscalate: msg.phase === 'checkin',
+      });
+    } else if (msg.type === MSG.SOS_RESOLVE) {
+      handleExitCriticalOverlay();
+    }
+  }
+
+  function connectContentPort() {
+    if (portReconnectTimer !== null) {
+      window.clearTimeout(portReconnectTimer);
+      portReconnectTimer = null;
+    }
+    try {
+      contentPort = chrome.runtime.connect({ name: PORT_NAMES.CONTENT });
+    } catch {
+      schedulePortReconnect();
+      return;
+    }
+    contentPort.onMessage.addListener(handlePortMessage);
+    contentPort.onDisconnect.addListener(() => {
+      contentPort = null;
+      schedulePortReconnect();
+    });
+  }
+
+  function schedulePortReconnect() {
+    if (portReconnectTimer !== null) return;
+    portReconnectTimer = window.setTimeout(() => {
+      portReconnectTimer = null;
+      connectContentPort();
+    }, 1500);
+  }
+
+  // Mount minimal Shadow DOM HUD cleanly & establish long-lived Port
+  ensureOverlay();
+  connectContentPort();
 })();

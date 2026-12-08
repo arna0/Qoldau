@@ -33,11 +33,14 @@ export const DEFAULT_MAX_STEP_PER_FRAME = 0.045; // <= ~58px per 33ms frame on 1
 export const DEFAULT_MICRO_KNEE = 0.14;          // Precision zone radius (~180px) where small eye shifts are refined
 export const DEFAULT_MICRO_SCALE = 0.22;         // Compresses small ~5px iris shifts to ~25px accurate screen steps
 export const DEFAULT_DEADZONE = 0.008;
+export const DEFAULT_CENTER_DEADZONE_RADIUS = 0.08;
+export const DEFAULT_SCROLL_SPEED = 1.0;
 export const DEFAULT_SENSITIVITY = 1.0;
 export const DEFAULT_UI_SENSITIVITY = 0.75;
-export const DEFAULT_DWELL_MS = 1200;
-export const DEFAULT_UI_DWELL_MS = 2200;
+export const DEFAULT_DWELL_MS = 900;
+export const DEFAULT_UI_DWELL_MS = 900;
 export const DEFAULT_DWELL_COOLDOWN_MS = 1400;
+export const CONTROL_MODES = Object.freeze(['cursor', 'scroll']);
 export const MIN_CLOSEUP_EYE_WIDTH = 0.036;
 export const PUPIL_VERIFY_HOLD_MS = 1200;
 
@@ -68,7 +71,7 @@ export function extractNosePoint(landmarks) {
   };
 }
 
-export const TRACKING_MODES = Object.freeze(['pupils', 'forehead']);
+export const TRACKING_MODES = Object.freeze(['pupils', 'nose_bridge', 'forehead']);
 
 /**
  * Computes a sub-pixel iris center by averaging MediaPipe's iris center landmark
@@ -1602,7 +1605,7 @@ export class DwellClickTracker {
   setDwellMs(dwellMs) {
     const val = Number(dwellMs);
     if (!Number.isFinite(val)) return;
-    this.dwellMs = Math.max(800, Math.min(5000, Math.round(val)));
+    this.dwellMs = Math.max(400, Math.min(5000, Math.round(val)));
     this.reset();
   }
 
@@ -1638,4 +1641,65 @@ export class DwellClickTracker {
 
     return { progress, shouldClick: false, targetId };
   }
+}
+
+/**
+ * Ergonomic radial Center Dead Zone around neutral (0.5, 0.5).
+ * Minor involuntary head tremors inside `deadZoneRadius` hold cleanly at center
+ * while larger intentional movements remap smoothly across 0..1 with no jump.
+ */
+export function applyCenterDeadZone(normX, normY, deadZoneRadius = DEFAULT_CENTER_DEADZONE_RADIUS) {
+  const r = Math.max(0, Math.min(0.35, Number(deadZoneRadius) || 0));
+  const cx = clamp01(normX);
+  const cy = clamp01(normY);
+  if (r <= 0.001) {
+    return { x: cx, y: cy, inDeadZone: false };
+  }
+  const dx = cx - 0.5;
+  const dy = cy - 0.5;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= r) {
+    return { x: 0.5, y: 0.5, inDeadZone: true };
+  }
+  const maxReach = 0.5;
+  const remapped = Math.min(maxReach, ((dist - r) / Math.max(0.05, maxReach - r)) * maxReach);
+  const scale = remapped / dist;
+  return {
+    x: clamp01(0.5 + dx * scale),
+    y: clamp01(0.5 + dy * scale),
+    inDeadZone: false,
+  };
+}
+
+/**
+ * Smooth Auto-Scroll Mode velocity calculator.
+ * Tilting head up/down beyond the configurable center dead zone produces
+ * continuous, quadratic-ramped smooth scroll velocity (px/sec) proportional to tilt.
+ */
+export function computeHeadAutoScroll(
+  normY,
+  { deadZoneRadius = DEFAULT_CENTER_DEADZONE_RADIUS, scrollSpeed = DEFAULT_SCROLL_SPEED } = {}
+) {
+  const dz = Math.max(0.02, Math.min(0.35, Number(deadZoneRadius) || DEFAULT_CENTER_DEADZONE_RADIUS));
+  const speedMul = Math.max(0.3, Math.min(2.5, Number(scrollSpeed) || DEFAULT_SCROLL_SPEED));
+  const dy = clamp01(normY) - 0.5;
+  const absDy = Math.abs(dy);
+
+  if (absDy <= dz) {
+    return { active: false, direction: null, intensity: 0, speedPxPerSec: 0 };
+  }
+
+  const maxTilt = Math.max(0.08, 0.5 - dz);
+  const linear = Math.min(1, (absDy - dz) / maxTilt);
+  // Gentle quadratic curve: slow & controllable near dead-zone edge, faster at deep tilt
+  const intensity = Number((0.18 * linear + 0.82 * linear * linear).toFixed(3));
+  const maxPxPerSec = 920 * speedMul;
+  const speedPxPerSec = Math.round(intensity * maxPxPerSec);
+
+  return {
+    active: speedPxPerSec > 0,
+    direction: dy < 0 ? 'up' : 'down',
+    intensity,
+    speedPxPerSec,
+  };
 }

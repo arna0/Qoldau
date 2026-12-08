@@ -256,6 +256,25 @@
           <button id="calibrate-btn" class="soft-btn" type="button" disabled>Calibrate 5 Edges</button>
         </div>
 
+        <div class="two-col-row">
+          <button id="pause-tracking-btn" class="soft-btn" type="button" aria-pressed="false" title="Pause or Resume tracking (Alt+Shift+P)">
+            Pause Tracking
+          </button>
+          <div class="mode-switch" role="group" aria-label="Head control mode" style="width:100%;">
+            <button class="mode-btn control-mode-btn" type="button" data-control-mode="cursor" aria-pressed="true" style="flex:1;">
+              Cursor
+            </button>
+            <button class="mode-btn control-mode-btn" type="button" data-control-mode="scroll" aria-pressed="false" style="flex:1;">
+              Auto-Scroll
+            </button>
+          </div>
+        </div>
+
+        <label class="toggle-check">
+          <input id="offscreen-persist-check" type="checkbox" checked />
+          <span>Keep tracking alive across tabs (MV3 Offscreen Pipeline)</span>
+        </label>
+
         <div id="camera-preview-wrap" class="camera-preview-wrap" hidden>
           <video id="head-video" class="head-video" autoplay playsinline muted></video>
           <canvas id="head-canvas" class="head-canvas" width="240" height="135"></canvas>
@@ -316,8 +335,9 @@
             <span>Auto-click by holding still (off when Gesture is Off)</span>
           </label>
           <div id="dwell-time-row" class="preset-row" role="group" aria-label="Auto-click hold time">
+            <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="900" aria-pressed="true">0.9s</button>
             <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="1500" aria-pressed="false">1.5s</button>
-            <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="2200" aria-pressed="true">2.2s</button>
+            <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="2200" aria-pressed="false">2.2s</button>
             <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="3000" aria-pressed="false">3.0s</button>
           </div>
         </div>
@@ -334,8 +354,9 @@
               <p class="helper-text">
                 Tracks <strong>where you look on the webpage</strong>. Tap <strong>Calibrate 5 Edges</strong> to lock exact screen aim.
               </p>
-              <div class="two-col-row" role="group" aria-label="Tracking point">
-                <button class="preset-btn track-mode-btn" type="button" data-track-mode="pupils" aria-pressed="true">Pupils (Eyes)</button>
+              <div class="preset-row" role="group" aria-label="Tracking point">
+                <button class="preset-btn track-mode-btn" type="button" data-track-mode="pupils" aria-pressed="true">Pupils</button>
+                <button class="preset-btn track-mode-btn" type="button" data-track-mode="nose_bridge" aria-pressed="false">Nose Bridge</button>
                 <button class="preset-btn track-mode-btn" type="button" data-track-mode="forehead" aria-pressed="false">Forehead</button>
               </div>
               <label class="toggle-check">
@@ -417,6 +438,50 @@
                 <span>Balanced</span>
                 <span>Fast</span>
               </div>
+            </div>
+
+            <div class="tuning-group">
+              <div class="section-head">
+                <h2>Center Dead Zone</h2>
+                <span id="deadzone-value" class="accent-val">8% · Calm Center</span>
+              </div>
+              <p class="helper-text">Ignores small involuntary head movements near the center rest position.</p>
+              <input
+                id="deadzone-slider"
+                class="smoothing-slider"
+                type="range"
+                min="0.02"
+                max="0.22"
+                step="0.01"
+                value="0.08"
+                aria-label="Center dead zone radius"
+              />
+              <div class="slider-scale" aria-hidden="true">
+                <span>2% Fine</span>
+                <span>8% Default</span>
+                <span>22% Wide Rest</span>
+              </div>
+            </div>
+
+            <div class="tuning-group">
+              <div class="section-head">
+                <h2>Auto-Scroll Speed</h2>
+                <span id="scroll-speed-value" class="accent-val">1.0× · Smooth</span>
+              </div>
+              <input
+                id="scroll-speed-slider"
+                class="smoothing-slider"
+                type="range"
+                min="0.4"
+                max="2.5"
+                step="0.1"
+                value="1.0"
+                aria-label="Smooth auto-scroll speed"
+              />
+              <label class="toggle-check">
+                <input id="hud-contrast-check" type="checkbox" checked />
+                <span>High-Contrast Floating HUD Pill on Webpages</span>
+              </label>
             </div>
           </div>
         </details>

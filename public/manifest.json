@@ -5,6 +5,7 @@
   "description": "Hands-free web assistant with 1280x720 Hybrid Head & Iris gaze tracking, One Euro Filter, 5-edge calibration, Mila multilingual voice (EN/RU/KZ), Gemini Screen Vision, and calm safety check-in.",
   "permissions": [
     "sidePanel",
+    "offscreen",
     "activeTab",
     "scripting",
     "storage",
@@ -40,6 +41,13 @@
         "mac": "Command+Shift+S"
       },
       "description": "Trigger Qoldau Critical Mode safety check-in globally"
+    },
+    "toggle-pause-tracking": {
+      "suggested_key": {
+        "default": "Alt+Shift+P",
+        "mac": "Alt+Shift+P"
+      },
+      "description": "Pause or resume Qoldau hands-free tracking globally"
     }
   },
   "content_scripts": [

@@ -97,6 +97,7 @@ export class JarvisVoiceAssistant {
 
     this.enabled = false;
     this.micEnabled = false;
+    this.minConfidence = 0.45; // Confidence threshold to avoid noise false triggers while tolerating impaired speech
     this.directMode = false; // When true, commands execute immediately without requiring a wake-word
     this.voiceRepliesEnabled = true; // Can be toggled off for instant chime-only feedback without TTS mute delay
     this.mode = 'off'; // 'off' | 'standby' | 'listening' | 'speaking' | 'error'
@@ -333,13 +334,16 @@ export class JarvisVoiceAssistant {
 
       let interimText = '';
       let finalText = '';
+      let topConfidence = 1;
       const finalAlternatives = [];
 
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
         const topTranscript = result[0]?.transcript || '';
+        const rawConf = typeof result[0]?.confidence === 'number' ? result[0].confidence : 0;
         if (result.isFinal) {
           finalText += ` ${topTranscript}`;
+          if (rawConf > 0) topConfidence = rawConf;
           for (let a = 0; a < result.length; a += 1) {
             const alt = String(result[a]?.transcript || '').trim();
             if (alt && !finalAlternatives.includes(alt)) {
@@ -355,7 +359,11 @@ export class JarvisVoiceAssistant {
         this.handleTranscript(interimText.trim(), { isFinal: false });
       }
       if (finalText.trim()) {
-        this.handleTranscript(finalText.trim(), { isFinal: true, alternatives: finalAlternatives });
+        this.handleTranscript(finalText.trim(), {
+          isFinal: true,
+          alternatives: finalAlternatives,
+          confidence: topConfidence,
+        });
       }
     };
 
@@ -580,7 +588,7 @@ export class JarvisVoiceAssistant {
     return false;
   }
 
-  async handleTranscript(rawText, { isFinal = true, alternatives = [] } = {}) {
+  async handleTranscript(rawText, { isFinal = true, alternatives = [], confidence = 1 } = {}) {
     const text = String(rawText || '').trim();
     if (!text) return { ignored: true, reason: 'empty' };
 
@@ -604,11 +612,28 @@ export class JarvisVoiceAssistant {
       return { ignored: false, interim: true };
     }
 
+    const effConfidence = typeof confidence === 'number' && confidence > 0 ? confidence : 1;
+    if (effConfidence < this.minConfidence) {
+      this.onLog('VOICE', `Ignored low-confidence audio (${Math.round(effConfidence * 100)}%): "${text}"`);
+      return { ignored: true, reason: 'low_confidence', confidence: effConfidence };
+    }
+
     if (this.isDuplicateUtterance(text.toLowerCase())) {
       return { ignored: true, reason: 'duplicate' };
     }
 
     const candidates = [text, ...alternatives.filter((a) => a && a !== text)];
+
+    // Always-available safety & anti-fatigue commands work immediately even from Standby (no wake-word needed)
+    const urgentLocal = this.findLocalCommand(candidates, { numbersVisible: Boolean(this.isNumbersVisible()) });
+    if (
+      urgentLocal &&
+      (urgentLocal.type === 'TRIGGER_SOS' ||
+        urgentLocal.type === 'PAUSE_TRACKING' ||
+        urgentLocal.type === 'RESUME_TRACKING')
+    ) {
+      return this.executeParsedCommand(urgentLocal);
+    }
     let wake = extractWakeWord(text);
     if (!wake.matched && candidates.length > 1) {
       for (let i = 1; i < candidates.length; i += 1) {
@@ -720,6 +745,10 @@ export class JarvisVoiceAssistant {
     if (
       local &&
       (local.type === 'SLEEP' ||
+        local.type === 'TRIGGER_SOS' ||
+        local.type === 'PAUSE_TRACKING' ||
+        local.type === 'RESUME_TRACKING' ||
+        local.type === 'SET_CONTROL_MODE' ||
         local.type === 'CLICK_NUMBER' ||
         local.type === 'SHOW_NUMBERS' ||
         local.type === 'HIDE_NUMBERS' ||
@@ -776,7 +805,15 @@ export class JarvisVoiceAssistant {
             ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
             : cmd.type === 'SCROLL'
               ? `Scroll ${cmd.direction}`
-              : cmd.type === 'OPEN_URL'
+              : cmd.type === 'PAUSE_TRACKING'
+                ? 'Pause Tracking'
+                : cmd.type === 'RESUME_TRACKING'
+                  ? 'Resume Tracking'
+                  : cmd.type === 'SET_CONTROL_MODE'
+                    ? `${cmd.mode === 'scroll' ? 'Auto-Scroll' : 'Cursor'} Mode`
+                    : cmd.type === 'TRIGGER_SOS'
+                      ? 'Emergency SOS Alert'
+                      : cmd.type === 'OPEN_URL'
                 ? `Open ${cmd.url}`
                 : cmd.type === 'AI_ANSWER'
                   ? 'Answer'
@@ -834,11 +871,11 @@ export class JarvisVoiceAssistant {
    * Public simulation hook for mic-less demos & automated live E2E tests.
    * Passes through the exact same echo-guard, wake-word, and parser pipeline.
    */
-  simulateTranscript(text, { isFinal = true } = {}) {
+  simulateTranscript(text, { isFinal = true, confidence = 1, alternatives = [] } = {}) {
     if (!this.enabled) {
       this.enabled = true;
       this.setMode('standby', 'Simulated voice mode active');
     }
-    return this.handleTranscript(text, { isFinal });
+    return this.handleTranscript(text, { isFinal, confidence, alternatives });
   }
 }

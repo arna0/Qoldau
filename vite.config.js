@@ -58,6 +58,7 @@ export default defineConfig({
       input: {
         sidepanel: resolve(__dirname, 'sidepanel.html'),
         permissions: resolve(__dirname, 'permissions.html'),
+        offscreen: resolve(__dirname, 'offscreen.html'),
       },
       output: {
         entryFileNames: 'assets/[name].js',

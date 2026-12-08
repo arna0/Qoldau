@@ -18,7 +18,9 @@ import {
   OneEuroFilter1D,
   PupilVerifier,
   TOTAL_CALIBRATION_MS,
+  applyCenterDeadZone,
   computeEyeAspectRatio,
+  computeHeadAutoScroll,
   extractBetweenEyesPoint,
   extractForeheadPoint,
   extractGazeFeatures,
@@ -718,6 +720,34 @@ test('Quantitative Pixel Benchmark: 1.5px tremor -> ~0px, 5px eye move -> ~25px,
     `Per-frame step must be strictly capped, got ${maxSingleFramePx.toFixed(1)}px`
   );
   assert.ok(finalEdgeX >= 0.90, `Full-page glance should still reach right edge smoothly, got ${finalEdgeX.toFixed(2)}`);
+});
+
+test('Center Dead Zone suppresses involuntary tremor inside neutral zone & remaps smoothly outside', () => {
+  const inside = applyCenterDeadZone(0.54, 0.47, 0.08);
+  assert.equal(inside.inDeadZone, true);
+  assert.equal(inside.x, 0.5);
+  assert.equal(inside.y, 0.5);
+
+  const outside = applyCenterDeadZone(0.85, 0.5, 0.08);
+  assert.equal(outside.inDeadZone, false);
+  assert.ok(outside.x > 0.8 && outside.x <= 1.0, `Expected smooth remap > 0.8, got ${outside.x}`);
+});
+
+test('Smooth Auto-Scroll Mode holds still inside dead zone & ramps speed proportionally on tilt', () => {
+  const neutral = computeHeadAutoScroll(0.53, { deadZoneRadius: 0.08, scrollSpeed: 1.0 });
+  assert.equal(neutral.active, false);
+  assert.equal(neutral.speedPxPerSec, 0);
+
+  const downMild = computeHeadAutoScroll(0.68, { deadZoneRadius: 0.08, scrollSpeed: 1.0 });
+  const downDeep = computeHeadAutoScroll(0.92, { deadZoneRadius: 0.08, scrollSpeed: 1.0 });
+  assert.equal(downMild.active, true);
+  assert.equal(downMild.direction, 'down');
+  assert.ok(downDeep.speedPxPerSec > downMild.speedPxPerSec * 2, 'Deep tilt should scroll smoothly faster');
+
+  const up = computeHeadAutoScroll(0.15, { deadZoneRadius: 0.08, scrollSpeed: 1.5 });
+  assert.equal(up.active, true);
+  assert.equal(up.direction, 'up');
+  assert.ok(up.speedPxPerSec > 400);
 });
 
 console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);

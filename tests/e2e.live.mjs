@@ -1085,6 +1085,11 @@ async function main() {
 
     await runTest('21d. Pupil/Forehead Tracking + Sensitivity Presets + Face Click Gesture (short blink ignored, 400ms blink clicks)', async () => {
       await clickInPanel(sidepanelPage, '#tab-head');
+      // Open collapsible Parent & Tuning Settings drawer before testing tuning controls
+      await sidepanelPage.evaluate(() => {
+        const drawer = document.querySelector('.tuning-drawer');
+        if (drawer) drawer.open = true;
+      });
       // Verify default tracking mode is Pupils (Eye Gaze) and Forehead toggle works cleanly
       const defaultTrack = await sidepanelPage.evaluate(() => window.QoldauHead.tracker.trackingMode);
       assert.equal(defaultTrack, 'pupils', 'Default tracking mode should be pupils');

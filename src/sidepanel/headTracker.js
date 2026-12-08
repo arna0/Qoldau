@@ -5,13 +5,16 @@ import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import {
   BlinkGate,
   CALIBRATION_STEPS,
+  CONTROL_MODES,
   CalibrationRecorder,
   DEFAULT_BLINK_FREEZE_MS,
   DEFAULT_CALIBRATION,
+  DEFAULT_CENTER_DEADZONE_RADIUS,
   DEFAULT_DWELL_MS,
   DEFAULT_EMA_ALPHA,
   DEFAULT_ONE_EURO_BETA,
   DEFAULT_ONE_EURO_MIN_CUTOFF,
+  DEFAULT_SCROLL_SPEED,
   DwellClickTracker,
   GazeRegressor,
   GestureClickDetector,
@@ -19,6 +22,9 @@ import {
   PupilVerifier,
   TOTAL_CALIBRATION_MS,
   TRACKING_MODES,
+  applyCenterDeadZone,
+  computeHeadAutoScroll,
+  extractBetweenEyesPoint,
   extractForeheadPoint,
   extractGazeFeatures,
   extractPupilGazePoint,
@@ -72,7 +78,11 @@ export class HeadTrackingController {
     this.pupilNeutral = null;
     this.hybridPrecision = true; // Toggleable 65% head-pose / 35% normalized iris mode
     this.flipX = false; // Optional horizontal flip for pre-mirrored webcam hardware
-    this.trackingMode = 'pupils'; // 'pupils' (iris gaze) | 'forehead' (rigid frontal lobe)
+    this.trackingMode = 'pupils'; // 'pupils' | 'nose_bridge' | 'forehead'
+    this.controlMode = 'cursor'; // 'cursor' | 'scroll' (Smooth Auto-Scroll Mode)
+    this.deadZoneRadius = DEFAULT_CENTER_DEADZONE_RADIUS;
+    this.scrollSpeed = DEFAULT_SCROLL_SPEED;
+    this.paused = false;
     this.dwellEnabled = true;
     this.lastGestureProgress = 0;
     this.gestureClickInFlight = false;
@@ -307,7 +317,59 @@ export class HeadTrackingController {
     this.hasAutoCentered = false;
     this.hasCustomCalibration = false;
     this.filter.reset();
-    this.onLog('HEAD', `Tracking anchor switched to: ${next === 'pupils' ? 'Pupils (Eye Gaze)' : 'Forehead (Lobe)'}`);
+    const modeLabel =
+      next === 'pupils'
+        ? 'Pupils (Eye Gaze)'
+        : next === 'nose_bridge'
+          ? 'Nose Bridge (Stabilized)'
+          : 'Forehead (Lobe)';
+    this.onLog('HEAD', `Tracking anchor switched to: ${modeLabel}`);
+    return next;
+  }
+
+  setControlMode(mode) {
+    const next = CONTROL_MODES.includes(mode) ? mode : 'cursor';
+    if (this.controlMode === next) return next;
+    this.controlMode = next;
+    this.dwell.reset();
+    this.lastDwellProgress = 0;
+    this.onLog('HEAD', `Control mode switched to: ${next === 'scroll' ? 'Smooth Auto-Scroll' : 'Virtual Cursor'}.`);
+    this.onStateChange({
+      running: this.running,
+      status: this.running ? (this.paused ? 'paused' : 'tracking') : 'off',
+      controlMode: this.controlMode,
+      paused: this.paused,
+    });
+    return next;
+  }
+
+  setDeadZoneRadius(radius) {
+    const val = Number(radius);
+    if (!Number.isFinite(val)) return this.deadZoneRadius;
+    this.deadZoneRadius = Math.max(0.02, Math.min(0.25, val));
+    return this.deadZoneRadius;
+  }
+
+  setScrollSpeed(speed) {
+    const val = Number(speed);
+    if (!Number.isFinite(val)) return this.scrollSpeed;
+    this.scrollSpeed = Math.max(0.35, Math.min(2.5, val));
+    return this.scrollSpeed;
+  }
+
+  setPaused(paused) {
+    const next = Boolean(paused);
+    if (this.paused === next) return next;
+    this.paused = next;
+    this.dwell.reset();
+    this.lastDwellProgress = 0;
+    this.onLog('HEAD', next ? 'Tracking PAUSED (anti-fatigue / Midas Touch protection).' : 'Tracking RESUMED.');
+    this.onStateChange({
+      running: this.running,
+      status: this.running ? (next ? 'paused' : 'tracking') : 'off',
+      paused: this.paused,
+      controlMode: this.controlMode,
+    });
     return next;
   }
 
@@ -820,12 +882,26 @@ export class HeadTrackingController {
     this.ipcInFlight = true;
 
     try {
+      const autoScroll =
+        !this.paused && this.controlMode === 'scroll'
+          ? computeHeadAutoScroll(normY, {
+              deadZoneRadius: this.deadZoneRadius,
+              scrollSpeed: this.scrollSpeed,
+            })
+          : { active: false, direction: null, intensity: 0, speedPxPerSec: 0 };
+
       const { response } = await this.sendToTab({
         type: 'HIGHLIGHT_NEAREST',
         normX,
         normY,
-        dwellProgress: this.dwellEnabled || this.gesture.mode !== 'off' ? this.lastDwellProgress : 0,
-        edgeScroll: this.edgeScrollEnabled,
+        dwellProgress:
+          !this.paused && this.controlMode === 'cursor' && (this.dwellEnabled || this.gesture.mode !== 'off')
+            ? this.lastDwellProgress
+            : 0,
+        edgeScroll: !this.paused && this.controlMode === 'cursor' && this.edgeScrollEnabled,
+        controlMode: this.controlMode,
+        autoScroll,
+        paused: this.paused,
       });
 
       if (token !== this.sessionToken) {
@@ -839,6 +915,27 @@ export class HeadTrackingController {
         this.lastDwellProgress = 0;
         this.onCursorTelemetry({ normX, normY, snapped: false, label: null, dwellProgress: 0, tabError: null });
         return response;
+      }
+
+      if (this.paused || this.controlMode === 'scroll') {
+        this.dwell.reset();
+        this.lastDwellProgress = 0;
+        this.lastTargetId = null;
+        this.lastSnappedLabel = null;
+        this.onCursorTelemetry({
+          normX,
+          normY,
+          snapped: false,
+          label: this.paused
+            ? 'Paused — rest mode'
+            : autoScroll.active
+              ? `Auto-Scroll ${autoScroll.direction === 'up' ? 'Up' : 'Down'} (${autoScroll.speedPxPerSec} px/s)`
+              : 'Auto-Scroll — center dead zone',
+          dwellProgress: 0,
+          edgeScrolling: autoScroll.direction || null,
+          tabError: null,
+        });
+        return { highlight: response, dwell: { progress: 0, shouldClick: false }, click: null };
       }
 
       const targetId = response.snapped ? response.targetId : null;
@@ -863,7 +960,7 @@ export class HeadTrackingController {
         this.lastDwellProgress = 0;
         const clickOut = await this.sendToTab({ type: 'TRIGGER_MAGNET_CLICK' });
         if (clickOut?.response?.clicked) {
-          this.onLog('HEAD', `DWELL CLICK (1.2s) -> <${clickOut.response.tag}> "${clickOut.response.label}"`);
+          this.onLog('HEAD', `DWELL CLICK (${this.dwell.dwellMs}ms) -> <${clickOut.response.tag}> "${clickOut.response.label}"`);
           this.onDwellClick(clickOut.response);
         }
         return { highlight: response, dwell: dwellState, click: clickOut?.response };
@@ -950,6 +1047,11 @@ export class HeadTrackingController {
               hybridPrecision: this.hybridPrecision,
               flipX: this.flipX,
             }) || extractPupilGazePoint(landmarks, { aspect: videoAspect, blendScores: gestureScores });
+        } else if (this.trackingMode === 'nose_bridge') {
+          const bridgePt = extractBetweenEyesPoint(landmarks);
+          if (bridgePt) {
+            trackPoint = this.flipX ? { ...bridgePt, x: 1 - bridgePt.x } : bridgePt;
+          }
         } else if (safetyHeadPoint) {
           trackPoint = this.flipX ? { ...safetyHeadPoint, x: 1 - safetyHeadPoint.x } : safetyHeadPoint;
         }
@@ -1046,15 +1148,19 @@ export class HeadTrackingController {
               }
             }
             const filtered = this.filter.update(inputX, inputY, nowPerf);
+            const ergonomicPt =
+              this.trackingMode === 'nose_bridge' && this.controlMode === 'cursor'
+                ? applyCenterDeadZone(filtered.normX, filtered.normY, this.deadZoneRadius * 0.5)
+                : { x: filtered.normX, y: filtered.normY };
             this.onFilterSample({
               rawX: filtered.mappedX,
-              normX: filtered.normX,
+              normX: ergonomicPt.x,
               suppressedByDeadzone: filtered.suppressedByDeadzone,
               faceDetected: true,
             });
             if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
               this.lastSendTs = nowPerf;
-              this.streamPointToPage(filtered.normX, filtered.normY, nowMs);
+              this.streamPointToPage(ergonomicPt.x, ergonomicPt.y, nowMs);
             }
           } else if (nowPerf - this.lastSendTs >= STREAM_INTERVAL_MS) {
             // Keep cursor frozen at last stable position during 150ms blink gate or gesture hold

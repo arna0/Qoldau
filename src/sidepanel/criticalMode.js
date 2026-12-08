@@ -49,6 +49,8 @@ export class CriticalModeController {
 
     this.settings = {
       contactName: 'Trusted Caregiver (Demo)',
+      contactPhone: '103 / 112',
+      emergencyNote: 'Child with motor accessibility needs — please check in immediately.',
       webhookUrl: '',
       telegramBotToken: '',
       telegramChatId: '',
@@ -194,8 +196,16 @@ export class CriticalModeController {
       type: 'ENTER_CRITICAL_OVERLAY',
       phase: 'sos',
       contactName: eventRecord.trustedContact,
+      contactPhone: this.settings.contactPhone || '103 / 112',
+      emergencyNote: this.settings.emergencyNote || 'Please check in immediately.',
       message: `Support requested — notifying ${eventRecord.trustedContact}`,
+      playLocalAudio: false,
     });
+    try {
+      chrome.runtime?.sendMessage?.({ type: 'OFFSCREEN_PLAY_SOS_ALARM' })?.catch?.(() => {});
+    } catch {
+      // Optional offscreen alarm
+    }
 
     this.onStateChange({
       phase: 'sos',
@@ -339,6 +349,11 @@ export class CriticalModeController {
     this.phase = 'normal';
 
     await this.syncPageOverlay({ type: 'EXIT_CRITICAL_OVERLAY' });
+    try {
+      chrome.runtime?.sendMessage?.({ type: 'OFFSCREEN_STOP_SOS_ALARM' })?.catch?.(() => {});
+    } catch {
+      // Optional offscreen alarm
+    }
 
     this.onLog('SOS', `Critical Mode (${prevPhase}) canceled via ${cancelSource}.`);
     this.onStateChange({

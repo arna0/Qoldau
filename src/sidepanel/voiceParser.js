@@ -290,6 +290,134 @@ export function isCriticalCancelPhrase(rawText) {
   );
 }
 
+// =========================================================================
+// Impaired-Speech Phonetic & Levenshtein Fuzzy Matching Engine
+// Prioritizes a compact, phonetically distinct command whitelist so slow or
+// slurred speech resolves reliably without false triggers.
+// =========================================================================
+
+export const COMMAND_WHITELIST = Object.freeze([
+  { phrase: 'scroll down', cmd: { type: 'SCROLL', direction: 'down' }, minSim: 0.72 },
+  { phrase: 'scroll up', cmd: { type: 'SCROLL', direction: 'up' }, minSim: 0.72 },
+  { phrase: 'hints', cmd: { type: 'SHOW_NUMBERS' }, minSim: 0.72 },
+  { phrase: 'show hints', cmd: { type: 'SHOW_NUMBERS' }, minSim: 0.72 },
+  { phrase: 'hide hints', cmd: { type: 'HIDE_NUMBERS' }, minSim: 0.72 },
+  { phrase: 'back', cmd: { type: 'NAV_BACK' }, minSim: 0.75 },
+  { phrase: 'stop', cmd: { type: 'SLEEP' }, minSim: 0.75 },
+  { phrase: 'pause', cmd: { type: 'PAUSE_TRACKING' }, minSim: 0.72 },
+  { phrase: 'pause tracking', cmd: { type: 'PAUSE_TRACKING' }, minSim: 0.72 },
+  { phrase: 'resume', cmd: { type: 'RESUME_TRACKING' }, minSim: 0.72 },
+  { phrase: 'resume tracking', cmd: { type: 'RESUME_TRACKING' }, minSim: 0.72 },
+  { phrase: 'scroll mode', cmd: { type: 'SET_CONTROL_MODE', mode: 'scroll' }, minSim: 0.74 },
+  { phrase: 'cursor mode', cmd: { type: 'SET_CONTROL_MODE', mode: 'cursor' }, minSim: 0.74 },
+  { phrase: 'help', cmd: { type: 'TRIGGER_SOS' }, minSim: 0.75 },
+  { phrase: 'help me', cmd: { type: 'TRIGGER_SOS' }, minSim: 0.74 },
+  { phrase: 'emergency', cmd: { type: 'TRIGGER_SOS' }, minSim: 0.72 },
+  { phrase: 'sos', cmd: { type: 'TRIGGER_SOS' }, minSim: 0.85 },
+  { phrase: 'пауза', cmd: { type: 'PAUSE_TRACKING' }, minSim: 0.75 },
+  { phrase: 'продолжи', cmd: { type: 'RESUME_TRACKING' }, minSim: 0.72 },
+  { phrase: 'помогите', cmd: { type: 'TRIGGER_SOS' }, minSim: 0.72 },
+  { phrase: 'көмектес', cmd: { type: 'TRIGGER_SOS' }, minSim: 0.72 },
+]);
+
+export function phoneticKey(raw = '') {
+  const s = normalizeSpeechText(raw);
+  if (!s) return '';
+  return s
+    .replace(/ph/g, 'f')
+    .replace(/ck/g, 'k')
+    .replace(/th/g, 't')
+    .replace(/sh/g, 's')
+    .replace(/ch/g, 'c')
+    .replace(/oo/g, 'u')
+    .replace(/ee/g, 'i')
+    .replace(/[z]/g, 's')
+    .replace(/[w]/g, 'v')
+    .replace(/[q]/g, 'k')
+    .replace(/ё/g, 'е')
+    .replace(/([a-zа-яәғқңөұүһі])\1+/g, '$1')
+    .replace(/([a-z]{3,})e\b/g, '$1')
+    .trim();
+}
+
+export function levenshteinDistance(a, b) {
+  const s1 = String(a || '');
+  const s2 = String(b || '');
+  if (s1 === s2) return 0;
+  if (!s1.length) return s2.length;
+  if (!s2.length) return s1.length;
+
+  const prev = Array.from({ length: s2.length + 1 }, (_, i) => i);
+  const curr = new Array(s2.length + 1);
+  for (let i = 1; i <= s1.length; i += 1) {
+    curr[0] = i;
+    for (let j = 1; j <= s2.length; j += 1) {
+      const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= s2.length; j += 1) prev[j] = curr[j];
+  }
+  return prev[s2.length];
+}
+
+export function computeCommandSimilarity(spoken, target) {
+  const a = normalizeSpeechText(spoken);
+  const b = normalizeSpeechText(target);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+
+  const maxLen = Math.max(a.length, b.length);
+  const rawSim = 1 - levenshteinDistance(a, b) / maxLen;
+
+  const pa = phoneticKey(a);
+  const pb = phoneticKey(b);
+  const pMax = Math.max(1, pa.length, pb.length);
+  const phonSim = pa === pb ? 0.96 : 1 - levenshteinDistance(pa, pb) / pMax;
+
+  return Math.max(rawSim, phonSim);
+}
+
+function fuzzyMatchWhitelistCommand(text, originalTrimmed) {
+  const tokens = text.split(' ').filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 3) return null;
+
+  // Fuzzy "clik/klik/hint + [number]" for impaired speech
+  if (tokens.length === 2) {
+    const verbSim = Math.max(
+      computeCommandSimilarity(tokens[0], 'click'),
+      computeCommandSimilarity(tokens[0], 'open'),
+      computeCommandSimilarity(tokens[0], 'hint'),
+      computeCommandSimilarity(tokens[0], 'press')
+    );
+    if (verbSim >= 0.72) {
+      const num = parseSpokenNumber(tokens[1], { allowHomophones: true });
+      if (num !== null) {
+        return { type: 'CLICK_NUMBER', number: num, raw: originalTrimmed, fuzzy: true, similarity: Number(verbSim.toFixed(2)) };
+      }
+    }
+  }
+
+  let bestEntry = null;
+  let bestSim = 0;
+  for (const entry of COMMAND_WHITELIST) {
+    const sim = computeCommandSimilarity(text, entry.phrase);
+    if (sim >= entry.minSim && sim > bestSim) {
+      bestSim = sim;
+      bestEntry = entry;
+    }
+  }
+
+  if (bestEntry) {
+    return {
+      ...bestEntry.cmd,
+      raw: originalTrimmed,
+      fuzzy: true,
+      similarity: Number(bestSim.toFixed(2)),
+    };
+  }
+  return null;
+}
+
 /**
  * Deterministically maps natural spoken phrases (EN / RU / KK) into structured actions.
  * Handles polite fillers and real Chrome ASR variations gracefully.
@@ -325,6 +453,37 @@ export function parseVoiceCommand(rawText, { numbersVisible = false } = {}) {
     };
   }
 
+  // 1b. Emergency SOS Distress Phrase (EN / RU / KZ) — always checked before navigation
+  if (
+    /^(help|help me|emergency|sos|call help|i need help|помогите|помощь|срочно|экстренно|көмек керек|көмектесіңіз|көмектес)$/.test(
+      text
+    )
+  ) {
+    return { type: 'TRIGGER_SOS', raw: originalTrimmed };
+  }
+
+  // 1c. Explicit Pause / Resume Tracking & Control Mode Switches (Anti-Fatigue)
+  if (
+    /^(pause|pause tracking|pause head|rest mode|пауза|приостанови|кідірт|тоқтата тұр)$/.test(text)
+  ) {
+    return { type: 'PAUSE_TRACKING', raw: originalTrimmed };
+  }
+  if (
+    /^(resume|resume tracking|continue tracking|unpause|продолжи|возобнови|жалғастыр)$/.test(text)
+  ) {
+    return { type: 'RESUME_TRACKING', raw: originalTrimmed };
+  }
+  if (
+    /^(scroll mode|auto scroll|auto scroll mode|режим прокрутки|айналдыру режимі)$/.test(text)
+  ) {
+    return { type: 'SET_CONTROL_MODE', mode: 'scroll', raw: originalTrimmed };
+  }
+  if (
+    /^(cursor mode|pointer mode|режим курсора|курсор режимі)$/.test(text)
+  ) {
+    return { type: 'SET_CONTROL_MODE', mode: 'cursor', raw: originalTrimmed };
+  }
+
   // 2. Sleep / Stop
   if (
     /(?:^|\s)(sleep|go to sleep|stop listening|stop|cancel|standby|спи|стоп|хватит|отмена|выключись|ұйықта|тоқта|болды)(?=\s|$)/.test(
@@ -354,21 +513,21 @@ export function parseVoiceCommand(rawText, { numbersVisible = false } = {}) {
     }
   }
 
-  // 4. Hide numbers (must check before Show numbers)
+  // 4. Hide numbers / hints (must check before Show numbers / hints)
   if (
-    /(?:^|\s)(hide numbers?|clear numbers?|remove numbers?|numbers? off|close numbers?|скрой номера|убери номера|спрячь номера|выключи номера|убери цифры|нөмірлерді жасыр|сандарды жасыр|жасыр)(?=\s|$)/.test(
+    /(?:^|\s)(hide numbers?|hide hints?|clear numbers?|clear hints?|remove numbers?|numbers? off|hints? off|close numbers?|скрой номера|убери номера|спрячь номера|выключи номера|убери цифры|нөмірлерді жасыр|сандарды жасыр|жасыр)(?=\s|$)/.test(
       text
     )
   ) {
     return { type: 'HIDE_NUMBERS', raw: originalTrimmed };
   }
 
-  // 5. Show numbers (explicit show-phrase or standalone plural "numbers", never hijacking "number 5")
+  // 5. Show numbers / hints (explicit show-phrase or standalone plural "numbers"/"hints", never hijacking "number 5")
   if (
-    /(?:^|\s)(show numbers?|shoo numbers?|show labels?|покажи номера|показать номера|покажи цифры|нөмірлерді көрсет|сандарды көрсет)(?=\s|$)/.test(
+    /(?:^|\s)(show numbers?|show hints?|shoo numbers?|show labels?|покажи номера|показать номера|покажи цифры|нөмірлерді көрсет|сандарды көрсет)(?=\s|$)/.test(
       text
     ) ||
-    /^(numbers|номера|цифры|нөмірлер|сандар)$/.test(text)
+    /^(numbers|hints|номера|цифры|нөмірлер|сандар)$/.test(text)
   ) {
     return { type: 'SHOW_NUMBERS', raw: originalTrimmed };
   }
@@ -435,6 +594,12 @@ export function parseVoiceCommand(rawText, { numbersVisible = false } = {}) {
     /^(осыны|соны|мынаны|мұнда|осында)\s+(бас|басып|аш|таңда)$/.test(text)
   ) {
     return { type: 'TRIGGER_MAGNET_CLICK', raw: originalTrimmed };
+  }
+
+  // 10. Impaired-speech fuzzy & phonetic whitelist fallback (e.g., "scrol don", "hinds", "paws", "halp", "clik for")
+  const fuzzy = fuzzyMatchWhitelistCommand(text, originalTrimmed);
+  if (fuzzy) {
+    return fuzzy;
   }
 
   return null;
