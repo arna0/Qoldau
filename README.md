@@ -52,8 +52,9 @@
 - **Phase 1 (6s Calm Check-In):** Gently dims the page and Side Panel (non-flashing), asks *"Are you okay?"* aloud, and cancels via giant button, wake-word-free voice `"Cancel"`, or steady gaze recovery.
 - **Phase 2 (Support Card):** Displays trusted contact, gentle muteable chime, local event log, and optional Webhook / Telegram Bot alert. Global **`Ctrl+Shift+S`** demo hotkey works from any tab.
 
-### 5. Accessible Moss Gradient & Chartreuse UI (Circular Typography)
-- Borderless deep moss gradient design (`#16291C → #0B150E → #1A2F1F`, luminous chartreuse `#C7F03D` accents with WCAG AAA pine-black `#09150C` CTA ink, Spotify-inspired Circular typography, and a minimalist geometric `Q` focus logo) with centered 3D voice-reactive sphere, live moss–chartreuse audio waveform, oversized `48–52 px` tap targets, **`A+` Extra Large Text** toggle, collapsible **"What can I say?"** guide, and 1-click Hardware Setup (`permissions.html`).
+### 5. Accessible Warm Moss & Chartreuse UI + Classroom Light Mode
+- **60/30/10 Sensory-Calm Design:** Warm deep moss gradient (`#15241B → #0F1A14 → #192B20`), matte cards, warm cream text (`#F4F3EC`), muted sage secondary pills, focal chartreuse (`#C7F03D`) primary CTAs, and colorblind-safe Sky Blue (`#7DD3FC`) listening state.
+- **1-Tap Classroom Daylight Mode (`☀ / ☾`):** Instant Warm Oat & Deep Forest Moss Light Mode for bright classrooms, bundled offline **Onest** geometric typography (full Latin + Russian + Kazakh `ә ғ қ ң ө ұ ү һ і`), minimalist tab/action icons, collapsible **Parent & Tuning Settings** drawer, **`A+` Extra Large Text**, and 1-click Hardware Setup (`permissions.html`).
 
 ---
 

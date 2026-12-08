@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Qoldau Assistant</title>
+    <link rel="stylesheet" href="/fonts/onest.css" />
     <link rel="stylesheet" href="/src/sidepanel/sidepanel.css" />
   </head>
   <body>
@@ -17,6 +18,16 @@
         </div>
 
         <div class="topbar-actions">
+          <button
+            id="theme-toggle-btn"
+            class="top-pill-btn icon-only-btn"
+            type="button"
+            aria-pressed="false"
+            title="Switch between Dark Moss and Classroom Light mode"
+            aria-label="Toggle Light and Dark theme"
+          >
+            ☀
+          </button>
           <button
             id="large-text-btn"
             class="top-pill-btn"
@@ -42,19 +53,23 @@
         <button id="permission-banner-btn" class="perm-cta" type="button">Allow</button>
       </section>
 
-      <!-- Clean Large Navigation Pills -->
+      <!-- Clean Large Navigation Pills with Friendly Icons -->
       <nav class="tab-bar" role="tablist" aria-label="Main sections">
         <button id="tab-voice" class="tab-btn" type="button" role="tab" aria-selected="true" data-tab="voice">
-          Voice
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v2" /></svg>
+          <span>Voice</span>
         </button>
         <button id="tab-head" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="head">
-          Head Mouse
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="3" /></svg>
+          <span>Eyes</span>
         </button>
         <button id="tab-safety" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="safety">
-          Safety
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" /></svg>
+          <span>Safety</span>
         </button>
         <button id="tab-ai" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="ai">
-          AI
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" /></svg>
+          <span>AI</span>
         </button>
       </nav>
 
@@ -165,12 +180,22 @@
           </div>
 
           <div class="big-action-grid">
-            <button id="toggle-numbers-btn" class="soft-btn" type="button" data-active="false">
-              Show Numbers
+            <button id="toggle-numbers-btn" class="soft-btn btn-with-icon" type="button" data-active="false">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></svg>
+              <span>Show Numbers</span>
             </button>
-            <button id="go-back-btn" class="soft-btn" type="button">Go Back</button>
-            <button id="scroll-up-btn" class="soft-btn" type="button">Scroll Up</button>
-            <button id="scroll-down-btn" class="soft-btn" type="button">Scroll Down</button>
+            <button id="go-back-btn" class="soft-btn btn-with-icon" type="button">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
+              <span>Go Back</span>
+            </button>
+            <button id="scroll-up-btn" class="soft-btn btn-with-icon" type="button">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+              <span>Scroll Up</span>
+            </button>
+            <button id="scroll-down-btn" class="soft-btn btn-with-icon" type="button">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              <span>Scroll Down</span>
+            </button>
           </div>
 
           <div class="input-action-row">
@@ -267,32 +292,6 @@
 
         <div class="frosted-card">
           <div class="section-head">
-            <h2>Tracking Point</h2>
-            <span id="pupil-quality-badge" class="mini-chip" data-state="off">Pupils · Ready</span>
-          </div>
-          <p class="helper-text">
-            Tracks <strong>where you look on the webpage</strong> (3D eye gaze + head angle, ignoring chair shift). Tap <strong>Calibrate Gaze (5 Dots)</strong> and look at the 5 dots on the webpage to lock exact screen aim!
-          </p>
-          <div class="two-col-row" role="group" aria-label="Tracking point">
-            <button class="preset-btn track-mode-btn" type="button" data-track-mode="pupils" aria-pressed="true">Pupils (Eyes)</button>
-            <button class="preset-btn track-mode-btn" type="button" data-track-mode="forehead" aria-pressed="false">Forehead</button>
-          </div>
-          <label class="toggle-check">
-            <input id="hybrid-precision-check" type="checkbox" checked />
-            <span>Hybrid Precision Mode (65% head / 35% iris)</span>
-          </label>
-          <label class="toggle-check">
-            <input id="flip-x-check" type="checkbox" />
-            <span>Flip Left / Right direction (if webcam is inverted)</span>
-          </label>
-          <button id="verify-pupils-btn" class="soft-btn" type="button" disabled>
-            Verify Pupils (Close-Up)
-          </button>
-          <p id="pupil-verify-hint" class="helper-text" hidden></p>
-        </div>
-
-        <div class="frosted-card">
-          <div class="section-head">
             <h2>Click Gesture</h2>
             <span id="gesture-status-text" class="accent-val">Long Blink</span>
           </div>
@@ -319,72 +318,104 @@
           </div>
         </div>
 
-        <div class="frosted-card">
-          <div class="section-head">
-            <h2>Cursor Sensitivity</h2>
-            <span id="sensitivity-value" class="accent-val">0.75× · Comfortable</span>
-          </div>
-
-          <p class="helper-text">Lower sensitivity makes small head movements calmer and easier to aim.</p>
-
-          <div class="preset-row" role="group" aria-label="Sensitivity presets">
-            <button class="preset-btn" type="button" data-sensitivity="0.50" aria-pressed="false">Gentle</button>
-            <button class="preset-btn" type="button" data-sensitivity="0.75" aria-pressed="true">Comfortable</button>
-            <button class="preset-btn" type="button" data-sensitivity="1.15" aria-pressed="false">Fast</button>
-          </div>
-
-          <input
-            id="sensitivity-slider"
-            class="smoothing-slider"
-            type="range"
-            min="0.35"
-            max="1.60"
-            step="0.05"
-            value="0.75"
-            aria-label="Head cursor sensitivity"
-          />
-          <div class="slider-scale" aria-hidden="true">
-            <span>Calm / Precise</span>
-            <span>Balanced</span>
-            <span>High Speed</span>
-          </div>
-        </div>
-
-        <div class="frosted-card">
-          <div class="section-head">
-            <h2>Shake Smoothing</h2>
-            <span id="smoothing-value" class="accent-val">α = 0.11 · Max Tremor Filter</span>
-          </div>
-
-          <p class="helper-text">Higher smoothing keeps the cursor steady if your head or hands shake.</p>
-
-          <div class="sparkline-box" aria-label="Raw versus smoothed head signal">
-            <div class="sparkline-legend">
-              <span>Live Movement</span>
-              <span class="legend-items">
-                <i class="dot-raw"></i>Raw
-                <i class="dot-smooth"></i>Smooth
-              </span>
+        <!-- Collapsible Parent & Fine-Tuning Drawer (keeps Child view clean & calm) -->
+        <details class="frosted-card help-card tuning-drawer">
+          <summary class="help-summary">Parent &amp; Tuning Settings</summary>
+          <div class="tuning-body">
+            <div class="tuning-group">
+              <div class="section-head">
+                <h2>Tracking Point</h2>
+                <span id="pupil-quality-badge" class="mini-chip" data-state="off">Pupils · Ready</span>
+              </div>
+              <p class="helper-text">
+                Tracks <strong>where you look on the webpage</strong>. Tap <strong>Calibrate 5 Edges</strong> to lock exact screen aim.
+              </p>
+              <div class="two-col-row" role="group" aria-label="Tracking point">
+                <button class="preset-btn track-mode-btn" type="button" data-track-mode="pupils" aria-pressed="true">Pupils (Eyes)</button>
+                <button class="preset-btn track-mode-btn" type="button" data-track-mode="forehead" aria-pressed="false">Forehead</button>
+              </div>
+              <label class="toggle-check">
+                <input id="hybrid-precision-check" type="checkbox" checked />
+                <span>Hybrid Precision Mode (65% head / 35% iris)</span>
+              </label>
+              <label class="toggle-check">
+                <input id="flip-x-check" type="checkbox" />
+                <span>Flip Left / Right direction (if webcam is inverted)</span>
+              </label>
+              <button id="verify-pupils-btn" class="soft-btn" type="button" disabled>
+                Verify Pupils (Close-Up)
+              </button>
+              <p id="pupil-verify-hint" class="helper-text" hidden></p>
             </div>
-            <canvas id="tremor-sparkline" class="tremor-sparkline" width="280" height="46"></canvas>
-          </div>
 
-          <input
-            id="smoothing-slider"
-            class="smoothing-slider"
-            type="range"
-            min="0.05"
-            max="0.60"
-            step="0.01"
-            value="0.11"
-            aria-label="Shake smoothing amount"
-          />
-          <div class="slider-scale" aria-hidden="true">
-            <span>Very Smooth</span>
-            <span>Balanced</span>
-            <span>Fast</span>
+            <div class="tuning-group">
+              <div class="section-head">
+                <h2>Cursor Sensitivity</h2>
+                <span id="sensitivity-value" class="accent-val">0.75× · Comfortable</span>
+              </div>
+
+              <p class="helper-text">Lower sensitivity makes small head movements calmer and easier to aim.</p>
+
+              <div class="preset-row" role="group" aria-label="Sensitivity presets">
+                <button class="preset-btn" type="button" data-sensitivity="0.50" aria-pressed="false">Gentle</button>
+                <button class="preset-btn" type="button" data-sensitivity="0.75" aria-pressed="true">Comfortable</button>
+                <button class="preset-btn" type="button" data-sensitivity="1.15" aria-pressed="false">Fast</button>
+              </div>
+
+              <input
+                id="sensitivity-slider"
+                class="smoothing-slider"
+                type="range"
+                min="0.35"
+                max="1.60"
+                step="0.05"
+                value="0.75"
+                aria-label="Head cursor sensitivity"
+              />
+              <div class="slider-scale" aria-hidden="true">
+                <span>Calm / Precise</span>
+                <span>Balanced</span>
+                <span>High Speed</span>
+              </div>
+            </div>
+
+            <div class="tuning-group">
+              <div class="section-head">
+                <h2>Shake Smoothing</h2>
+                <span id="smoothing-value" class="accent-val">α = 0.11 · Max Tremor Filter</span>
+              </div>
+
+              <p class="helper-text">Higher smoothing keeps the cursor steady if your head or hands shake.</p>
+
+              <div class="sparkline-box" aria-label="Raw versus smoothed head signal">
+                <div class="sparkline-legend">
+                  <span>Live Movement</span>
+                  <span class="legend-items">
+                    <i class="dot-raw"></i>Raw
+                    <i class="dot-smooth"></i>Smooth
+                  </span>
+                </div>
+                <canvas id="tremor-sparkline" class="tremor-sparkline" width="280" height="46"></canvas>
+              </div>
+
+              <input
+                id="smoothing-slider"
+                class="smoothing-slider"
+                type="range"
+                min="0.05"
+                max="0.60"
+                step="0.01"
+                value="0.11"
+                aria-label="Shake smoothing amount"
+              />
+              <div class="slider-scale" aria-hidden="true">
+                <span>Very Smooth</span>
+                <span>Balanced</span>
+                <span>Fast</span>
+              </div>
+            </div>
           </div>
-        </div>
+        </details>
       </section>
 
       <!-- ================================================================ -->

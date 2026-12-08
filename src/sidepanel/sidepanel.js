@@ -46,6 +46,7 @@ const modeDirectBtn = document.getElementById('mode-direct-btn');
 const voiceRepliesCheck = document.getElementById('voice-replies-check');
 const langButtons = Array.from(document.querySelectorAll('.lang-btn'));
 
+const themeToggleBtn = document.getElementById('theme-toggle-btn');
 const largeTextBtn = document.getElementById('large-text-btn');
 const openSetupBtn = document.getElementById('open-setup-btn');
 const permissionBanner = document.getElementById('permission-banner');
@@ -328,7 +329,10 @@ async function sendToActiveTab(payload) {
 function syncNumbersButton(visible, count = 0) {
   numbersShown = Boolean(visible);
   toggleNumbersBtn.dataset.active = String(numbersShown);
-  toggleNumbersBtn.textContent = numbersShown ? `Hide Numbers (${count})` : 'Show Numbers';
+  const labelSpan = toggleNumbersBtn.querySelector('span');
+  const nextLabel = numbersShown ? `Hide Numbers (${count})` : 'Show Numbers';
+  if (labelSpan) labelSpan.textContent = nextLabel;
+  else toggleNumbersBtn.textContent = nextLabel;
 }
 
 async function runTabCommand(payload, txSummary, onSuccess) {
@@ -825,6 +829,37 @@ clearLogBtn.addEventListener('click', (e) => {
 });
 
 goBackBtn?.addEventListener('click', executeNavigationBack);
+
+function applyTheme(isLight) {
+  const light = Boolean(isLight);
+  document.body.classList.toggle('light-theme', light);
+  if (themeToggleBtn) {
+    themeToggleBtn.setAttribute('aria-pressed', String(light));
+    themeToggleBtn.textContent = light ? '☾' : '☀';
+  }
+  voiceSphere.setLightMode(light);
+}
+
+themeToggleBtn?.addEventListener('click', () => {
+  const next = !document.body.classList.contains('light-theme');
+  applyTheme(next);
+  try {
+    chrome.storage.local.set({ qoldauTheme: next ? 'light' : 'dark' });
+  } catch {
+    // Optional preference storage
+  }
+});
+
+async function restoreTheme() {
+  try {
+    const stored = await chrome.storage.local.get('qoldauTheme');
+    if (stored?.qoldauTheme === 'light') {
+      applyTheme(true);
+    }
+  } catch {
+    // Ignore
+  }
+}
 
 function applyLargeText(enabled) {
   document.body.classList.toggle('large-text', Boolean(enabled));
@@ -1782,6 +1817,7 @@ restoreHeadSettings();
 restoreSafetySettings();
 restoreAiSettings();
 restoreLargeText();
+restoreTheme();
 checkHardwarePermissionsBanner();
 drawSparkline();
 appendLog('SYS', 'Qoldau 2.0 ready — Gemini AI Voice (EN/RU/KZ), Between-Eyes Head Mouse + Gesture Click & Safety Mode.');

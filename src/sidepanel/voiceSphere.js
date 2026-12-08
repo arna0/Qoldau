@@ -18,11 +18,11 @@ const STATE_PALETTES = {
     glow: 'rgba(154, 214, 50, 0.4)',
   },
   listening: {
-    core: '#E4FF82',
-    accent: '#C7F03D',
-    mid: '#98D42E',
-    ring: 'rgba(199, 240, 61, 0.88)',
-    glow: 'rgba(199, 240, 61, 0.52)',
+    core: '#BAE6FD',
+    accent: '#7DD3FC',
+    mid: '#38BDF8',
+    ring: 'rgba(125, 211, 252, 0.88)',
+    glow: 'rgba(56, 189, 248, 0.45)',
   },
   speaking: {
     core: '#D9F99D',
@@ -70,6 +70,7 @@ export class VoiceReactiveSphere {
 
     this.state = 'idle';
     this.hearing = false;
+    this.lightMode = false;
 
     this.energy = 0;
     this.targetEnergy = 0;
@@ -93,6 +94,10 @@ export class VoiceReactiveSphere {
         phase: (i * 0.37) % (Math.PI * 2),
       });
     }
+  }
+
+  setLightMode(isLight) {
+    this.lightMode = Boolean(isLight);
   }
 
   setState(nextState) {
@@ -168,11 +173,17 @@ export class VoiceReactiveSphere {
 
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Deep forest-moss halo + luminous chartreuse-moss core aura
+    // 1. Soft moss/oat halo + luminous sphere core (adapts cleanly to Dark Moss and Daylight Oat!)
     const backdropGrad = ctx.createRadialGradient(cx, cy, baseR * 0.15, cx, cy, baseR * 1.18);
-    backdropGrad.addColorStop(0, 'rgba(18, 34, 22, 0.72)');
-    backdropGrad.addColorStop(0.68, 'rgba(11, 21, 14, 0.42)');
-    backdropGrad.addColorStop(1, 'rgba(11, 21, 14, 0)');
+    if (this.lightMode) {
+      backdropGrad.addColorStop(0, 'rgba(27, 61, 38, 0.22)');
+      backdropGrad.addColorStop(0.68, 'rgba(46, 102, 37, 0.1)');
+      backdropGrad.addColorStop(1, 'rgba(246, 245, 238, 0)');
+    } else {
+      backdropGrad.addColorStop(0, 'rgba(18, 34, 22, 0.72)');
+      backdropGrad.addColorStop(0.68, 'rgba(15, 26, 20, 0.42)');
+      backdropGrad.addColorStop(1, 'rgba(15, 26, 20, 0)');
+    }
     ctx.fillStyle = backdropGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, baseR * 1.18, 0, Math.PI * 2);
@@ -186,10 +197,10 @@ export class VoiceReactiveSphere {
       cy,
       baseR * (1.06 + this.energy * 0.14)
     );
-    bodyGrad.addColorStop(0, 'rgba(242, 255, 191, 0.46)');
+    bodyGrad.addColorStop(0, this.lightMode ? 'rgba(199, 240, 61, 0.55)' : 'rgba(242, 255, 191, 0.46)');
     bodyGrad.addColorStop(0.42, palette.glow);
-    bodyGrad.addColorStop(0.82, 'rgba(79, 119, 45, 0.34)');
-    bodyGrad.addColorStop(1, 'rgba(11, 21, 14, 0)');
+    bodyGrad.addColorStop(0.82, this.lightMode ? 'rgba(27, 61, 38, 0.24)' : 'rgba(79, 119, 45, 0.34)');
+    bodyGrad.addColorStop(1, this.lightMode ? 'rgba(246, 245, 238, 0)' : 'rgba(15, 26, 20, 0)');
     ctx.fillStyle = bodyGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, baseR * (1.1 + this.energy * 0.18), 0, Math.PI * 2);
@@ -264,8 +275,12 @@ export class VoiceReactiveSphere {
     for (let i = 0; i < projected.length; i += 1) {
       const pt = projected[i];
       const dotR = (1.2 + pt.depth * 2.1) * (1 + this.energy * 0.2);
-      ctx.globalAlpha = Math.max(0.24, Math.min(1, pt.depth * 0.98));
-      ctx.fillStyle = pt.z > 0.35 ? '#FFFFFF' : pt.z > 0 ? palette.accent : palette.core;
+      ctx.globalAlpha = Math.max(0.26, Math.min(1, pt.depth * 0.98));
+      if (this.lightMode) {
+        ctx.fillStyle = pt.z > 0.35 ? '#152B1D' : pt.z > 0 ? '#2E6625' : '#65A30D';
+      } else {
+        ctx.fillStyle = pt.z > 0.35 ? '#F4F3EC' : pt.z > 0 ? palette.accent : palette.core;
+      }
       ctx.beginPath();
       ctx.arc(pt.sx, pt.sy, dotR, 0, Math.PI * 2);
       ctx.fill();
@@ -287,9 +302,15 @@ export class VoiceReactiveSphere {
     ctx.clearRect(0, 0, w, h);
 
     const grad = ctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, '#528A36');
-    grad.addColorStop(0.5, '#98D42E');
-    grad.addColorStop(1, '#C7F03D');
+    if (this.lightMode) {
+      grad.addColorStop(0, '#1B3D26');
+      grad.addColorStop(0.5, '#4D8A32');
+      grad.addColorStop(1, '#8CC62B');
+    } else {
+      grad.addColorStop(0, '#528A36');
+      grad.addColorStop(0.5, '#98D42E');
+      grad.addColorStop(1, '#C7F03D');
+    }
 
     const barCount = 34;
     const gap = w / barCount;

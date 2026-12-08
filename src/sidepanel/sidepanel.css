@@ -1,59 +1,103 @@
-/* Qoldau — Moss Gradient & Chartreuse Accessible Design System
- * Clean, borderless organic dark theme crafted with Spotify-inspired Circular typography:
- * - Deep forest moss gradient canvas (#16291C -> #0B150E -> #1A2F1F)
- * - Luminous chartreuse primary accents & CTAs (#C7F03D -> #9AD632) with WCAG AAA pine-black ink (#0A160D)
- * - Signature two-weight split hero headline (Light Ivory + Bold Chartreuse #C7F03D)
- * - Clean borderless tonal surfaces (zero glowing outlines, bevels, or heavy shadows)
- * - Generous, accessible font sizes (14.5-16px controls, 23px hero) & 48-52px tap targets + A+ Large Text.
+/* Qoldau — Warm Botanical Moss & Restrained Chartreuse Inclusive Design System
+ * 60 / 30 / 10 Visual Hierarchy + Offline Circular-style Onest Typography (EN/RU/KZ):
+ * - 60% Warm Deep Moss gradient canvas (#15241B -> #0F1A14 -> #192B20)
+ * - 30% Calm Matte Moss cards (#1D3025), Warm Cream text (#F4F3EC) & Muted Sage secondary pills (#2E4A38)
+ * - 10% Focal Luminous Chartreuse (#C7F03D -> #A5DC2E, pine-black #0C1810 WCAG AAA ink) strictly on primary CTA
+ * - Colorblind-safe semantic accents: Sky Blue (#7DD3FC) Listening, Warm Apricot (#FDBA74) Safety Check-In
+ * - 1-tap Classroom Daylight Oat Light Mode (body.light-theme) for sunlit schoolrooms
+ * - Strict 3-step geometry rhythm: 20px cards, 14px buttons/inputs, 999px primary CTA & chips
  */
 
 :root {
-  --bg-top: #16291c;
-  --bg-mid: #0b150e;
-  --bg-bot: #1a2f1f;
+  --bg-top: #15241b;
+  --bg-mid: #0f1a14;
+  --bg-bot: #192b20;
 
-  /* Clean Borderless Moss Surfaces (tonal hierarchy, zero glowing edges) */
-  --glass-rail: rgba(255, 255, 255, 0.06);
-  --glass-card: rgba(255, 255, 255, 0.055);
-  --glass-card-strong: rgba(255, 255, 255, 0.09);
-  --glass-control: rgba(255, 255, 255, 0.1);
-  --glass-control-hover: rgba(199, 240, 61, 0.18);
-  --glass-input: rgba(5, 11, 7, 0.46);
-  --glass-active-pill: linear-gradient(90deg, #9ad632 0%, #c7f03d 100%);
+  /* 30% Calm Matte Surfaces (zero borders, zero neon halos) */
+  --glass-rail: #192a20;
+  --glass-card: #1d3025;
+  --glass-card-strong: #233a2d;
+  --glass-control: #263e30;
+  --glass-control-hover: #304d3c;
+  --glass-input: #111f17;
+  --glass-active-pill: #2e4a38;
+  --active-pill-text: #dcf78b;
 
   --border-glass: transparent;
   --border-glass-strong: transparent;
   --shadow-glass: none;
+  --hairline: rgba(244, 243, 236, 0.08);
 
-  /* Typography (WCAG AAA/AA+ contrast on deep forest moss) */
-  --text-white: #f5faf3;
-  --text-soft: #c9dac9;
-  --text-muted: #8fa892;
-  --text-on-accent: #09150c;
+  /* Typography (Warm Cream WCAG AAA/AA+ on deep moss) */
+  --text-white: #f4f3ec;
+  --text-soft: #c7d5c9;
+  --text-muted: #8ea493;
+  --text-on-accent: #0c1810;
 
-  /* Moss & Chartreuse Accents */
+  /* 10% Focal Chartreuse + Colorblind-Safe Semantic Palette */
   --indigo: #4f772d;
   --violet: #9ad632;
   --orchid: #c7f03d;
   --magenta: #b5e632;
   --cyan: #c7f03d;
+  --sky: #7dd3fc;
+  --sky-bg: rgba(125, 211, 252, 0.16);
 
   --hero-banner-bg: transparent;
-  --cta-gradient: linear-gradient(90deg, #98d42e 0%, #c7f03d 55%, #daf768 100%);
-  --cta-hover: linear-gradient(90deg, #a7e23d 0%, #d3f752 55%, #e6ff82 100%);
-  --wave-gradient: linear-gradient(90deg, #528a36 0%, #98d42e 48%, #c7f03d 100%);
+  --cta-gradient: linear-gradient(90deg, #a5dc2e 0%, #c7f03d 55%, #daf76c 100%);
+  --cta-hover: linear-gradient(90deg, #b3e83c 0%, #d4f852 55%, #e5ff82 100%);
+  --wave-gradient: linear-gradient(90deg, #528a36 0%, #98d42e 50%, #c7f03d 100%);
 
   /* Accessible Status Accents */
   --mint: #4ade80;
   --emerald: #4ade80;
   --emerald-bg: rgba(74, 222, 128, 0.16);
-  --amber: #facc15;
-  --amber-bg: rgba(250, 204, 21, 0.18);
-  --coral: #fda4af;
-  --coral-bg: rgba(244, 63, 94, 0.2);
+  --amber: #fdba74;
+  --amber-bg: rgba(253, 186, 116, 0.18);
+  --coral: #fca5a5;
+  --coral-bg: rgba(252, 165, 165, 0.18);
 
-  --font-main: 'Circular', 'Circular Std', 'CircularSp', 'Plus Jakarta Sans', 'DM Sans', 'Avenir Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-main: 'Onest', 'Circular', 'Circular Std', 'CircularSp', 'Avenir Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --scale: 1;
+}
+
+/* Classroom Daylight Oat & Deep Forest Moss Mode (zero overhead-light glare!) */
+body.light-theme {
+  --bg-top: #f6f5ee;
+  --bg-mid: #f1f1e8;
+  --bg-bot: #e9ece0;
+
+  --glass-rail: #e5eadb;
+  --glass-card: #ffffff;
+  --glass-card-strong: #ffffff;
+  --glass-control: #e8ede0;
+  --glass-control-hover: #dbe4cf;
+  --glass-input: #eff2e8;
+  --glass-active-pill: #d9f27a;
+  --active-pill-text: #142a1b;
+
+  --hairline: rgba(20, 42, 27, 0.1);
+
+  --text-white: #142a1b;
+  --text-soft: #3a5241;
+  --text-muted: #5c7563;
+  --text-on-accent: #f4f8ec;
+
+  --orchid: #2e6625;
+  --cyan: #2e6625;
+  --sky: #0369a1;
+  --sky-bg: rgba(3, 105, 161, 0.12);
+
+  --cta-gradient: linear-gradient(90deg, #1b3d26 0%, #275434 100%);
+  --cta-hover: linear-gradient(90deg, #234d31 0%, #316640 100%);
+  --wave-gradient: linear-gradient(90deg, #1b3d26 0%, #4d8a32 55%, #8cc62b 100%);
+
+  --emerald: #15803d;
+  --emerald-bg: rgba(21, 128, 61, 0.12);
+  --amber: #b45309;
+  --amber-bg: rgba(180, 83, 9, 0.12);
+  --coral: #b91c1c;
+  --coral-bg: rgba(185, 28, 28, 0.12);
 }
 
 body.large-text {
@@ -64,6 +108,13 @@ body.large-text {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 html,
@@ -96,6 +147,10 @@ body {
 /* ========================================================================= */
 /* Top Bar (Hexagonal Brand Mark + Crisp Frosted Pills)                      */
 /* ========================================================================= */
+body.light-theme {
+  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -105,7 +160,7 @@ body {
   border-radius: 0;
   background: transparent;
   border: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--hairline);
   box-shadow: none;
 }
 
@@ -136,30 +191,37 @@ body {
 
 .top-pill-btn {
   min-height: 36px;
-  padding: 6px 12px;
-  border-radius: 10px;
+  padding: 6px 11px;
+  border-radius: 12px;
   border: none;
   background: var(--glass-control);
   color: var(--text-white);
   font-size: calc(13.5px * var(--scale));
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.icon-only-btn {
+  min-width: 36px;
+  padding: 6px 9px;
+  font-size: 15px;
+  line-height: 1;
 }
 
 .top-pill-btn:hover,
 .top-pill-btn[aria-pressed='true'] {
-  background: rgba(199, 240, 61, 0.22);
-  color: #efffad;
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
 }
 
 .status-pill {
   padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--glass-control);
   border: none;
   color: var(--text-soft);
-  font-size: calc(12.5px * var(--scale));
+  font-size: calc(12px * var(--scale));
   font-weight: 700;
   letter-spacing: 0.03em;
 }
@@ -171,13 +233,13 @@ body {
 }
 
 .status-pill[data-state='listening'] {
-  background: rgba(199, 240, 61, 0.22);
-  color: #e4ff82;
+  background: var(--sky-bg);
+  color: var(--sky);
 }
 
 .status-pill[data-state='thinking'] {
-  background: rgba(132, 204, 22, 0.22);
-  color: #d9f99d;
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
 }
 
 .status-pill[data-state='speaking'],
@@ -240,7 +302,7 @@ body {
   grid-template-columns: repeat(4, 1fr);
   gap: 5px;
   padding: 5px;
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--glass-rail);
   border: none;
 }
@@ -249,25 +311,47 @@ body {
   min-height: 44px;
   padding: 6px 4px;
   border: none;
-  border-radius: 11px;
+  border-radius: 14px;
   background: transparent;
   color: var(--text-soft);
-  font-size: calc(13.5px * var(--scale));
+  font-size: calc(13px * var(--scale));
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   transition: background 150ms ease, color 150ms ease;
 }
 
 .tab-btn:hover {
   color: var(--text-white);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--glass-control);
 }
 
 .tab-btn[aria-selected='true'] {
-  background: var(--cta-gradient);
-  color: var(--text-on-accent);
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
   font-weight: 700;
+}
+
+.ui-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
 }
 
 .tab-panel {
@@ -451,8 +535,8 @@ body {
 }
 
 .mini-chip[data-state='listening'] {
-  background: rgba(199, 240, 61, 0.22);
-  color: #e4ff82;
+  background: var(--sky-bg);
+  color: var(--sky);
 }
 
 /* ========================================================================= */
@@ -519,7 +603,7 @@ body {
   display: inline-flex;
   gap: 4px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--glass-rail);
   border: none;
 }
@@ -529,7 +613,7 @@ body {
   min-height: 38px;
   padding: 6px 12px;
   border: none;
-  border-radius: 9px;
+  border-radius: 12px;
   background: transparent;
   color: var(--text-soft);
   font-size: calc(13.5px * var(--scale));
@@ -540,8 +624,8 @@ body {
 
 .lang-btn[aria-pressed='true'],
 .mode-btn[aria-pressed='true'] {
-  background: var(--cta-gradient);
-  color: var(--text-on-accent);
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
   font-weight: 700;
 }
 
@@ -569,8 +653,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 15px;
-  border-radius: 16px;
+  padding: 16px;
+  border-radius: 20px;
   background: var(--glass-card);
   border: none;
   box-shadow: none;
@@ -646,7 +730,7 @@ body {
 }
 
 .transcript-card.is-interim .transcript-text {
-  color: #e4ff82;
+  color: var(--sky);
   font-style: italic;
 }
 
@@ -658,9 +742,9 @@ body {
 
 .ai-reply-text {
   font-size: calc(14.5px * var(--scale));
-  color: #e8f5c8;
+  color: var(--text-white);
   font-weight: 500;
-  line-height: 1.42;
+  line-height: 1.44;
 }
 
 .ask-row {
@@ -720,13 +804,32 @@ body {
   flex-direction: column;
   gap: 8px;
   padding: 12px 15px 15px;
-  border-top: 1px solid var(--border-glass);
+  border-top: 1px solid var(--hairline);
   font-size: calc(14px * var(--scale));
   color: var(--text-soft);
 }
 
 .help-list strong {
-  color: #ffffff;
+  color: var(--text-white);
+}
+
+.tuning-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--hairline);
+}
+
+.tuning-group {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.tuning-group + .tuning-group {
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
 }
 
 .help-tag {
@@ -734,9 +837,9 @@ body {
   margin-left: 4px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(199, 240, 61, 0.2);
+  background: var(--glass-active-pill);
   border: none;
-  color: #e4ff82;
+  color: var(--active-pill-text);
   font-size: calc(11.5px * var(--scale));
   font-weight: 700;
   vertical-align: middle;
@@ -752,14 +855,14 @@ body {
 .soft-btn {
   min-height: 48px;
   padding: 10px 14px;
-  border-radius: 13px;
+  border-radius: 14px;
   border: none;
   background: var(--glass-control);
   color: var(--text-white);
   font-size: calc(14.5px * var(--scale));
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: background 140ms ease, color 140ms ease;
 }
 
 .soft-btn:hover:not(:disabled) {
@@ -772,8 +875,8 @@ body {
 }
 
 .soft-btn[data-active='true'] {
-  background: var(--cta-gradient);
-  color: var(--text-on-accent);
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
   font-weight: 700;
 }
 
@@ -792,7 +895,7 @@ body {
   min-width: 0;
   width: 100%;
   padding: 10px 14px;
-  border-radius: 13px;
+  border-radius: 14px;
   border: none;
   background: var(--glass-input);
   color: var(--text-white);
@@ -806,13 +909,13 @@ body {
 }
 
 .frosted-input:focus {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--glass-control);
   box-shadow: inset 0 0 0 1.5px var(--orchid);
 }
 
 select.frosted-input option {
-  background: #112116;
-  color: #f5faf3;
+  background: var(--glass-card);
+  color: var(--text-white);
 }
 
 .align-start {
@@ -830,7 +933,7 @@ select.frosted-input option {
 .preset-btn {
   min-height: 44px;
   padding: 8px 10px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: none;
   background: var(--glass-control);
   color: var(--text-soft);
@@ -841,13 +944,13 @@ select.frosted-input option {
 }
 
 .preset-btn:hover {
-  color: #ffffff;
+  color: var(--text-white);
   background: var(--glass-control-hover);
 }
 
 .preset-btn[aria-pressed='true'] {
-  background: var(--cta-gradient);
-  color: var(--text-on-accent);
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
   font-weight: 700;
 }
 
@@ -870,7 +973,7 @@ select.frosted-input option {
 .gesture-btn {
   min-height: 46px;
   padding: 9px 12px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: none;
   background: var(--glass-control);
   color: var(--text-soft);
@@ -881,13 +984,13 @@ select.frosted-input option {
 }
 
 .gesture-btn:hover {
-  color: #ffffff;
+  color: var(--text-white);
   background: var(--glass-control-hover);
 }
 
 .gesture-btn[aria-pressed='true'] {
-  background: var(--cta-gradient);
-  color: var(--text-on-accent);
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
   font-weight: 700;
 }
 
@@ -1031,16 +1134,16 @@ select.frosted-input option {
 .target-readout {
   font-size: calc(15px * var(--scale));
   font-weight: 600;
-  color: #ffffff;
+  color: var(--text-white);
 }
 
 .head-tab-warning {
   font-size: calc(13.5px * var(--scale));
-  color: #ffb4b0;
+  color: var(--coral);
   background: var(--coral-bg);
   border: none;
   padding: 9px 11px;
-  border-radius: 12px;
+  border-radius: 14px;
 }
 
 .screen-map-body {
@@ -1054,8 +1157,8 @@ select.frosted-input option {
   position: relative;
   width: 124px;
   height: 78px;
-  border-radius: 13px;
-  background: rgba(0, 0, 0, 0.36);
+  border-radius: 14px;
+  background: var(--glass-input);
   border: none;
   overflow: hidden;
 }
@@ -1136,8 +1239,8 @@ select.frosted-input option {
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 13px;
-  background: rgba(0, 0, 0, 0.34);
+  border-radius: 14px;
+  background: var(--glass-input);
   border: none;
 }
 
@@ -1204,7 +1307,7 @@ select.frosted-input option {
 /* Collapsible Activity History                                              */
 /* ========================================================================= */
 .log-drawer {
-  border-radius: 16px;
+  border-radius: 20px;
   background: var(--glass-card);
   border: none;
   overflow: hidden;
@@ -1266,13 +1369,13 @@ select.frosted-input option {
 }
 
 .log-tag[data-kind='VOICE'] {
-  background: rgba(199, 240, 61, 0.2);
-  color: #e4ff82;
+  background: var(--sky-bg);
+  color: var(--sky);
 }
 
 .log-tag[data-kind='AI'] {
-  background: rgba(132, 204, 22, 0.24);
-  color: #d9f99d;
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
 }
 
 .log-tag[data-kind='HEAD'] {
@@ -1301,9 +1404,9 @@ select.frosted-input option {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 11px 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--glass-card);
   border: none;
   color: var(--text-soft);
   font-size: calc(13px * var(--scale));
