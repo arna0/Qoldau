@@ -299,8 +299,8 @@ body.light-theme {
 
 .tab-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
   padding: 5px;
   border-radius: 18px;
   background: var(--glass-rail);
@@ -308,20 +308,21 @@ body.light-theme {
 }
 
 .tab-btn {
-  min-height: 44px;
-  padding: 6px 4px;
+  min-height: 48px;
+  padding: 6px 2px;
   border: none;
   border-radius: 14px;
   background: transparent;
   color: var(--text-soft);
-  font-size: calc(13px * var(--scale));
+  font-size: calc(11.5px * var(--scale));
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   transition: background 150ms ease, color 150ms ease;
 }
 
@@ -1616,4 +1617,181 @@ select.frosted-input option {
 .sos-resolve-btn {
   background: linear-gradient(90deg, #10b981 0%, #0d9488 100%);
   color: #ffffff;
+}
+
+/* ========================================================================= */
+/* Care Navigator Tab (Wellness Cues, Gemini Guidance & Interactive Map)     */
+/* ========================================================================= */
+.care-disclaimer {
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--amber-bg);
+  color: var(--text-white);
+  font-size: calc(13px * var(--scale));
+  line-height: 1.42;
+}
+
+.care-disclaimer.is-urgent {
+  background: var(--coral-bg);
+  color: var(--text-white);
+  font-weight: 600;
+}
+
+.care-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.care-chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--glass-control);
+  color: var(--text-soft);
+  font-size: calc(13px * var(--scale));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.care-chip:hover {
+  background: var(--glass-control-hover);
+  color: var(--text-white);
+}
+
+.care-chip[aria-pressed='true'] {
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
+  font-weight: 700;
+}
+
+.care-textarea {
+  min-height: 64px;
+  resize: vertical;
+  line-height: 1.42;
+}
+
+.bio-meter-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bio-meter-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bio-meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: calc(13.5px * var(--scale));
+  color: var(--text-soft);
+}
+
+.care-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.care-steps-list {
+  list-style: disc;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: calc(14px * var(--scale));
+  color: var(--text-soft);
+  line-height: 1.42;
+}
+
+.care-map-canvas {
+  width: 100%;
+  height: 190px;
+  border-radius: 16px;
+  display: block;
+  cursor: pointer;
+}
+
+.care-centers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.care-center-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 13px;
+  border-radius: 16px;
+  background: var(--glass-control);
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.care-center-item:hover {
+  background: var(--glass-control-hover);
+}
+
+.care-center-item.is-selected {
+  background: var(--glass-active-pill);
+}
+
+.care-center-item.is-selected .care-center-name,
+.care-center-item.is-selected .care-center-dist {
+  color: var(--active-pill-text);
+}
+
+.care-center-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.care-center-name {
+  font-size: calc(14px * var(--scale));
+  font-weight: 700;
+  color: var(--text-white);
+}
+
+.care-center-dist {
+  flex-shrink: 0;
+  font-size: calc(12.5px * var(--scale));
+  font-weight: 700;
+  color: var(--orchid);
+}
+
+.care-center-meta {
+  font-size: calc(12.5px * var(--scale));
+  color: var(--text-soft);
+  line-height: 1.38;
+}
+
+.care-center-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.care-route-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--cta-gradient);
+  color: var(--text-on-accent);
+  font-size: calc(12.5px * var(--scale));
+  font-weight: 700;
+  cursor: pointer;
 }

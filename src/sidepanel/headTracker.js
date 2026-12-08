@@ -24,6 +24,7 @@ import {
   extractPupilGazePoint,
   readBlendshapeScores,
 } from './headFilter.js';
+import { extractBiometricWellnessCues } from './careEngine.js';
 
 const STREAM_INTERVAL_MS = 16; // ~60 Hz silky cursor updates to content.js
 const INFERENCE_INTERVAL_MS = 28; // ~35 FPS MediaPipe inference keeps Side Panel UI responsive on all laptops
@@ -45,6 +46,7 @@ export class HeadTrackingController {
     onCursorTelemetry = () => {},
     onGesture = () => {},
     onPupilVerification = () => {},
+    onBiometricSample = () => {},
   }) {
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
@@ -62,6 +64,7 @@ export class HeadTrackingController {
     this.onCursorTelemetry = onCursorTelemetry;
     this.onGesture = onGesture;
     this.onPupilVerification = onPupilVerification;
+    this.onBiometricSample = onBiometricSample;
     this.gesture = new GestureClickDetector({ mode: 'blink' });
     this.blinkGate = new BlinkGate({ freezeMs: DEFAULT_BLINK_FREEZE_MS });
     this.pupilVerifier = new PupilVerifier();
@@ -930,8 +933,13 @@ export class HeadTrackingController {
       try {
         const result = this.landmarker.detectForVideo(this.videoEl, nowPerf);
         const landmarks = result?.faceLandmarks?.[0];
-        if (landmarks && result?.faceBlendshapes?.[0]?.categories) {
-          gestureScores = readBlendshapeScores(result.faceBlendshapes[0].categories);
+        const rawCategories = result?.faceBlendshapes?.[0]?.categories || null;
+        if (landmarks && rawCategories) {
+          gestureScores = readBlendshapeScores(rawCategories);
+        }
+        if (landmarks) {
+          const bio = extractBiometricWellnessCues(landmarks, rawCategories, videoAspect);
+          if (bio) this.onBiometricSample(bio);
         }
         safetyHeadPoint = extractForeheadPoint(landmarks);
         if (this.trackingMode === 'pupils') {

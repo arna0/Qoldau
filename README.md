@@ -47,7 +47,12 @@
 - Connects to Google's free Gemini API (`gemini-flash-lite-latest`, `gemini-flash-latest`, `gemini-2.5-flash-lite`, `gemini-2.5-flash`) with automatic `429`/`404` model fallback.
 - **Screen Vision (`CLICK_POINT` & `CLICK_ELEMENT`):** When **Let Gemini see the current tab screen** is enabled, sends a live JPEG capture of the active webpage tab alongside visible controls and your Head Mouse cursor coordinates so Mila can visually see icons, colors, and layouts, click anything you ask for, open sites, or answer questions aloud in EN/RU/KZ.
 
-### 4. Non-Medical Critical Mode (Calm Safety Check-In)
+### 4. Care Navigator (Local Face Comfort Cues + Gemini Guidance + Care Map)
+- **Strictly Non-Diagnostic Wellness Helper:** Lets the child or parent type/tap how they feel (EN/RU/KZ) and enter an optional local support profile, with immediate offline red-flag safety triage (**Call 103 / 112**) and clear non-medical disclaimers.
+- **100% On-Device MediaPipe Comfort Scan (3s):** Measures **Eye Fatigue**, **Facial Tension**, and **Head Posture** locally via FaceLandmarker blendshapes — **zero face photos ever leave the browser**.
+- **Gemini Structured Care Plan + Interactive Map:** Combines your input + numeric comfort cues via Gemini (with full offline fallback) to provide gentle comfort steps, questions for a doctor, and a live interactive **Moss & Chartreuse Care Map** (GPS + OpenStreetMap Overpass + verified Shymkent pediatric/rehab/eye/speech centers + 1-click Google Maps directions).
+
+### 5. Non-Medical Critical Mode (Calm Safety Check-In)
 - Detects prolonged face absence/drop (`4+ s`) or erratic motion + freeze (`3+ s`). *Accessibility safety helper only — does not diagnose medical conditions.*
 - **Phase 1 (6s Calm Check-In):** Gently dims the page and Side Panel (non-flashing), asks *"Are you okay?"* aloud, and cancels via giant button, wake-word-free voice `"Cancel"`, or steady gaze recovery.
 - **Phase 2 (Support Card):** Displays trusted contact, gentle muteable chime, local event log, and optional Webhook / Telegram Bot alert. Global **`Ctrl+Shift+S`** demo hotkey works from any tab.

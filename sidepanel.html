@@ -63,6 +63,10 @@
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="3" /></svg>
           <span>Eyes</span>
         </button>
+        <button id="tab-care" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="care">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.8-9.2-9.2A5.3 5.3 0 0 1 12 6.4a5.3 5.3 0 0 1 9.2 4.9c-1.7 4.4-9.2 9.2-9.2 9.2Z" /><path d="M8.5 12h2l1.2-2.2L13.5 14l1.2-2h1.3" /></svg>
+          <span>Care</span>
+        </button>
         <button id="tab-safety" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="safety">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" /></svg>
           <span>Safety</span>
@@ -419,7 +423,137 @@
       </section>
 
       <!-- ================================================================ -->
-      <!-- TAB 3: SAFETY CHECK-IN                                           -->
+      <!-- TAB 3: CARE NAVIGATOR (WELLNESS CUES + GEMINI GUIDANCE + MAP)    -->
+      <!-- ================================================================ -->
+      <section id="panel-care" class="tab-panel" role="tabpanel" aria-labelledby="tab-care" hidden>
+        <div class="section-title-block">
+          <h2 class="sub-hero-title">Care Navigator</h2>
+          <span id="care-status-chip" class="mini-chip" data-state="off">Non-Medical</span>
+        </div>
+
+        <div id="care-emergency-banner" class="care-disclaimer" role="note">
+          <strong>Wellness &amp; Specialist Helper Only</strong> — Does not diagnose or prescribe. For emergencies, call <strong>103</strong> or <strong>112</strong> immediately.
+        </div>
+
+        <div class="frosted-card">
+          <div class="section-head">
+            <h2>How Do You Feel Right Now?</h2>
+          </div>
+
+          <div class="care-chip-row" role="group" aria-label="Quick feeling tags">
+            <button class="care-chip" type="button" data-feeling="My eyes feel strained and tired">Eye strain</button>
+            <button class="care-chip" type="button" data-feeling="I have a headache and feel tense">Headache</button>
+            <button class="care-chip" type="button" data-feeling="I feel dizzy and tired">Dizzy</button>
+            <button class="care-chip" type="button" data-feeling="My neck and muscles feel stiff or trembling">Muscle tension</button>
+            <button class="care-chip" type="button" data-feeling="I feel overwhelmed and need calm support">Overloaded</button>
+          </div>
+
+          <label class="field-label">
+            <span>Describe how you feel (EN / RU / KZ)</span>
+            <textarea
+              id="care-feeling-input"
+              class="frosted-input care-textarea"
+              rows="2"
+              placeholder="e.g., My eyes hurt after studying, headache, neck feels tight..."
+            ></textarea>
+          </label>
+
+          <label class="field-label">
+            <span>Known condition or support profile (optional, stays local)</span>
+            <input
+              id="care-condition-input"
+              class="frosted-input"
+              type="text"
+              placeholder="e.g., Cerebral palsy (ДЦП), tremor, sensory sensitivity..."
+            />
+          </label>
+        </div>
+
+        <div class="frosted-card">
+          <div class="section-head">
+            <h2>Local Face Comfort Cues</h2>
+            <span id="care-bio-badge" class="mini-chip" data-state="off">Not Scanned</span>
+          </div>
+          <p class="helper-text">
+            Analyzes eye fatigue, facial tension, and posture <strong>100% locally</strong> via MediaPipe. Your camera image is never uploaded.
+          </p>
+
+          <div class="bio-meter-grid">
+            <div class="bio-meter-row">
+              <div class="bio-meter-head">
+                <span>Eye Fatigue</span>
+                <span id="bio-eye-val" class="accent-val">—</span>
+              </div>
+              <div class="dwell-bar-track"><div id="bio-eye-bar" class="dwell-bar-fill"></div></div>
+            </div>
+            <div class="bio-meter-row">
+              <div class="bio-meter-head">
+                <span>Facial Tension</span>
+                <span id="bio-tension-val" class="accent-val">—</span>
+              </div>
+              <div class="dwell-bar-track"><div id="bio-tension-bar" class="dwell-bar-fill"></div></div>
+            </div>
+            <div class="bio-meter-row">
+              <div class="bio-meter-head">
+                <span>Head Posture</span>
+                <span id="bio-posture-val" class="accent-val">—</span>
+              </div>
+              <div class="dwell-bar-track"><div id="bio-posture-bar" class="dwell-bar-fill"></div></div>
+            </div>
+          </div>
+
+          <button id="care-scan-btn" class="soft-btn" type="button">
+            Scan Face Cues (3s Local)
+          </button>
+        </div>
+
+        <button id="care-analyze-btn" class="gradient-cta-btn" type="button">
+          ANALYZE WITH GEMINI &amp; FIND CARE
+        </button>
+
+        <div id="care-result-card" class="frosted-card" hidden aria-live="polite">
+          <div class="section-head">
+            <h2 id="care-result-title">Care Guidance</h2>
+            <span id="care-urgency-chip" class="mini-chip">Calm</span>
+          </div>
+          <p id="care-result-summary" class="helper-text"></p>
+
+          <div class="care-block">
+            <span class="transcript-label">Gentle Steps Right Now</span>
+            <ul id="care-steps-list" class="care-steps-list"></ul>
+          </div>
+
+          <div class="care-block">
+            <span class="transcript-label">Recommended Specialist / Center</span>
+            <p id="care-specialist-text" class="target-readout"></p>
+          </div>
+
+          <div class="care-block">
+            <span class="transcript-label">Helpful Questions for Your Doctor</span>
+            <ul id="care-questions-list" class="care-steps-list"></ul>
+          </div>
+
+          <div class="two-col-row">
+            <button id="care-speak-btn" class="soft-btn" type="button">Read Aloud</button>
+            <button id="care-open-maps-btn" class="soft-btn" type="button">Search on Maps</button>
+          </div>
+        </div>
+
+        <div class="frosted-card">
+          <div class="section-head">
+            <h2>Best-Practice Care Centers Map</h2>
+            <button id="care-locate-btn" class="link-btn" type="button">Use My Location</button>
+          </div>
+          <p id="care-location-label" class="disclaimer-text">Showing Shymkent, Kazakhstan (tap "Use My Location" for live GPS)</p>
+
+          <canvas id="care-map-canvas" class="care-map-canvas" width="320" height="190" aria-label="Interactive map of nearby care centers"></canvas>
+
+          <div id="care-centers-list" class="care-centers-list"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- TAB 4: SAFETY CHECK-IN                                           -->
       <!-- ================================================================ -->
       <section id="panel-safety" class="tab-panel" role="tabpanel" aria-labelledby="tab-safety" hidden>
         <div class="section-title-block">
