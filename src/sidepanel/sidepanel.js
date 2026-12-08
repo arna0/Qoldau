@@ -118,6 +118,8 @@ const aiTestResult = document.getElementById('ai-test-result');
 const careStatusChip = document.getElementById('care-status-chip');
 const careEmergencyBanner = document.getElementById('care-emergency-banner');
 const careFeelingChips = Array.from(document.querySelectorAll('.care-chip'));
+const careVoiceFeelingBtn = document.getElementById('care-voice-feeling-btn');
+const careVoiceConditionBtn = document.getElementById('care-voice-condition-btn');
 const careFeelingInput = document.getElementById('care-feeling-input');
 const careConditionInput = document.getElementById('care-condition-input');
 const careBioBadge = document.getElementById('care-bio-badge');
@@ -2151,8 +2153,107 @@ careFeelingChips.forEach((chip) => {
 });
 
 careScanBtn?.addEventListener('click', runLocalBiometricScan);
-careAnalyzeBtn?.addEventListener('click', runCareAnalysis);
+careAnalyzeBtn?.addEventListener('click', () => {
+  stopCareDictation();
+  runCareAnalysis();
+});
 careLocateBtn?.addEventListener('click', locateUserForCareMap);
+
+// 1-tap Voice Dictation for Care Navigator fields (EN / RU / KZ)
+let careRecInstance = null;
+let careRecActiveBtn = null;
+let carePausedMainVoice = false;
+
+function stopCareDictation() {
+  if (careRecInstance) {
+    try {
+      careRecInstance.onend = null;
+      careRecInstance.onerror = null;
+      careRecInstance.stop();
+    } catch {
+      // Ignore stop errors
+    }
+    careRecInstance = null;
+  }
+  if (careRecActiveBtn) {
+    careRecActiveBtn.dataset.listening = 'false';
+    const sp = careRecActiveBtn.querySelector('span');
+    if (sp) sp.textContent = 'Speak';
+    careRecActiveBtn = null;
+  }
+  if (carePausedMainVoice) {
+    carePausedMainVoice = false;
+    voiceAssistant.start().catch(() => {});
+  }
+}
+
+function toggleCareVoiceInput(targetInput, triggerBtn) {
+  if (!targetInput || !triggerBtn) return;
+  if (careRecActiveBtn === triggerBtn) {
+    stopCareDictation();
+    return;
+  }
+  stopCareDictation();
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    appendLog('ERR', 'Speech recognition is not supported in this browser context.');
+    return;
+  }
+
+  // Pause main Mila listener temporarily so both don't contend for the mic
+  if (voiceAssistant.enabled) {
+    carePausedMainVoice = true;
+    voiceAssistant.stop();
+  }
+
+  const baseText = targetInput.value.trim();
+  const rec = new SpeechRec();
+  rec.lang = voiceAssistant.lang || 'en-US';
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.maxAlternatives = 1;
+
+  careRecInstance = rec;
+  careRecActiveBtn = triggerBtn;
+  triggerBtn.dataset.listening = 'true';
+  const labelSpan = triggerBtn.querySelector('span');
+  if (labelSpan) labelSpan.textContent = 'Listening...';
+  targetInput.focus();
+
+  rec.onresult = (event) => {
+    let transcript = '';
+    for (let i = 0; i < event.results.length; i += 1) {
+      transcript += event.results[i][0]?.transcript || '';
+    }
+    const clean = transcript.trim();
+    if (clean) {
+      targetInput.value = baseText ? `${baseText}. ${clean}` : clean;
+      targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+
+  rec.onerror = (event) => {
+    if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+      permissionBanner.hidden = false;
+      appendLog('ERR', 'Microphone access needed — tap Setup to allow mic.');
+    }
+    stopCareDictation();
+  };
+
+  rec.onend = () => {
+    stopCareDictation();
+  };
+
+  try {
+    rec.start();
+  } catch {
+    stopCareDictation();
+  }
+}
+
+careVoiceFeelingBtn?.addEventListener('click', () => toggleCareVoiceInput(careFeelingInput, careVoiceFeelingBtn));
+careVoiceConditionBtn?.addEventListener('click', () => toggleCareVoiceInput(careConditionInput, careVoiceConditionBtn));
 careOpenMapsBtn?.addEventListener('click', () => {
   const q = careLastPlan?.mapSearchQuery || `${careConditionInput?.value || ''} specialist rehabilitation clinic`;
   chrome.tabs.create({ url: buildGoogleMapsSearchUrl(q, careUserLocation) });

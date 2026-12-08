@@ -1673,6 +1673,53 @@ select.frosted-input option {
   line-height: 1.42;
 }
 
+.care-mic-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--glass-control);
+  color: var(--text-white);
+  font-size: calc(13px * var(--scale));
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.care-mic-btn:hover,
+.care-mic-icon-btn:hover {
+  background: var(--glass-control-hover);
+}
+
+.care-mic-btn[data-listening='true'],
+.care-mic-icon-btn[data-listening='true'] {
+  background: var(--sky-bg);
+  color: var(--sky);
+}
+
+.care-input-mic-row {
+  display: grid;
+  grid-template-columns: 1fr 48px;
+  gap: 8px;
+  align-items: center;
+}
+
+.care-mic-icon-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border: none;
+  background: var(--glass-control);
+  color: var(--text-white);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
 .bio-meter-grid {
   display: flex;
   flex-direction: column;

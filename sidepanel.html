@@ -438,6 +438,10 @@
         <div class="frosted-card">
           <div class="section-head">
             <h2>How Do You Feel Right Now?</h2>
+            <button id="care-voice-feeling-btn" class="care-mic-btn" type="button" data-listening="false" aria-label="Speak how you feel">
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v2" /></svg>
+              <span>Speak</span>
+            </button>
           </div>
 
           <div class="care-chip-row" role="group" aria-label="Quick feeling tags">
@@ -460,12 +464,17 @@
 
           <label class="field-label">
             <span>Known condition or support profile (optional, stays local)</span>
-            <input
-              id="care-condition-input"
-              class="frosted-input"
-              type="text"
-              placeholder="e.g., Cerebral palsy (ДЦП), tremor, sensory sensitivity..."
-            />
+            <div class="care-input-mic-row">
+              <input
+                id="care-condition-input"
+                class="frosted-input"
+                type="text"
+                placeholder="e.g., Cerebral palsy (ДЦП), tremor, sensory sensitivity..."
+              />
+              <button id="care-voice-condition-btn" class="care-mic-icon-btn" type="button" data-listening="false" title="Speak condition or profile" aria-label="Speak known condition or support profile">
+                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v2" /></svg>
+              </button>
+            </div>
           </label>
         </div>
 
