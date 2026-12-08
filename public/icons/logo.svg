@@ -15,9 +15,9 @@
   <!-- Minimalist Deep Moss Squircle -->
   <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#mossBg)" />
 
-  <!-- Minimalist Geometric 'Q' Ring + Diagonal Tail -->
+  <!-- Minimalist Geometric 'Q' Ring + Flush Diagonal Tail -->
   <circle cx="62" cy="61" r="30" fill="none" stroke="url(#chartreuseMark)" stroke-width="11.5" />
-  <line x1="81" y1="80" x2="96" y2="95" stroke="url(#chartreuseMark)" stroke-width="11.5" stroke-linecap="round" />
+  <line x1="83.5" y1="82.5" x2="96.5" y2="95.5" stroke="url(#chartreuseMark)" stroke-width="11.5" stroke-linecap="round" />
 
   <!-- Calm Inner Focus Point (Eye / Support Center) -->
   <circle cx="62" cy="61" r="9.5" fill="#F2FFBF" />
