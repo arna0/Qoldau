@@ -4,7 +4,7 @@
 
 <h1 align="center">Qoldau 2.0 — Hands-Free Web Assistant</h1>
 <p align="center">
-  <strong>Pupil &amp; made by Attan>
+  <strong>made by Attan
 </p>
 
 
