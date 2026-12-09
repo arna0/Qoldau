@@ -3,6 +3,10 @@
 </p>
 
 <h1 align="center">Qoldau 2.0 — Hands-Free Web Assistant</h1>
+<p align="center">
+  <strong>Pupil &amp; made by Attan>
+</p>
+
 
 <p align="center">
   <strong>Pupil &amp; Head Tracking · Mila Voice (EN / RU / KZ) · Google Gemini Screen Vision · Calm Safety Check-In</strong>
