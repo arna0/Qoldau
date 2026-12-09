@@ -9,12 +9,20 @@
 
 
 <p align="center">
-  <strong>Pupil &amp; Head Tracking · Mila Voice (EN / RU / KZ) · Google Gemini Screen Vision · Calm Safety Check-In</strong>
+  <strong>English</strong> · <a href="README.ru.md">Русский</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/arna0/Qolqanat/raw/main/releases/qoldau-chrome-extension.zip">
+  <strong>MV3 Offscreen Head &amp; Eye Tracking · Mila Fuzzy Voice (EN / RU / KZ) · Non-Overlapping Hints · Offline SOS (103/112) · Care Navigator</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/arna0/Qoldau/raw/main/releases/qoldau-chrome-extension.zip">
     <strong>⬇ Download Qoldau for Google Chrome (.zip)</strong>
+  </a>
+  &nbsp;·&nbsp;
+  <a href="https://www.canva.com/d/BBv3hH0yrQFEpBw">
+    <strong>📊 Pitch Deck (Canva)</strong>
   </a>
 </p>
 
@@ -24,7 +32,7 @@
 
 ## Install in Google Chrome (30 Seconds)
 
-1. **[Download `qoldau-chrome-extension.zip`](https://github.com/arna0/Qolqanat/raw/main/releases/qoldau-chrome-extension.zip)** and unzip it to a folder on your computer.
+1. **[Download `qoldau-chrome-extension.zip`](https://github.com/arna0/Qoldau/raw/main/releases/qoldau-chrome-extension.zip)** and unzip it to a folder on your computer.
 2. Open Chrome and go to `chrome://extensions`.
 3. Turn on **Developer mode** (top-right switch).
 4. Click **Load unpacked** and select the unzipped folder (`manifest.json` inside).
@@ -61,7 +69,7 @@
 - **Phase 1 (6s Calm Check-In):** Gently dims the page and Side Panel (non-flashing), asks *"Are you okay?"* aloud, and cancels via giant button, wake-word-free voice `"Cancel"`, or steady gaze recovery.
 - **Phase 2 (Support Card):** Displays trusted contact, gentle muteable chime, local event log, and optional Webhook / Telegram Bot alert. Global **`Ctrl+Shift+S`** demo hotkey works from any tab.
 
-### 5. Accessible Warm Moss & Chartreuse UI + Classroom Light Mode
+### 6. Accessible Warm Moss & Chartreuse UI + Shadow DOM Floating HUD + Classroom Light Mode
 - **60/30/10 Sensory-Calm Design:** Warm deep moss gradient (`#15241B → #0F1A14 → #192B20`), matte cards, warm cream text (`#F4F3EC`), muted sage secondary pills, focal chartreuse (`#C7F03D`) primary CTAs, and colorblind-safe Sky Blue (`#7DD3FC`) listening state.
 - **1-Tap Classroom Daylight Mode (`☀ / ☾`):** Instant Warm Oat & Deep Forest Moss Light Mode for bright classrooms, bundled offline **Onest** geometric typography (full Latin + Russian + Kazakh `ә ғ қ ң ө ұ ү һ і`), minimalist tab/action icons, collapsible **Parent & Tuning Settings** drawer, **`A+` Extra Large Text**, and 1-click Hardware Setup (`permissions.html`).
 
@@ -71,8 +79,10 @@
 
 ```bash
 npm install
-npm run build      # Builds unpacked MV3 extension into dist/
-npm test           # Runs 48 unit tests + production build + 27 live Chrome E2E tests (75 total)
+npm run build                  # Builds unpacked MV3 extension into dist/
+npm run test:unit              # Runs 52 unit tests
+node tests/upgrade.live.mjs    # Runs 7 live Chrome accessibility upgrade tests
+npm run test:live              # Runs 27 full live Chrome E2E tests (86/86 total passing)
 ```
 
 ## Privacy
