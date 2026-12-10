@@ -180,9 +180,7 @@ export class QoldauFloatingHud {
     if (!this.cornerEl) return;
     this.cornerEl.classList.toggle('is-visible', Boolean(visible));
     this.cornerBar.style.transform = `scaleX(${Math.max(0, Math.min(1, progress)).toFixed(3)})`;
-    this.cornerLabel.textContent = paused
-      ? t(this.state.lang, 'cornerResume')
-      : t(this.state.lang, 'cornerPause');
+    this.cornerLabel.textContent = paused ? t(this.state.lang, 'cornerResume') : t(this.state.lang, 'cornerPause');
   }
 
   /**

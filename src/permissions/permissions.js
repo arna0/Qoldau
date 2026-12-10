@@ -38,10 +38,7 @@ async function queryPermissionState(name) {
 }
 
 async function refreshPermissionBadges() {
-  const [camState, micState] = await Promise.all([
-    queryPermissionState('camera'),
-    queryPermissionState('microphone'),
-  ]);
+  const [camState, micState] = await Promise.all([queryPermissionState('camera'), queryPermissionState('microphone')]);
   setBadge(camBadge, camState);
   setBadge(micBadge, micState);
 
@@ -111,7 +108,7 @@ function formatHardwareError(err) {
   const name = err?.name || 'Error';
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
     return (
-      '<strong>Permission blocked:</strong> Click the tune/lock icon in Chrome\'s address bar above → set Camera &amp; Microphone to <strong>Allow</strong>, then click Retry. ' +
+      "<strong>Permission blocked:</strong> Click the tune/lock icon in Chrome's address bar above → set Camera &amp; Microphone to <strong>Allow</strong>, then click Retry. " +
       'On Windows, also verify <em>Settings → Privacy &amp; security → Camera / Microphone</em> allows Chrome.'
     );
   }
@@ -121,7 +118,14 @@ function formatHardwareError(err) {
   if (name === 'NotReadableError' || name === 'TrackStartError') {
     return '<strong>Device busy:</strong> Another app (Zoom, Meet, OBS, Discord) is currently locking your camera/microphone. Close it and retry.';
   }
-  return `<strong>Setup error (${name}):</strong> ${err?.message || String(err)}`;
+  return `<strong>Setup error (${escapeHtml(name)}):</strong> ${escapeHtml(err?.message || String(err))}`;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]
+  );
 }
 
 async function requestDevices({ video, audio }) {

@@ -30,8 +30,8 @@ export const DEFAULT_BLINK_FREEZE_MS = 150;
 export const DEFAULT_HYBRID_HEAD_WEIGHT = 0.65;
 export const DEFAULT_HYBRID_IRIS_WEIGHT = 0.35;
 export const DEFAULT_MAX_STEP_PER_FRAME = 0.045; // <= ~58px per 33ms frame on 1280px screen (blocks teleports)
-export const DEFAULT_MICRO_KNEE = 0.14;          // Precision zone radius (~180px) where small eye shifts are refined
-export const DEFAULT_MICRO_SCALE = 0.22;         // Compresses small ~5px iris shifts to ~25px accurate screen steps
+export const DEFAULT_MICRO_KNEE = 0.14; // Precision zone radius (~180px) where small eye shifts are refined
+export const DEFAULT_MICRO_SCALE = 0.22; // Compresses small ~5px iris shifts to ~25px accurate screen steps
 export const DEFAULT_DEADZONE = 0.008;
 export const DEFAULT_CENTER_DEADZONE_RADIUS = 0.08;
 export const DEFAULT_SCROLL_SPEED = 1.0;
@@ -194,9 +194,7 @@ export function extractPupilGazePoint(landmarks, { aspect = 1, blendScores = nul
   // Prefer neural MediaPipe blink blendshapes when available so looking DOWN never falsely freezes gaze!
   const hasNeuralBlink =
     blendScores && typeof blendScores.blinkL === 'number' && typeof blendScores.blinkR === 'number';
-  const blinking = hasNeuralBlink
-    ? blendScores.blinkL > 0.62 && blendScores.blinkR > 0.62
-    : ear < 0.14;
+  const blinking = hasNeuralBlink ? blendScores.blinkL > 0.62 && blendScores.blinkR > 0.62 : ear < 0.14;
 
   // Mirror X so looking toward the left of the screen moves the cursor left
   const pureGazeX = clamp01(1 - avgRelX);
@@ -475,20 +473,47 @@ export function readBlendshapeScores(categories) {
   let smileR = 0;
   for (const c of categories) {
     switch (c?.categoryName) {
-      case 'eyeBlinkLeft': out.blinkL = c.score; break;
-      case 'eyeBlinkRight': out.blinkR = c.score; break;
-      case 'jawOpen': out.jawOpen = c.score; break;
-      case 'mouthSmileLeft': smileL = c.score; break;
-      case 'mouthSmileRight': smileR = c.score; break;
-      case 'eyeLookOutLeft': out.lookOutL = c.score; break;
-      case 'eyeLookInLeft': out.lookInL = c.score; break;
-      case 'eyeLookOutRight': out.lookOutR = c.score; break;
-      case 'eyeLookInRight': out.lookInR = c.score; break;
-      case 'eyeLookUpLeft': out.lookUpL = c.score; break;
-      case 'eyeLookUpRight': out.lookUpR = c.score; break;
-      case 'eyeLookDownLeft': out.lookDownL = c.score; break;
-      case 'eyeLookDownRight': out.lookDownR = c.score; break;
-      default: break;
+      case 'eyeBlinkLeft':
+        out.blinkL = c.score;
+        break;
+      case 'eyeBlinkRight':
+        out.blinkR = c.score;
+        break;
+      case 'jawOpen':
+        out.jawOpen = c.score;
+        break;
+      case 'mouthSmileLeft':
+        smileL = c.score;
+        break;
+      case 'mouthSmileRight':
+        smileR = c.score;
+        break;
+      case 'eyeLookOutLeft':
+        out.lookOutL = c.score;
+        break;
+      case 'eyeLookInLeft':
+        out.lookInL = c.score;
+        break;
+      case 'eyeLookOutRight':
+        out.lookOutR = c.score;
+        break;
+      case 'eyeLookInRight':
+        out.lookInR = c.score;
+        break;
+      case 'eyeLookUpLeft':
+        out.lookUpL = c.score;
+        break;
+      case 'eyeLookUpRight':
+        out.lookUpR = c.score;
+        break;
+      case 'eyeLookDownLeft':
+        out.lookDownL = c.score;
+        break;
+      case 'eyeLookDownRight':
+        out.lookDownR = c.score;
+        break;
+      default:
+        break;
     }
   }
   out.smile = (smileL + smileR) / 2;
@@ -552,8 +577,7 @@ export class BlinkGate {
   }
 
   update({ ear = null, blinking = false, blendScores = null } = {}, nowMs = Date.now()) {
-    const hasNeural =
-      blendScores && typeof blendScores.blinkL === 'number' && typeof blendScores.blinkR === 'number';
+    const hasNeural = blendScores && typeof blendScores.blinkL === 'number' && typeof blendScores.blinkR === 'number';
     const neuralBlink =
       hasNeural && blendScores.blinkL > this.blendThreshold && blendScores.blinkR > this.blendThreshold;
     const earBlink = typeof ear === 'number' && Number.isFinite(ear) && ear < this.earThreshold;
@@ -561,10 +585,8 @@ export class BlinkGate {
     // triggers so glancing downward doesn't false-freeze; without neural scores, EAR < threshold triggers directly.
     const detected = Boolean(
       blinking ||
-        neuralBlink ||
-        (hasNeural
-          ? earBlink && (ear < 0.09 || Math.min(blendScores.blinkL, blendScores.blinkR) > 0.35)
-          : earBlink)
+      neuralBlink ||
+      (hasNeural ? earBlink && (ear < 0.09 || Math.min(blendScores.blinkL, blendScores.blinkR) > 0.35) : earBlink)
     );
 
     if (detected) {
@@ -689,8 +711,8 @@ export function extractGazeFeatures(
 
   // 2. Neural Eye-Gaze Blendshapes from MediaPipe FaceLandmarker (super smooth 3D eyeball rotation)
   const b = blendScores || {};
-  const eyeLookX = (((b.lookOutR || 0) + (b.lookInL || 0)) - ((b.lookInR || 0) + (b.lookOutL || 0))) / 2;
-  const eyeLookY = (((b.lookDownL || 0) + (b.lookDownR || 0)) - ((b.lookUpL || 0) + (b.lookUpR || 0))) / 2;
+  const eyeLookX = ((b.lookOutR || 0) + (b.lookInL || 0) - ((b.lookInR || 0) + (b.lookOutL || 0))) / 2;
+  const eyeLookY = ((b.lookDownL || 0) + (b.lookDownR || 0) - ((b.lookUpL || 0) + (b.lookUpR || 0))) / 2;
 
   // 3. Normalized Iris Position Relative to Eye Corners (33, 133, 468 & 362, 263, 473) averaged across both eyes
   const pupil = extractPupilGazePoint(landmarks, { aspect: safeAspect, blendScores });
@@ -711,9 +733,7 @@ export function extractGazeFeatures(
   const relHeadPosY = headPosY - (Number(base.headPosY) || 0);
 
   const hasNeuralBlink = typeof b.blinkL === 'number' && typeof b.blinkR === 'number' && blendScores !== null;
-  const blinking = hasNeuralBlink
-    ? b.blinkL > 0.62 && b.blinkR > 0.62
-    : Boolean(pupil?.blinking || ear < 0.14);
+  const blinking = hasNeuralBlink ? b.blinkL > 0.62 && b.blinkR > 0.62 : Boolean(pupil?.blinking || ear < 0.14);
 
   // Hybrid Precision Mode: 65% Head (head movement + head turn) / 35% Normalized Dual-Eye Iris
   // Pure Iris Mode (toggle off): primarily iris + neural eyeLook
@@ -1032,13 +1052,9 @@ export class GazeRegressor {
     const dy = (gazeY - m.cy) * m.yDir;
 
     const screenX =
-      dx < 0
-        ? 0.5 + (dx / m.leftSpan) * (0.5 - m.leftTarget)
-        : 0.5 + (dx / m.rightSpan) * (m.rightTarget - 0.5);
+      dx < 0 ? 0.5 + (dx / m.leftSpan) * (0.5 - m.leftTarget) : 0.5 + (dx / m.rightSpan) * (m.rightTarget - 0.5);
     const screenY =
-      dy < 0
-        ? 0.5 + (dy / m.topSpan) * (0.5 - m.topTarget)
-        : 0.5 + (dy / m.bottomSpan) * (m.bottomTarget - 0.5);
+      dy < 0 ? 0.5 + (dy / m.topSpan) * (0.5 - m.topTarget) : 0.5 + (dy / m.bottomSpan) * (m.bottomTarget - 0.5);
 
     return { x: clamp01(screenX), y: clamp01(screenY) };
   }

@@ -18,16 +18,20 @@ import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
 import { GeminiBrain, DEFAULT_GEMINI_MODEL, GEMINI_KEY_URL } from './aiBrain.js';
+import { assessAiCommand } from './aiSafety.js';
 import {
-  DEFAULT_LOCATION,
-  analyzeCareWithGemini,
-  buildGoogleMapsDirectionsUrl,
-  buildGoogleMapsSearchUrl,
-  detectRedFlags,
-  findBestCareCenters,
-  summarizeBiometricSamples,
-} from './careEngine.js';
-import { CareMapCanvas } from './careMap.js';
+  getTargetActiveTab,
+  invalidateActiveTabCache,
+  isRestrictedUrl,
+  sendToActiveTab,
+  setTabBridgeLogger,
+} from './tabBridge.js';
+import { AI_SECRET_FIELDS, SAFETY_SECRET_FIELDS } from '../shared/secretStore.js';
+import { createSecureSettingsStore } from './secureSettings.js';
+import { initCareNavigator } from './careNavigator.js';
+
+/** Set once the Care Navigator tab is initialised (see bottom of file). */
+let careNavigator = null;
 
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const tabPanels = {
@@ -49,6 +53,10 @@ const transcriptBox = document.getElementById('transcript-box');
 const transcriptText = document.getElementById('transcript-text');
 const matchedActionText = document.getElementById('matched-action-text');
 const aiReplyText = document.getElementById('ai-reply-text');
+const aiConfirmCard = document.getElementById('ai-confirm-card');
+const aiConfirmSummary = document.getElementById('ai-confirm-summary');
+const aiConfirmYesBtn = document.getElementById('ai-confirm-yes');
+const aiConfirmNoBtn = document.getElementById('ai-confirm-no');
 const askForm = document.getElementById('ask-form');
 const askInput = document.getElementById('ask-input');
 const askBtn = document.getElementById('ask-btn');
@@ -127,36 +135,6 @@ const aiFirstCheck = document.getElementById('ai-first-check');
 const aiSaveBtn = document.getElementById('ai-save-btn');
 const aiTestBtn = document.getElementById('ai-test-btn');
 const aiTestResult = document.getElementById('ai-test-result');
-
-const careStatusChip = document.getElementById('care-status-chip');
-const careEmergencyBanner = document.getElementById('care-emergency-banner');
-const careFeelingChips = Array.from(document.querySelectorAll('.care-chip'));
-const careVoiceFeelingBtn = document.getElementById('care-voice-feeling-btn');
-const careVoiceConditionBtn = document.getElementById('care-voice-condition-btn');
-const careFeelingInput = document.getElementById('care-feeling-input');
-const careConditionInput = document.getElementById('care-condition-input');
-const careBioBadge = document.getElementById('care-bio-badge');
-const bioEyeVal = document.getElementById('bio-eye-val');
-const bioEyeBar = document.getElementById('bio-eye-bar');
-const bioTensionVal = document.getElementById('bio-tension-val');
-const bioTensionBar = document.getElementById('bio-tension-bar');
-const bioPostureVal = document.getElementById('bio-posture-val');
-const bioPostureBar = document.getElementById('bio-posture-bar');
-const careScanBtn = document.getElementById('care-scan-btn');
-const careAnalyzeBtn = document.getElementById('care-analyze-btn');
-const careResultCard = document.getElementById('care-result-card');
-const careResultTitle = document.getElementById('care-result-title');
-const careUrgencyChip = document.getElementById('care-urgency-chip');
-const careResultSummary = document.getElementById('care-result-summary');
-const careStepsList = document.getElementById('care-steps-list');
-const careSpecialistText = document.getElementById('care-specialist-text');
-const careQuestionsList = document.getElementById('care-questions-list');
-const careSpeakBtn = document.getElementById('care-speak-btn');
-const careOpenMapsBtn = document.getElementById('care-open-maps-btn');
-const careLocateBtn = document.getElementById('care-locate-btn');
-const careLocationLabel = document.getElementById('care-location-label');
-const careMapCanvasEl = document.getElementById('care-map-canvas');
-const careCentersList = document.getElementById('care-centers-list');
 
 const safetySettingsToggle = document.getElementById('safety-settings-toggle');
 const safetyFormPanel = document.getElementById('safety-form-panel');
@@ -258,6 +236,8 @@ function appendLog(kind, message) {
   commandLog.scrollTop = commandLog.scrollHeight;
 }
 
+setTabBridgeLogger(appendLog);
+
 function setUIState(state, labelText, autoResetMs = 0) {
   statusOrb.dataset.state = state;
   statusPill.dataset.state = state;
@@ -298,99 +278,6 @@ function setUIState(state, labelText, autoResetMs = 0) {
       resetStateTimer = null;
     }, autoResetMs);
   }
-}
-
-function isRestrictedUrl(url = '') {
-  return (
-    !url ||
-    url.startsWith('chrome://') ||
-    url.startsWith('chrome-extension://') ||
-    url.startsWith('edge://') ||
-    url.startsWith('about:') ||
-    url.startsWith('https://chrome.google.com/webstore') ||
-    url.startsWith('https://chromewebstore.google.com')
-  );
-}
-
-let cachedActiveTab = null;
-
-function invalidateActiveTabCache() {
-  cachedActiveTab = null;
-}
-
-async function getTargetActiveTab({ useCache = false } = {}) {
-  if (useCache && cachedActiveTab && typeof cachedActiveTab.id === 'number') {
-    return cachedActiveTab;
-  }
-
-  const [currentTab] = await chrome.tabs.query({
-    active: true,
-    currentWindow: true,
-  });
-
-  if (currentTab && currentTab.url && !currentTab.url.startsWith('chrome-extension://')) {
-    cachedActiveTab = currentTab;
-    return currentTab;
-  }
-
-  const activeNormalTabs = await chrome.tabs.query({
-    active: true,
-    windowType: 'normal',
-  });
-  const webTab = activeNormalTabs.find(
-    (tab) => tab.url && !tab.url.startsWith('chrome-extension://')
-  );
-  const resolved = webTab || currentTab || null;
-  cachedActiveTab = resolved && !resolved.url?.startsWith('chrome-extension://') ? resolved : null;
-  return resolved;
-}
-
-async function sendToActiveTab(payload) {
-  const isHighFreqCursor = payload?.type === 'HIGHLIGHT_NEAREST';
-  let activeTab = await getTargetActiveTab({ useCache: isHighFreqCursor });
-
-  if (!activeTab || typeof activeTab.id !== 'number') {
-    throw new Error('No active browser tab found.');
-  }
-
-  if (isRestrictedUrl(activeTab.url)) {
-    const err = new Error(
-      `Cannot access ${activeTab.url || 'internal page'}. Open any regular website and retry.`
-    );
-    err.code = 'RESTRICTED_URL';
-    throw err;
-  }
-
-  const startedAt = performance.now();
-  const message = { ...payload, source: 'qoldau-sidepanel', timestamp: Date.now() };
-
-  let response;
-  try {
-    response = await chrome.tabs.sendMessage(activeTab.id, message);
-  } catch {
-    // Re-resolve active tab in case cached tab was closed or navigated
-    invalidateActiveTabCache();
-    activeTab = await getTargetActiveTab({ useCache: false });
-    if (!activeTab || typeof activeTab.id !== 'number') {
-      throw new Error('No active browser tab found.');
-    }
-    if (isRestrictedUrl(activeTab.url)) {
-      const err = new Error(
-        `Cannot access ${activeTab.url || 'internal page'}. Open any regular website and retry.`
-      );
-      err.code = 'RESTRICTED_URL';
-      throw err;
-    }
-    appendLog('SYS', 'Content script not yet attached; injecting content.js...');
-    await chrome.scripting.executeScript({
-      target: { tabId: activeTab.id },
-      files: ['content.js'],
-    });
-    response = await chrome.tabs.sendMessage(activeTab.id, message);
-  }
-
-  const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
-  return { response, latencyMs, tab: activeTab };
 }
 
 function syncNumbersButton(visible, count = 0) {
@@ -526,7 +413,7 @@ async function handleVoiceCommand(cmd) {
 
     case 'TYPE_TEXT':
       return runTabCommand(
-        { type: 'TYPE_TEXT', text: cmd.text, submit: Boolean(cmd.submit) },
+        { type: 'TYPE_TEXT', text: cmd.text, submit: Boolean(cmd.submit), fromAI: Boolean(cmd.viaAI) },
         `TYPE_TEXT("${cmd.text}"${cmd.submit ? ', submit' : ''}) (voice)`,
         ({ response }) => {
           setUIState('connected', `Typed "${response.text}"`, 1800);
@@ -660,6 +547,39 @@ async function getPageContextForAI() {
   return null;
 }
 
+/**
+ * Collects what the AI safety gate needs to judge an AI-proposed action:
+ * the current page URL and the real label of the control that would be pressed.
+ */
+async function assessAiCommandForSafety(cmd) {
+  const activeTab = await getTargetActiveTab().catch(() => null);
+  let targetLabel = '';
+  if (cmd.type === 'CLICK_POINT') {
+    const { response } = await sendToActiveTab({ type: 'PROBE_POINT', x: cmd.x, y: cmd.y });
+    if (response?.status !== 'OK') {
+      return { requiresConfirmation: true, reason: 'unknown_target', summary: `Click screen (${cmd.x}, ${cmd.y})` };
+    }
+    targetLabel = response.label || response.href || response.tag || '';
+  } else if (cmd.type === 'TRIGGER_MAGNET_CLICK') {
+    targetLabel = latestHeadCursor.label || '';
+  } else if (cmd.type === 'CLICK_ELEMENT') {
+    targetLabel = cmd.label || '';
+  }
+  return assessAiCommand(cmd, { transcript: cmd.raw || '', pageUrl: activeTab?.url || '', targetLabel });
+}
+
+function showAiConfirmation({ pending, summary }) {
+  if (!aiConfirmCard) return;
+  aiConfirmCard.hidden = !pending;
+  if (pending) {
+    if (aiConfirmSummary) aiConfirmSummary.textContent = summary || '';
+    aiConfirmYesBtn?.focus({ preventScroll: false });
+  }
+}
+
+aiConfirmYesBtn?.addEventListener('click', () => voiceAssistant.resolveConfirmation(true, 'button'));
+aiConfirmNoBtn?.addEventListener('click', () => voiceAssistant.resolveConfirmation(false, 'button'));
+
 async function captureActiveTabScreenshot() {
   try {
     const activeTab = await getTargetActiveTab();
@@ -682,6 +602,8 @@ async function captureActiveTabScreenshot() {
   }
 }
 
+const secureSettings = createSecureSettingsStore({ onLog: (kind, msg) => appendLog(kind, msg) });
+
 function saveAiSettingsFromUI() {
   const next = {
     enabled: Boolean(aiEnabledCheck?.checked),
@@ -692,18 +614,13 @@ function saveAiSettingsFromUI() {
   };
   aiBrain.setSettings(next);
   updateAiStatusUI();
-  try {
-    chrome.storage.local.set({ qoldauAiSettings: next });
-  } catch {
-    // Optional storage failure
-  }
+  secureSettings.persist('qoldauAiSettings', next, AI_SECRET_FIELDS);
   return next;
 }
 
 async function restoreAiSettings() {
   try {
-    const stored = await chrome.storage.local.get('qoldauAiSettings');
-    const saved = stored?.qoldauAiSettings;
+    const saved = await secureSettings.restore('qoldauAiSettings', AI_SECRET_FIELDS);
     if (saved) {
       if (aiEnabledCheck) aiEnabledCheck.checked = Boolean(saved.enabled);
       if (aiKeyInput && saved.apiKey) aiKeyInput.value = saved.apiKey;
@@ -731,6 +648,8 @@ const voiceAssistant = new JarvisVoiceAssistant({
     return aiBrain.interpret(text, { lang: voiceAssistant.lang, page, screenshot });
   },
   isAiFirst: () => Boolean(aiBrain.isReady() && aiBrain.settings.aiFirst),
+  assessCommand: assessAiCommandForSafety,
+  onConfirmationChange: showAiConfirmation,
   onThinking: (active) => {
     if (active) {
       setUIState('thinking', 'Asking Gemini AI...', 0);
@@ -985,14 +904,10 @@ scrollUpBtn.addEventListener('click', () =>
   })
 );
 scrollDownBtn.addEventListener('click', () =>
-  runTabCommand(
-    { type: 'SCROLL', direction: 'down', amount: 420 },
-    'SCROLL(down, 420)',
-    ({ response }) => {
-      setUIState('connected', 'Scrolled down smoothly', 1400);
-      appendLog('RX', `SCROLL OK (scrollY=${response.scrollY})`);
-    }
-  )
+  runTabCommand({ type: 'SCROLL', direction: 'down', amount: 420 }, 'SCROLL(down, 420)', ({ response }) => {
+    setUIState('connected', 'Scrolled down smoothly', 1400);
+    appendLog('RX', `SCROLL OK (scrollY=${response.scrollY})`);
+  })
 );
 clickNumberBtn.addEventListener('click', clickNumberFromInput);
 clickNumberInput.addEventListener('keydown', (e) => {
@@ -1019,8 +934,8 @@ function applyTheme(isLight) {
     themeToggleBtn.textContent = light ? '☾' : '☀';
   }
   voiceSphere.setLightMode(light);
-  if (typeof careMap !== 'undefined' && careMap) {
-    careMap.setLightMode(light);
+  if (careNavigator) {
+    careNavigator.setLightMode(light);
   }
 }
 
@@ -1174,17 +1089,12 @@ function syncSafetySettingsFromInputs() {
     telegramChatId: tgChatInput.value.trim(),
   };
   criticalMode.setSettings(settings);
-  try {
-    chrome.storage.local.set({ qoldauSafetySettings: settings });
-  } catch {
-    // Ignore optional storage errors
-  }
+  secureSettings.persist('qoldauSafetySettings', settings, SAFETY_SECRET_FIELDS);
 }
 
 async function restoreSafetySettings() {
   try {
-    const stored = await chrome.storage.local.get('qoldauSafetySettings');
-    const saved = stored?.qoldauSafetySettings;
+    const saved = await secureSettings.restore('qoldauSafetySettings', SAFETY_SECRET_FIELDS);
     if (saved) {
       if (saved.contactName) trustedContactInput.value = saved.contactName;
       if (saved.webhookUrl) webhookUrlInput.value = saved.webhookUrl;
@@ -1306,7 +1216,8 @@ function updateCursorTelemetry({ normX, normY, snapped, label, dwellProgress, ed
   if (headTabWarning) {
     if (tabError) {
       headTabWarning.hidden = false;
-      headTabWarning.textContent = 'Open a normal website (e.g., Wikipedia or YouTube) — Chrome restricts internal pages.';
+      headTabWarning.textContent =
+        'Open a normal website (e.g., Wikipedia or YouTube) — Chrome restricts internal pages.';
     } else {
       headTabWarning.hidden = true;
       headTabWarning.textContent = '';
@@ -1315,7 +1226,8 @@ function updateCursorTelemetry({ normX, normY, snapped, label, dwellProgress, ed
 
   if (headTargetLabel) {
     if (tabError) headTargetLabel.textContent = 'Restricted page';
-    else if (edgeScrolling) headTargetLabel.textContent = edgeScrolling === 'up' ? 'Edge scrolling up' : 'Edge scrolling down';
+    else if (edgeScrolling)
+      headTargetLabel.textContent = edgeScrolling === 'up' ? 'Edge scrolling up' : 'Edge scrolling down';
     else if (snapped && label) headTargetLabel.textContent = `Target: ${label}`;
     else headTargetLabel.textContent = 'Move head toward any button or link';
   }
@@ -1424,7 +1336,7 @@ const headTracker = new HeadTrackingController({
   onCursorTelemetry: updateCursorTelemetry,
   onGesture: handleGestureUpdate,
   onPupilVerification: handlePupilVerificationUpdate,
-  onBiometricSample: (bio) => handleLiveBiometricCue(bio),
+  onBiometricSample: (bio) => careNavigator?.handleLiveBiometricCue(bio),
   onSpeakCue: (text) => {
     if (window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
       try {
@@ -1578,7 +1490,8 @@ function applyControlModeUI(mode, { persist = true } = {}) {
 function applyDeadZoneUI(radius, { persist = true } = {}) {
   const next = headTracker.setDeadZoneRadius(radius);
   if (deadzoneSlider) deadzoneSlider.value = next.toFixed(2);
-  if (deadzoneValue) deadzoneValue.textContent = `${Math.round(next * 100)}% · ${next <= 0.05 ? 'Fine' : next >= 0.14 ? 'Wide Rest' : 'Calm Center'}`;
+  if (deadzoneValue)
+    deadzoneValue.textContent = `${Math.round(next * 100)}% · ${next <= 0.05 ? 'Fine' : next >= 0.14 ? 'Wide Rest' : 'Calm Center'}`;
   syncHubState({ deadZoneRadius: next });
   if (persist) saveSettings({ deadZoneRadius: next }).catch(() => {});
   return next;
@@ -1587,7 +1500,8 @@ function applyDeadZoneUI(radius, { persist = true } = {}) {
 function applyScrollSpeedUI(speed, { persist = true } = {}) {
   const next = headTracker.setScrollSpeed(speed);
   if (scrollSpeedSlider) scrollSpeedSlider.value = next.toFixed(1);
-  if (scrollSpeedValue) scrollSpeedValue.textContent = `${next.toFixed(1)}× · ${next <= 0.7 ? 'Gentle' : next >= 1.6 ? 'Fast' : 'Smooth'}`;
+  if (scrollSpeedValue)
+    scrollSpeedValue.textContent = `${next.toFixed(1)}× · ${next <= 0.7 ? 'Gentle' : next >= 1.6 ? 'Fast' : 'Smooth'}`;
   syncHubState({ scrollSpeed: next });
   if (persist) saveSettings({ scrollSpeed: next }).catch(() => {});
   return next;
@@ -1655,8 +1569,7 @@ async function restoreHeadSettings() {
       applySensitivityUI(DEFAULT_UI_SENSITIVITY);
     }
     applyTrackingModeUI(typeof stored?.qoldauTrackingMode === 'string' ? stored.qoldauTrackingMode : 'pupils');
-    const hybridOn =
-      typeof stored?.qoldauHybridPrecision === 'boolean' ? stored.qoldauHybridPrecision : true;
+    const hybridOn = typeof stored?.qoldauHybridPrecision === 'boolean' ? stored.qoldauHybridPrecision : true;
     headTracker.setHybridPrecision(hybridOn);
     if (hybridPrecisionCheck) hybridPrecisionCheck.checked = hybridOn;
     const flipXOn = Boolean(stored?.qoldauFlipX);
@@ -1681,16 +1594,10 @@ async function restoreHeadSettings() {
     } else {
       updateGestureUI(headTracker.gesture.mode);
     }
-    applyDwellTimeUI(
-      typeof stored?.qoldauDwellMs === 'number' ? stored.qoldauDwellMs : DEFAULT_UI_DWELL_MS
-    );
+    applyDwellTimeUI(typeof stored?.qoldauDwellMs === 'number' ? stored.qoldauDwellMs : DEFAULT_UI_DWELL_MS);
     // Default Hold-to-Click OFF so the pointer never ambushes the user with unexpected fast clicks
-    applyDwellEnabledUI(
-      typeof stored?.qoldauDwellEnabled === 'boolean' ? stored.qoldauDwellEnabled : false
-    );
-    applyEdgeScrollUI(
-      typeof stored?.qoldauEdgeScrollEnabled === 'boolean' ? stored.qoldauEdgeScrollEnabled : true
-    );
+    applyDwellEnabledUI(typeof stored?.qoldauDwellEnabled === 'boolean' ? stored.qoldauDwellEnabled : false);
+    applyEdgeScrollUI(typeof stored?.qoldauEdgeScrollEnabled === 'boolean' ? stored.qoldauEdgeScrollEnabled : true);
     const unified = await loadSettings();
     applyControlModeUI(unified.controlMode, { persist: false });
     applyPausedUI(Boolean(unified.trackingPaused), { persist: false });
@@ -1718,8 +1625,8 @@ function switchTab(tabName) {
   Object.entries(tabPanels).forEach(([key, panel]) => {
     if (panel) panel.hidden = key !== tabName;
   });
-  if (tabName === 'care' && typeof careMap !== 'undefined' && careMap) {
-    careMap.render();
+  if (tabName === 'care' && careNavigator) {
+    careNavigator.render();
   }
 }
 
@@ -1881,7 +1788,10 @@ aiSaveBtn?.addEventListener('click', () => {
         ? `Saved (${saved.model}). Tap "Test AI" to verify connection.`
         : 'Saved (Offline mode — paste a free Gemini API key to enable AI).';
   }
-  appendLog('AI', saved.enabled && saved.apiKey ? `Gemini AI enabled (${saved.model}).` : 'Gemini AI set to Offline mode.');
+  appendLog(
+    'AI',
+    saved.enabled && saved.apiKey ? `Gemini AI enabled (${saved.model}).` : 'Gemini AI set to Offline mode.'
+  );
 });
 
 aiEnabledCheck?.addEventListener('change', saveAiSettingsFromUI);
@@ -1899,9 +1809,7 @@ aiTestBtn?.addEventListener('click', async () => {
   const res = await aiBrain.test(voiceAssistant.lang);
   if (aiTestResult) {
     aiTestResult.dataset.state = res.ok ? 'ok' : 'err';
-    aiTestResult.textContent = res.ok
-      ? `Connected (${res.latencyMs} ms): "${res.reply}"`
-      : `Error: ${res.error}`;
+    aiTestResult.textContent = res.ok ? `Connected (${res.latencyMs} ms): "${res.reply}"` : `Error: ${res.error}`;
   }
   if (res.ok && aiReplyText && res.reply) {
     aiReplyText.textContent = res.reply;
@@ -2031,8 +1939,7 @@ window.QoldauHead = {
 };
 window.QoldauHub = {
   syncHubState,
-  triggerOffscreenStart: (cfg = {}) =>
-    chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_START, config: cfg }),
+  triggerOffscreenStart: (cfg = {}) => chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_START, config: cfg }),
   triggerOffscreenStop: () => chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_STOP }),
   getHubState: () => chrome.runtime.sendMessage({ type: MSG.GET_HUB_STATE }),
   dispatchContentAction: (action, detail = {}) =>
@@ -2215,423 +2122,20 @@ restoreAiSettings();
 restoreLargeText();
 restoreTheme();
 
-// =========================================================================
-// Care Navigator: Local Biometric Wellness Scan + Gemini Guidance + Care Map
-// =========================================================================
-
-let careUserLocation = { ...DEFAULT_LOCATION };
-let careCenters = [];
-let careSelectedCenterId = null;
-let careLatestBio = null;
-let careBioScanActive = false;
-let careBioSamples = [];
-let careLastPlan = null;
-
-const careMap = new CareMapCanvas(careMapCanvasEl, {
-  onSelectCenter: (center) => {
-    careSelectedCenterId = center.id;
-    renderCareCentersList();
-  },
+// Care Navigator lives in careNavigator.js (non-diagnostic comfort check + care map).
+careNavigator = initCareNavigator({
+  aiBrain,
+  voiceAssistant,
+  headTracker,
+  appendLog,
+  tr,
+  tabPanels,
+  permissionBanner,
 });
 
-function updateBiometricMetersUI(bio) {
-  if (!bio) return;
-  if (bioEyeVal) bioEyeVal.textContent = `${bio.eyeStrain}% · ${bio.eyeStrainLabel}`;
-  if (bioEyeBar) bioEyeBar.style.width = `${Math.max(4, Math.min(100, bio.eyeStrain))}%`;
-  if (bioTensionVal) bioTensionVal.textContent = `${bio.facialTension}% · ${bio.facialTensionLabel}`;
-  if (bioTensionBar) bioTensionBar.style.width = `${Math.max(4, Math.min(100, bio.facialTension))}%`;
-  if (bioPostureVal) bioPostureVal.textContent = bio.postureLabel || 'Balanced';
-  if (bioPostureBar) bioPostureBar.style.width = `${Math.max(4, Math.min(100, bio.postureScore ?? 80))}%`;
-}
-
-function handleLiveBiometricCue(bio) {
-  if (!bio) return;
-  if (careBioScanActive) {
-    careBioSamples.push(bio);
-    updateBiometricMetersUI(bio);
-  } else if (tabPanels.care && !tabPanels.care.hidden) {
-    careLatestBio = bio;
-    updateBiometricMetersUI(bio);
-    if (careBioBadge) {
-      careBioBadge.dataset.state = 'tracking';
-      careBioBadge.textContent = 'Live Camera';
-    }
-  }
-}
-
-async function runLocalBiometricScan() {
-  if (careBioScanActive) return;
-  careBioScanActive = true;
-  careBioSamples = [];
-  const startedCameraForScan = !headTracker.running;
-
-  if (careScanBtn) {
-    careScanBtn.disabled = true;
-    careScanBtn.textContent = 'Scanning face cues (3s)...';
-  }
-  if (careBioBadge) {
-    careBioBadge.dataset.state = 'listening';
-    careBioBadge.textContent = 'Scanning...';
-  }
-
-  try {
-    if (startedCameraForScan) {
-      const ok = await headTracker.start();
-      if (!ok) {
-        if (careBioBadge) {
-          careBioBadge.dataset.state = 'off';
-          careBioBadge.textContent = 'Camera Needed';
-        }
-        appendLog('ERR', 'Allow camera access in Setup to scan local facial comfort cues.');
-        return;
-      }
-    }
-
-    await new Promise((resolve) => window.setTimeout(resolve, 3000));
-
-    const summary = summarizeBiometricSamples(careBioSamples);
-    if (summary) {
-      careLatestBio = summary;
-      updateBiometricMetersUI(summary);
-      if (careBioBadge) {
-        careBioBadge.dataset.state = 'tracking';
-        careBioBadge.textContent = `Scanned (${summary.sampleCount} frames)`;
-      }
-      appendLog(
-        'SYS',
-        `Local wellness cues scanned: eye fatigue ${summary.eyeStrain}%, facial tension ${summary.facialTension}%, posture ${summary.postureLabel}.`
-      );
-    } else if (careBioBadge) {
-      careBioBadge.dataset.state = 'off';
-      careBioBadge.textContent = 'No Face Seen';
-    }
-  } finally {
-    careBioScanActive = false;
-    if (startedCameraForScan && headTracker.running) {
-      await headTracker.stop({ silent: true });
-    }
-    if (careScanBtn) {
-      careScanBtn.disabled = false;
-      careScanBtn.textContent = 'Scan Face Cues (3s Local)';
-    }
-  }
-}
-
-function renderCareCentersList() {
-  if (!careCentersList) return;
-  careCentersList.innerHTML = '';
-  if (!careCenters.length) {
-    const empty = document.createElement('p');
-    empty.className = 'helper-text';
-    empty.textContent = 'Tap "Search on Maps" to find nearby care specialists.';
-    careCentersList.appendChild(empty);
-    return;
-  }
-
-  careCenters.forEach((center, idx) => {
-    const item = document.createElement('div');
-    item.className = `care-center-item${center.id === careSelectedCenterId ? ' is-selected' : ''}`;
-    item.addEventListener('click', () => {
-      careSelectedCenterId = center.id;
-      careMap.selectCenter(center.id);
-      renderCareCentersList();
-    });
-
-    const top = document.createElement('div');
-    top.className = 'care-center-top';
-    const nameEl = document.createElement('span');
-    nameEl.className = 'care-center-name';
-    nameEl.textContent = `#${idx + 1} ${center.name}`;
-    const distEl = document.createElement('span');
-    distEl.className = 'care-center-dist';
-    distEl.textContent = `${center.distanceKm.toFixed(1)} km`;
-    top.append(nameEl, distEl);
-
-    const meta = document.createElement('p');
-    meta.className = 'care-center-meta';
-    meta.textContent = `${center.bestPractice}${center.address ? ` · ${center.address}` : ''}`;
-
-    const actions = document.createElement('div');
-    actions.className = 'care-center-actions';
-    const phone = document.createElement('span');
-    phone.className = 'disclaimer-text';
-    phone.textContent = center.phone || (center.source === 'verified' ? 'Best-practice center' : 'Nearby OSM clinic');
-
-    const routeBtn = document.createElement('button');
-    routeBtn.className = 'care-route-btn';
-    routeBtn.type = 'button';
-    routeBtn.textContent = 'Route in Maps';
-    routeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      chrome.tabs.create({ url: buildGoogleMapsDirectionsUrl(center, careUserLocation) });
-    });
-
-    actions.append(phone, routeBtn);
-    item.append(top, meta, actions);
-    careCentersList.appendChild(item);
-  });
-}
-
-async function refreshCareMapCenters(queryText = '', urgent = false) {
-  careCenters = await findBestCareCenters({
-    lat: careUserLocation.lat,
-    lng: careUserLocation.lng,
-    queryText,
-    urgent,
-  });
-  careSelectedCenterId = careCenters[0]?.id || null;
-  careMap.setLightMode(document.body.classList.contains('light-theme'));
-  careMap.setData({ userLoc: careUserLocation, centers: careCenters, selectedId: careSelectedCenterId });
-  renderCareCentersList();
-}
-
-function locateUserForCareMap() {
-  if (!navigator.geolocation) {
-    if (careLocationLabel) careLocationLabel.textContent = 'Geolocation unavailable — showing Shymkent centers';
-    return;
-  }
-  if (careLocateBtn) careLocateBtn.textContent = 'Locating...';
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      careUserLocation = {
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-        label: `Your location (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`,
-        isDefault: false,
-      };
-      if (careLocationLabel) careLocationLabel.textContent = careUserLocation.label;
-      if (careLocateBtn) careLocateBtn.textContent = 'Refresh GPS';
-      const q = `${careFeelingInput?.value || ''} ${careConditionInput?.value || ''}`;
-      await refreshCareMapCenters(q, detectRedFlags(q));
-    },
-    () => {
-      if (careLocationLabel) careLocationLabel.textContent = 'Location not granted — showing Shymkent best-practice centers';
-      if (careLocateBtn) careLocateBtn.textContent = 'Use My Location';
-    },
-    { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
-  );
-}
-
-function renderCarePlanResult(plan) {
-  if (!plan || !careResultCard) return;
-  careLastPlan = plan;
-  careResultCard.hidden = false;
-  if (careResultTitle) careResultTitle.textContent = plan.title;
-  if (careResultSummary) careResultSummary.textContent = plan.whatMayBeHappening;
-  if (careSpecialistText) careSpecialistText.textContent = plan.specialistType;
-
-  const isUrgent = plan.urgency === 'urgent_103';
-  if (careEmergencyBanner) careEmergencyBanner.classList.toggle('is-urgent', isUrgent);
-  if (careUrgencyChip) {
-    careUrgencyChip.dataset.state = isUrgent ? 'error' : plan.urgency === 'consult_soon' ? 'listening' : 'standby';
-    careUrgencyChip.textContent = isUrgent ? 'Urgent · 103' : plan.urgency === 'consult_soon' ? 'Consult Specialist' : 'Calm Support';
-  }
-  if (careStatusChip) {
-    careStatusChip.dataset.state = plan.source?.startsWith('gemini') ? 'tracking' : 'off';
-    careStatusChip.textContent = plan.source?.startsWith('gemini') ? 'Gemini Ready' : 'Offline Guide';
-  }
-
-  if (careStepsList) {
-    careStepsList.innerHTML = '';
-    (plan.gentleStepsNow || []).forEach((step) => {
-      const li = document.createElement('li');
-      li.textContent = step;
-      careStepsList.appendChild(li);
-    });
-  }
-  if (careQuestionsList) {
-    careQuestionsList.innerHTML = '';
-    (plan.questionsForDoctor || []).forEach((q) => {
-      const li = document.createElement('li');
-      li.textContent = q;
-      careQuestionsList.appendChild(li);
-    });
-  }
-}
-
-async function runCareAnalysis() {
-  const feeling = String(careFeelingInput?.value || '').trim();
-  const knownCondition = String(careConditionInput?.value || '').trim();
-
-  if (careAnalyzeBtn) {
-    careAnalyzeBtn.disabled = true;
-    careAnalyzeBtn.textContent = 'ANALYZING & FINDING CARE...';
-  }
-
-  try {
-    // Save local-only support profile for user convenience (never sent unless user clicks Analyze)
-    try {
-      chrome.storage.local.set({ qoldauCareCondition: knownCondition });
-    } catch {
-      // Optional storage
-    }
-
-    const plan = await analyzeCareWithGemini({
-      feeling,
-      knownCondition,
-      biometrics: careLatestBio,
-      lang: voiceAssistant.lang,
-      locationLabel: careUserLocation.label,
-      aiBrain,
-    });
-    renderCarePlanResult(plan);
-
-    const queryForMap = `${plan.specialistType} ${plan.mapSearchQuery} ${feeling} ${knownCondition}`;
-    await refreshCareMapCenters(queryForMap, plan.urgency === 'urgent_103');
-    appendLog('AI', `Care Navigator (${plan.source}): ${plan.title} -> ${plan.specialistType}`);
-  } finally {
-    if (careAnalyzeBtn) {
-      careAnalyzeBtn.disabled = false;
-      careAnalyzeBtn.textContent = 'ANALYZE WITH GEMINI & FIND CARE';
-    }
-  }
-}
-
-careFeelingChips.forEach((chip) => {
-  chip.addEventListener('click', () => {
-    const pressed = chip.getAttribute('aria-pressed') === 'true';
-    chip.setAttribute('aria-pressed', String(!pressed));
-    const selected = careFeelingChips
-      .filter((c) => c.getAttribute('aria-pressed') === 'true')
-      .map((c) => c.dataset.feeling);
-    if (careFeelingInput && selected.length) {
-      careFeelingInput.value = selected.join('. ');
-    }
-  });
-});
-
-careScanBtn?.addEventListener('click', runLocalBiometricScan);
-careAnalyzeBtn?.addEventListener('click', () => {
-  stopCareDictation();
-  runCareAnalysis();
-});
-careLocateBtn?.addEventListener('click', locateUserForCareMap);
-
-// 1-tap Voice Dictation for Care Navigator fields (EN / RU / KZ)
-let careRecInstance = null;
-let careRecActiveBtn = null;
-let carePausedMainVoice = false;
-
-function stopCareDictation() {
-  if (careRecInstance) {
-    try {
-      careRecInstance.onend = null;
-      careRecInstance.onerror = null;
-      careRecInstance.stop();
-    } catch {
-      // Ignore stop errors
-    }
-    careRecInstance = null;
-  }
-  if (careRecActiveBtn) {
-    careRecActiveBtn.dataset.listening = 'false';
-    const sp = careRecActiveBtn.querySelector('span');
-    if (sp) sp.textContent = tr('speakBtn');
-    careRecActiveBtn = null;
-  }
-  if (carePausedMainVoice) {
-    carePausedMainVoice = false;
-    voiceAssistant.start().catch(() => {});
-  }
-}
-
-function toggleCareVoiceInput(targetInput, triggerBtn) {
-  if (!targetInput || !triggerBtn) return;
-  if (careRecActiveBtn === triggerBtn) {
-    stopCareDictation();
-    return;
-  }
-  stopCareDictation();
-
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) {
-    appendLog('ERR', 'Speech recognition is not supported in this browser context.');
-    return;
-  }
-
-  // Pause main Mila listener temporarily so both don't contend for the mic
-  if (voiceAssistant.enabled) {
-    carePausedMainVoice = true;
-    voiceAssistant.stop();
-  }
-
-  const baseText = targetInput.value.trim();
-  const rec = new SpeechRec();
-  rec.lang = voiceAssistant.lang || 'en-US';
-  rec.interimResults = true;
-  rec.continuous = false;
-  rec.maxAlternatives = 1;
-
-  careRecInstance = rec;
-  careRecActiveBtn = triggerBtn;
-  triggerBtn.dataset.listening = 'true';
-  const labelSpan = triggerBtn.querySelector('span');
-  if (labelSpan) labelSpan.textContent = tr('listeningBtn');
-  targetInput.focus();
-
-  rec.onresult = (event) => {
-    let transcript = '';
-    for (let i = 0; i < event.results.length; i += 1) {
-      transcript += event.results[i][0]?.transcript || '';
-    }
-    const clean = transcript.trim();
-    if (clean) {
-      targetInput.value = baseText ? `${baseText}. ${clean}` : clean;
-      targetInput.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-  };
-
-  rec.onerror = (event) => {
-    if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
-      permissionBanner.hidden = false;
-      appendLog('ERR', 'Microphone access needed — tap Setup to allow mic.');
-    }
-    stopCareDictation();
-  };
-
-  rec.onend = () => {
-    stopCareDictation();
-  };
-
-  try {
-    rec.start();
-  } catch {
-    stopCareDictation();
-  }
-}
-
-careVoiceFeelingBtn?.addEventListener('click', () => toggleCareVoiceInput(careFeelingInput, careVoiceFeelingBtn));
-careVoiceConditionBtn?.addEventListener('click', () => toggleCareVoiceInput(careConditionInput, careVoiceConditionBtn));
-careOpenMapsBtn?.addEventListener('click', () => {
-  const q = careLastPlan?.mapSearchQuery || `${careConditionInput?.value || ''} specialist rehabilitation clinic`;
-  chrome.tabs.create({ url: buildGoogleMapsSearchUrl(q, careUserLocation) });
-});
-careSpeakBtn?.addEventListener('click', () => {
-  if (!careLastPlan || !window.speechSynthesis) return;
-  try {
-    window.speechSynthesis.cancel();
-    const spoken = `${careLastPlan.title}. ${careLastPlan.whatMayBeHappening} Recommended specialist: ${careLastPlan.specialistType}.`;
-    const u = new window.SpeechSynthesisUtterance(spoken);
-    u.lang = voiceAssistant.lang || 'en-US';
-    u.rate = 1.02;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // Ignore optional speech errors
-  }
-});
-
-// Initialize Care Map & saved local profile on panel startup
-(async () => {
-  try {
-    const stored = await chrome.storage.local.get('qoldauCareCondition');
-    if (careConditionInput && typeof stored?.qoldauCareCondition === 'string') {
-      careConditionInput.value = stored.qoldauCareCondition;
-    }
-  } catch {
-    // Optional storage
-  }
-  await refreshCareMapCenters('', false);
-})();
 checkHardwarePermissionsBanner();
 drawSparkline();
-appendLog('SYS', 'Qoldau 2.0 ready — Gemini AI Voice (EN/RU/KZ), Between-Eyes Head Mouse + Gesture Click & Safety Mode.');
+appendLog(
+  'SYS',
+  'Qoldau 2.0 ready — Gemini AI Voice (EN/RU/KZ), Between-Eyes Head Mouse + Gesture Click & Safety Mode.'
+);

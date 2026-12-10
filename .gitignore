@@ -2,3 +2,12 @@ node_modules/
 dist/
 .DS_Store
 *.log
+coverage/
+test-screenshots/
+
+# Third-party runtime assets: prepared by scripts/fetch-assets.mjs (npm run assets)
+public/wasm/*.wasm
+public/wasm/*.js
+public/models/*.task
+releases/
+*.zip

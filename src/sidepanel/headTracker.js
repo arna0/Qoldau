@@ -167,7 +167,10 @@ export class HeadTrackingController {
         this.onLog('SYS', `Local MediaPipe FaceLandmarker ready (delegate: ${delegate}, 0 CDN requests).`);
         return this.landmarker;
       } catch (err) {
-        this.onLog('SYS', `FaceLandmarker ${delegate} delegate unavailable (${err?.message || err}); trying fallback...`);
+        this.onLog(
+          'SYS',
+          `FaceLandmarker ${delegate} delegate unavailable (${err?.message || err}); trying fallback...`
+        );
       }
     }
 
@@ -244,7 +247,10 @@ export class HeadTrackingController {
     this.filter.setCalibration(range);
     this.filter.reset();
     this.hasAutoCentered = true;
-    this.onLog('SYS', `Cursor centered on your ${this.trackingMode === 'pupils' ? 'gaze direction' : 'forehead'} (X:${cx.toFixed(2)}, Y:${cy.toFixed(2)}).`);
+    this.onLog(
+      'SYS',
+      `Cursor centered on your ${this.trackingMode === 'pupils' ? 'gaze direction' : 'forehead'} (X:${cx.toFixed(2)}, Y:${cy.toFixed(2)}).`
+    );
     return true;
   }
 
@@ -318,11 +324,7 @@ export class HeadTrackingController {
     this.hasCustomCalibration = false;
     this.filter.reset();
     const modeLabel =
-      next === 'pupils'
-        ? 'Pupils (Eye Gaze)'
-        : next === 'nose_bridge'
-          ? 'Nose Bridge (Stabilized)'
-          : 'Forehead (Lobe)';
+      next === 'pupils' ? 'Pupils (Eye Gaze)' : next === 'nose_bridge' ? 'Nose Bridge (Stabilized)' : 'Forehead (Lobe)';
     this.onLog('HEAD', `Tracking anchor switched to: ${modeLabel}`);
     return next;
   }
@@ -613,9 +615,7 @@ export class HeadTrackingController {
       this.sendToTab({ type: 'HIDE_CALIBRATION_DOT' }).catch(() => {});
 
       const fitted = this.gazeRegressor.fit();
-      const range = fitted
-        ? { minX: 0, maxX: 1, minY: 0, maxY: 1 }
-        : this.calibrator.computeRange();
+      const range = fitted ? { minX: 0, maxX: 1, minY: 0, maxY: 1 } : this.calibrator.computeRange();
 
       this.hasAutoCentered = true;
       this.hasCustomCalibration = true;
@@ -792,8 +792,8 @@ export class HeadTrackingController {
       const { minX, maxX, minY, maxY } = this.filter.calibration;
       const midX = (minX + maxX) / 2;
       const midY = (minY + maxY) / 2;
-      const effHalfW = ((maxX - minX) / 2) / Math.max(0.3, this.filter.sensitivity);
-      const effHalfH = ((maxY - minY) / 2) / Math.max(0.3, this.filter.sensitivity);
+      const effHalfW = (maxX - minX) / 2 / Math.max(0.3, this.filter.sensitivity);
+      const effHalfH = (maxY - minY) / 2 / Math.max(0.3, this.filter.sensitivity);
       const tl = this.mapVideoToCanvas(Math.max(0, midX - effHalfW), Math.max(0, midY - effHalfH), w, h);
       const br = this.mapVideoToCanvas(Math.min(1, midX + effHalfW), Math.min(1, midY + effHalfH), w, h);
       this.ctx.strokeStyle = this.calibrating ? 'rgba(250, 204, 21, 0.85)' : 'rgba(44, 230, 245, 0.52)';
@@ -960,7 +960,10 @@ export class HeadTrackingController {
         this.lastDwellProgress = 0;
         const clickOut = await this.sendToTab({ type: 'TRIGGER_MAGNET_CLICK' });
         if (clickOut?.response?.clicked) {
-          this.onLog('HEAD', `DWELL CLICK (${this.dwell.dwellMs}ms) -> <${clickOut.response.tag}> "${clickOut.response.label}"`);
+          this.onLog(
+            'HEAD',
+            `DWELL CLICK (${this.dwell.dwellMs}ms) -> <${clickOut.response.tag}> "${clickOut.response.label}"`
+          );
           this.onDwellClick(clickOut.response);
         }
         return { highlight: response, dwell: dwellState, click: clickOut?.response };
@@ -1075,9 +1078,7 @@ export class HeadTrackingController {
           this.hasAutoCentered = true;
           this.hasCustomCalibration = true;
           // Preserve a fitted 5-point GazeRegressor (never squeeze it into a tiny box!)
-          const nextRange = this.gazeRegressor.isFitted
-            ? { minX: 0, maxX: 1, minY: 0, maxY: 1 }
-            : vRes.baseline.range;
+          const nextRange = this.gazeRegressor.isFitted ? { minX: 0, maxX: 1, minY: 0, maxY: 1 } : vRes.baseline.range;
           this.filter.setCalibration(nextRange);
           this.filter.reset();
           this.onSpeakCue('Pupils verified');

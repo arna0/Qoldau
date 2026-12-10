@@ -1,25 +1,6 @@
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import {
-  extractWakeWord,
-  parseSpokenNumber,
-  parseVoiceCommand,
-} from '../src/sidepanel/voiceParser.js';
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    passed += 1;
-    console.log(`  PASS  ${name}`);
-  } catch (err) {
-    failed += 1;
-    console.error(`  FAIL  ${name}: ${err.message}`);
-  }
-}
-
-console.log('\n=== Qoldau Voice Parser — Deterministic Unit Tests (EN / RU / KK) ===\n');
+import { extractWakeWord, parseSpokenNumber, parseVoiceCommand } from '../../src/sidepanel/voiceParser.js';
 
 test('Wake-word detection for EN, RU, and KK primary wake words', () => {
   assert.equal(extractWakeWord('Mila').matched, true);
@@ -206,6 +187,3 @@ test('Impaired-speech phonetic & Levenshtein fuzzy matching resolves slurred com
   assert.equal(parseVoiceCommand('klik for')?.number, 4);
   assert.equal(parseVoiceCommand('random unrelated chatter'), null);
 });
-
-console.log(`\n=== Unit Summary: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);

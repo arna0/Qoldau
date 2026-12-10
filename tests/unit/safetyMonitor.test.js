@@ -1,22 +1,7 @@
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { SafetyAnomalyMonitor } from '../src/sidepanel/safetyMonitor.js';
-import { isCriticalCancelPhrase } from '../src/sidepanel/voiceParser.js';
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    passed += 1;
-    console.log(`  PASS  ${name}`);
-  } catch (err) {
-    failed += 1;
-    console.error(`  FAIL  ${name}: ${err.message}`);
-  }
-}
-
-console.log('\n=== Qoldau Safety Monitor — Anomaly Triggers & Recovery Unit Tests ===\n');
+import { SafetyAnomalyMonitor } from '../../src/sidepanel/safetyMonitor.js';
+import { isCriticalCancelPhrase } from '../../src/sidepanel/voiceParser.js';
 
 const cal = { minX: 0.35, maxX: 0.65, minY: 0.35, maxY: 0.65 };
 
@@ -84,5 +69,13 @@ test('Voice cancel phrases work across EN, RU, and KK', () => {
   assert.equal(isCriticalCancelPhrase('scroll down'), false);
 });
 
-console.log(`\n=== Safety Monitor Unit Summary: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+test('SOS webhook URLs must be https (http only for localhost)', async () => {
+  const { isAllowedWebhookUrl } = await import('../../src/sidepanel/criticalMode.js');
+  assert.equal(isAllowedWebhookUrl('https://hooks.example.com/sos'), true);
+  assert.equal(isAllowedWebhookUrl('http://127.0.0.1:8080/webhook'), true);
+  assert.equal(isAllowedWebhookUrl('http://localhost/webhook'), true);
+  assert.equal(isAllowedWebhookUrl('http://hooks.example.com/sos'), false);
+  assert.equal(isAllowedWebhookUrl('https://user:pass@hooks.example.com/'), false);
+  assert.equal(isAllowedWebhookUrl('javascript:alert(1)'), false);
+  assert.equal(isAllowedWebhookUrl(''), false);
+});

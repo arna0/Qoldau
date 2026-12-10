@@ -2,12 +2,7 @@
 // Ensures numbered badges (1, 2, 3...) over tightly packed <24px links never overlap.
 
 function boxesOverlap(a, b, pad = 3) {
-  return !(
-    a.x + a.w + pad <= b.x ||
-    b.x + b.w + pad <= a.x ||
-    a.y + a.h + pad <= b.y ||
-    b.y + b.h + pad <= a.y
-  );
+  return !(a.x + a.w + pad <= b.x || b.x + b.w + pad <= a.x || a.y + a.h + pad <= b.y || b.y + b.h + pad <= a.y);
 }
 
 /**

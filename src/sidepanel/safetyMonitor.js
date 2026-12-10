@@ -5,13 +5,13 @@
 // Strictly a safety/support accessibility helper — performs NO medical diagnosis.
 
 export const DEFAULT_SAFETY_THRESHOLDS = Object.freeze({
-  dropOutMs: 4000,           // Trigger A: 4+ seconds missing or dropped below lower bound
-  dropLowerMargin: 0.08,     // Margin below calibration.maxY counted as sudden drop
+  dropOutMs: 4000, // Trigger A: 4+ seconds missing or dropped below lower bound
+  dropLowerMargin: 0.08, // Margin below calibration.maxY counted as sudden drop
   spikeDeltaThreshold: 0.14, // Trigger B: single-step jump magnitude indicating erratic spike
-  spikeDurationMs: 3000,     // Trigger B: erratic spikes sustained for 3+ seconds
-  freezeAfterSpikeMs: 1200,  // Trigger B: freeze / no intentional control after spikes
-  freezeDeltaMax: 0.012,     // Maximum delta considered "frozen"
-  lookRecoveryMs: 850,       // Steady center gaze needed in Phase 1 to auto-cancel
+  spikeDurationMs: 3000, // Trigger B: erratic spikes sustained for 3+ seconds
+  freezeAfterSpikeMs: 1200, // Trigger B: freeze / no intentional control after spikes
+  freezeDeltaMax: 0.012, // Maximum delta considered "frozen"
+  lookRecoveryMs: 850, // Steady center gaze needed in Phase 1 to auto-cancel
 });
 
 export class SafetyAnomalyMonitor {
@@ -136,8 +136,7 @@ export class SafetyAnomalyMonitor {
       triggered: false,
       triggerType: null,
       dropElapsedMs: this.dropStartTs ? nowMs - this.dropStartTs : 0,
-      spikeElapsedMs:
-        this.spikeStartTs && this.lastSpikeTs ? this.lastSpikeTs - this.spikeStartTs : 0,
+      spikeElapsedMs: this.spikeStartTs && this.lastSpikeTs ? this.lastSpikeTs - this.spikeStartTs : 0,
     };
   }
 

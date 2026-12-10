@@ -4,6 +4,7 @@
 // chained commands, automatic restart, and strict dual-layer TTS self-echo muting.
 
 import { extractWakeWord, isCriticalCancelPhrase, parseVoiceCommand } from './voiceParser.js';
+import { parseConfirmationReply } from './aiSafety.js';
 
 export const SUPPORTED_LANGUAGES = {
   'en-US': {
@@ -20,6 +21,8 @@ export const SUPPORTED_LANGUAGES = {
       back: 'Going back',
       typed: 'Text entered',
       notUnderstood: 'Say that again',
+      confirm: (summary) => `Please confirm: ${summary}. Say yes or no.`,
+      cancelled: 'Cancelled',
     },
   },
   'ru-RU': {
@@ -36,6 +39,8 @@ export const SUPPORTED_LANGUAGES = {
       back: 'Назад',
       typed: 'Текст введён',
       notUnderstood: 'Повтори команду',
+      confirm: (summary) => `Подтвердите: ${summary}. Скажите да или нет.`,
+      cancelled: 'Отменено',
     },
   },
   'kk-KZ': {
@@ -52,11 +57,14 @@ export const SUPPORTED_LANGUAGES = {
       back: 'Артқа',
       typed: 'Мәтін енгізілді',
       notUnderstood: 'Қайталап айтыңыз',
+      confirm: (summary) => `Растаңыз: ${summary}. Иә немесе жоқ деңіз.`,
+      cancelled: 'Тоқтатылды',
     },
   },
 };
 
 const ACTIVE_WINDOW_MS = 8000;
+const CONFIRMATION_TIMEOUT_MS = 20000;
 const ECHO_COOLDOWN_MS = 400;
 const RESTART_BACKOFF_MS = 280;
 const FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture']);
@@ -78,6 +86,8 @@ export class JarvisVoiceAssistant {
     interpretWithAI = null,
     isAiFirst = () => false,
     onThinking = () => {},
+    assessCommand = null,
+    onConfirmationChange = () => {},
   } = {}) {
     this.lang = SUPPORTED_LANGUAGES[lang] ? lang : 'en-US';
     this.onStateChange = onStateChange;
@@ -94,6 +104,9 @@ export class JarvisVoiceAssistant {
     this.interpretWithAI = interpretWithAI;
     this.isAiFirst = isAiFirst;
     this.onThinking = onThinking;
+    this.assessCommand = assessCommand;
+    this.onConfirmationChange = onConfirmationChange;
+    this.pendingConfirmation = null;
 
     this.enabled = false;
     this.micEnabled = false;
@@ -143,9 +156,7 @@ export class JarvisVoiceAssistant {
     if (this.enabled && !this.isSpeaking) {
       this.setMode(
         this.directMode ? 'listening' : 'standby',
-        this.directMode
-          ? 'Direct commands active — speak any command'
-          : `Standby — say "Mila" or "Мила"`
+        this.directMode ? 'Direct commands active — speak any command' : `Standby — say "Mila" or "Мила"`
       );
     }
   }
@@ -382,7 +393,10 @@ export class JarvisVoiceAssistant {
         this.clearActiveWindow();
         this.onPermissionNeeded('microphone');
         this.setMode('error', `Mic blocked (${code}) — click Setup Mic & Camera`);
-        this.onLog('ERR', `SpeechRecognition stopped (${code}). Use "Setup Mic & Camera" to grant permission in a Chrome tab.`);
+        this.onLog(
+          'ERR',
+          `SpeechRecognition stopped (${code}). Use "Setup Mic & Camera" to grant permission in a Chrome tab.`
+        );
         return;
       }
 
@@ -607,6 +621,14 @@ export class JarvisVoiceAssistant {
       return { canceledCritical: true, transcript: text };
     }
 
+    // While a risky AI action waits for approval, the next final phrase is the answer
+    // (no wake-word needed). Unclear speech is ignored so noise can never approve it.
+    if (this.pendingConfirmation) {
+      if (!isFinal) return { ignored: false, interim: true };
+      const candidates = [text, ...alternatives.filter((a) => a && a !== text)];
+      return this.answerConfirmationFromSpeech(candidates);
+    }
+
     // Only execute commands on final results to avoid partial misfires on interim dictation
     if (!isFinal) {
       return { ignored: false, interim: true };
@@ -779,6 +801,7 @@ export class JarvisVoiceAssistant {
   async runCommandText(rawText) {
     const text = String(rawText || '').trim();
     if (!text) return { matched: false };
+    if (this.pendingConfirmation) return this.answerConfirmationFromSpeech([text]);
     this.onTranscript({ text, isFinal: true, mode: this.mode });
     const wake = extractWakeWord(text);
     const commandText = wake.matched && wake.remainder ? wake.remainder : text;
@@ -802,22 +825,22 @@ export class JarvisVoiceAssistant {
             : cmd.type === 'TRIGGER_MAGNET_CLICK'
               ? 'Click pointed target'
               : cmd.type === 'TYPE_TEXT'
-            ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
-            : cmd.type === 'SCROLL'
-              ? `Scroll ${cmd.direction}`
-              : cmd.type === 'PAUSE_TRACKING'
-                ? 'Pause Tracking'
-                : cmd.type === 'RESUME_TRACKING'
-                  ? 'Resume Tracking'
-                  : cmd.type === 'SET_CONTROL_MODE'
-                    ? `${cmd.mode === 'scroll' ? 'Auto-Scroll' : 'Cursor'} Mode`
-                    : cmd.type === 'TRIGGER_SOS'
-                      ? 'Emergency SOS Alert'
-                      : cmd.type === 'OPEN_URL'
-                ? `Open ${cmd.url}`
-                : cmd.type === 'AI_ANSWER'
-                  ? 'Answer'
-                  : cmd.type;
+                ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
+                : cmd.type === 'SCROLL'
+                  ? `Scroll ${cmd.direction}`
+                  : cmd.type === 'PAUSE_TRACKING'
+                    ? 'Pause Tracking'
+                    : cmd.type === 'RESUME_TRACKING'
+                      ? 'Resume Tracking'
+                      : cmd.type === 'SET_CONTROL_MODE'
+                        ? `${cmd.mode === 'scroll' ? 'Auto-Scroll' : 'Cursor'} Mode`
+                        : cmd.type === 'TRIGGER_SOS'
+                          ? 'Emergency SOS Alert'
+                          : cmd.type === 'OPEN_URL'
+                            ? `Open ${cmd.url}`
+                            : cmd.type === 'AI_ANSWER'
+                              ? 'Answer'
+                              : cmd.type;
     this.onTranscript({
       text: cmd.raw || cmd.type,
       isFinal: true,
@@ -843,6 +866,33 @@ export class JarvisVoiceAssistant {
     }
     this.onLog('VOICE', `Command: ${cmd.type} ("${cmd.raw}")`);
 
+    if (cmd.viaAI && typeof this.assessCommand === 'function') {
+      let verdict;
+      try {
+        verdict = await this.assessCommand(cmd);
+      } catch (err) {
+        // Fail closed: if we cannot assess the action, ask the user.
+        verdict = { requiresConfirmation: true, reason: 'assessment_failed', summary: actionLabel };
+        this.onLog('ERR', `Safety check failed: ${err?.message || err}`);
+      }
+      if (verdict?.requiresConfirmation) {
+        const approved = await this.requestConfirmation(cmd, verdict);
+        if (!approved) {
+          this.onLog('SAFETY', `AI action ${cmd.type} not confirmed — skipped (${verdict.reason}).`);
+          this.onTranscript({
+            text: cmd.raw || cmd.type,
+            isFinal: true,
+            mode: this.mode,
+            matchedAction: `${actionLabel} · ${prompts.cancelled}`,
+            reply: prompts.cancelled,
+          });
+          if (this.voiceRepliesEnabled) await this.speak(prompts.cancelled, { returnToMode: 'listening' });
+          return { executed: false, cancelled: true, command: cmd };
+        }
+        this.onLog('SAFETY', `AI action ${cmd.type} confirmed by user.`);
+      }
+    }
+
     const outcome = await this.onCommand(cmd);
 
     if (outcome?.ok) {
@@ -865,6 +915,51 @@ export class JarvisVoiceAssistant {
     }
 
     return { executed: true, command: cmd, outcome };
+  }
+
+  /**
+   * Asks the user to approve a risky AI action. Resolves true only on an explicit
+   * "yes" (voice, typed or button); "no", silence or a timeout resolve false.
+   */
+  requestConfirmation(cmd, verdict = {}) {
+    if (this.pendingConfirmation) this.resolveConfirmation(false, 'superseded');
+    const prompts = this.getLanguageConfig().prompts;
+    const summary = verdict.summary || cmd.type;
+    return new Promise((resolve) => {
+      const timerId = setTimeout(() => this.resolveConfirmation(false, 'timeout'), CONFIRMATION_TIMEOUT_MS);
+      this.pendingConfirmation = { resolve, timerId, cmd, summary, reason: verdict.reason || '' };
+      this.onLog('SAFETY', `Waiting for confirmation: ${summary} (${verdict.reason || 'risky action'})`);
+      this.onConfirmationChange({ pending: true, summary, reason: verdict.reason || '', cmd });
+      if (!this.directMode) this.enterActiveWindow(CONFIRMATION_TIMEOUT_MS);
+      if (this.voiceRepliesEnabled) {
+        this.speak(prompts.confirm(summary), { returnToMode: 'listening' });
+      } else {
+        this.playEarcon(520, 0.12);
+      }
+    });
+  }
+
+  resolveConfirmation(approved, source = 'button') {
+    const pending = this.pendingConfirmation;
+    if (!pending) return false;
+    this.pendingConfirmation = null;
+    clearTimeout(pending.timerId);
+    this.onLog('SAFETY', `Confirmation ${approved ? 'approved' : 'declined'} (${source}).`);
+    this.onConfirmationChange({ pending: false, approved: Boolean(approved), summary: pending.summary, source });
+    pending.resolve(Boolean(approved));
+    return true;
+  }
+
+  answerConfirmationFromSpeech(candidates) {
+    for (const phrase of candidates) {
+      const answer = parseConfirmationReply(phrase);
+      if (answer) {
+        this.resolveConfirmation(answer === 'yes', 'voice');
+        return { confirmation: answer, transcript: phrase };
+      }
+    }
+    this.onLog('SAFETY', `Unclear answer "${candidates[0]}" — say yes or no.`);
+    return { ignored: true, reason: 'confirmation_unclear' };
   }
 
   /**

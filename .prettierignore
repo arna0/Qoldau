@@ -1,0 +1,8 @@
+dist/
+coverage/
+node_modules/
+public/wasm/
+public/models/
+releases/
+test-screenshots/
+package-lock.json

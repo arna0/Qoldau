@@ -11,7 +11,10 @@ export const DEFAULT_LOCATION = Object.freeze({
   isDefault: true,
 });
 
-// Verified Shymkent & regional care centers with pediatric, neurological, rehab, eye, and speech best practices
+// Curated starter list of Shymkent care centers. These entries were compiled by
+// hand and have NOT been independently verified: names, addresses and phone
+// numbers can be outdated, so the UI always labels them "not verified" and the
+// user is pointed to 103 / 112 for emergencies. Keep `source: 'curated'`.
 export const CURATED_CARE_CENTERS = Object.freeze([
   {
     id: 'shym-rehab-child',
@@ -45,7 +48,7 @@ export const CURATED_CARE_CENTERS = Object.freeze([
     lng: 69.5967,
     category: 'urgent',
     tags: ['urgent', 'pediatric', 'neurology', 'headache', 'dizzy', 'fever', 'pain', 'general'],
-    bestPractice: '24/7 pediatric emergency care, acute neurology, diagnostics & specialist triage',
+    bestPractice: 'Pediatric hospital: emergency department, neurology & specialists',
     address: 'Шымкент, ул. Желтоксан, 19',
     phone: '103 / +7 (7252) 53-68-42',
   },
@@ -57,7 +60,7 @@ export const CURATED_CARE_CENTERS = Object.freeze([
     lng: 69.5784,
     category: 'developmental',
     tags: ['autism', 'speech', 'sensory', 'anxiety', 'overload', 'behavior', 'communication'],
-    bestPractice: 'Evidence-based developmental, speech, sensory regulation & family support programs',
+    bestPractice: 'developmental, speech, sensory regulation & family support programs',
     address: 'Шымкент, пр. Тауке хана',
     phone: '+7 (7252) 21-40-15',
   },
@@ -104,9 +107,7 @@ export function haversineKm(lat1, lng1, lat2, lng2) {
   const toRad = (deg) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
   const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
@@ -237,7 +238,7 @@ function inferTagsFromNeed(text = '') {
 
 /**
  * Fetches real nearby medical / rehabilitation centers from OpenStreetMap Overpass API
- * and merges them with curated local best-practice centers, ranked by relevance + distance.
+ * and merges them with the curated (unverified) local centers, ranked by relevance + distance.
  */
 export async function findBestCareCenters({ lat, lng, queryText = '', urgent = false } = {}) {
   const userLat = Number.isFinite(lat) ? lat : DEFAULT_LOCATION.lat;
@@ -250,7 +251,7 @@ export async function findBestCareCenters({ lat, lng, queryText = '', urgent = f
   for (const c of CURATED_CARE_CENTERS) {
     const dist = haversineKm(userLat, userLng, c.lat, c.lng);
     if (dist <= 80) {
-      candidates.push({ ...c, distanceKm: dist, source: 'verified' });
+      candidates.push({ ...c, distanceKm: dist, source: 'curated' });
     }
   }
 
@@ -295,7 +296,9 @@ export async function findBestCareCenters({ lat, lng, queryText = '', urgent = f
             (el.tags?.amenity === 'hospital'
               ? 'Hospital emergency & specialist consultations'
               : 'Local clinic & outpatient medical support'),
-          address: [el.tags?.['addr:street'], el.tags?.['addr:housenumber']].filter(Boolean).join(', ') || 'Nearby medical center',
+          address:
+            [el.tags?.['addr:street'], el.tags?.['addr:housenumber']].filter(Boolean).join(', ') ||
+            'Nearby medical center',
           phone: el.tags?.phone || el.tags?.['contact:phone'] || '',
           distanceKm: dist,
           source: 'osm',
@@ -306,13 +309,13 @@ export async function findBestCareCenters({ lat, lng, queryText = '', urgent = f
     // Graceful offline / timeout fallback to curated centers
   }
 
-  // Score by specialization match + proximity + verified best-practice bonus
+  // Score by specialization match + proximity + small bonus for curated local entries
   const scored = candidates.map((c) => {
     const tagMatches = c.tags.filter((t) => desiredTags.includes(t)).length;
     const urgentBoost = urgent && c.tags.includes('urgent') ? 4 : 0;
-    const verifiedBoost = c.source === 'verified' ? 1.8 : 0;
+    const curatedBoost = c.source === 'curated' ? 1.8 : 0;
     const distPenalty = Math.min(8, c.distanceKm * 0.35);
-    const matchScore = tagMatches * 2.4 + urgentBoost + verifiedBoost - distPenalty;
+    const matchScore = tagMatches * 2.4 + urgentBoost + curatedBoost - distPenalty;
     return { ...c, matchScore };
   });
 
@@ -361,24 +364,44 @@ export function buildOfflineCarePlan({ feeling = '', knownCondition = '', biomet
           ? 'Көрсетілген белгілер дәрігердің жедел қарауын қажет етеді. Qoldau диагноз қоймайды — дереу жедел жәрдем шақырыңыз.'
           : 'These symptoms need immediate in-person evaluation by a doctor. Qoldau cannot diagnose — please contact emergency care right away.',
       gentleStepsNow: isRu
-        ? ['Позовите родителя, опекуна или взрослого рядом', 'Позвоните в скорую помощь 103 или 112', 'Сядьте или лягте удобно, не оставайтесь в одиночестве']
+        ? [
+            'Позовите родителя, опекуна или взрослого рядом',
+            'Позвоните в скорую помощь 103 или 112',
+            'Сядьте или лягте удобно, не оставайтесь в одиночестве',
+          ]
         : isKk
-          ? ['Жаныңыздағы ата-ананы немесе ересекті шақырыңыз', '103 немесе 112 жедел жәрдеміне қоңырау шалыңыз', 'Ыңғайлы отырыңыз немесе жатыңыз, жалғыз қалмаңыз']
-          : ['Alert a parent, caregiver, or adult nearby immediately', 'Call emergency services (103 / 112)', 'Sit or lie down safely and stay with someone'],
-      specialistType: isRu ? 'Экстренная педиатрическая помощь / приёмный покой' : isKk ? 'Жедел балалар көмегі' : 'Emergency Pediatric / Urgent Care Hospital',
+          ? [
+              'Жаныңыздағы ата-ананы немесе ересекті шақырыңыз',
+              '103 немесе 112 жедел жәрдеміне қоңырау шалыңыз',
+              'Ыңғайлы отырыңыз немесе жатыңыз, жалғыз қалмаңыз',
+            ]
+          : [
+              'Alert a parent, caregiver, or adult nearby immediately',
+              'Call emergency services (103 / 112)',
+              'Sit or lie down safely and stay with someone',
+            ],
+      specialistType: isRu
+        ? 'Экстренная педиатрическая помощь / приёмный покой'
+        : isKk
+          ? 'Жедел балалар көмегі'
+          : 'Emergency Pediatric / Urgent Care Hospital',
       questionsForDoctor: isRu
         ? ['Когда именно начались симптомы и как быстро они менялись?', 'Какие лекарства или нагрузки были сегодня?']
-        : ['When did these symptoms start and how quickly did they change?', 'What medications or activities happened earlier today?'],
+        : [
+            'When did these symptoms start and how quickly did they change?',
+            'What medications or activities happened earlier today?',
+          ],
       mapSearchQuery: 'emergency children hospital clinic',
     };
   }
 
   const eyeHigh = (biometrics?.eyeStrain || 0) >= 45 || /(eye|blur|squint|глаз|зрен|көз)/i.test(combined);
-  const tensionHigh = (biometrics?.facialTension || 0) >= 45 || /(tension|headache|stress|anx|голов|напряж|тревог|бас)/i.test(combined);
+  const tensionHigh =
+    (biometrics?.facialTension || 0) >= 45 || /(tension|headache|stress|anx|голов|напряж|тревог|бас)/i.test(combined);
   const motorNeed = /(cp|дцп|tremor|muscle|spasm|тремор|мышц|спазм|қол)/i.test(combined);
 
   const cuesNote = biometrics
-    ? `Local face cues: Eye fatigue ${biometrics.eyeStrain}% (${biometrics.eyeStrainLabel}), Facial tension ${biometrics.facialTension}% (${biometrics.facialTensionLabel}), Posture ${biometrics.postureLabel}.`
+    ? `Rough camera cues (not a measurement): squint/blink ${biometrics.eyeStrain}% (${biometrics.eyeStrainLabel}), frown/tension ${biometrics.facialTension}% (${biometrics.facialTensionLabel}), Posture ${biometrics.postureLabel}.`
     : 'No camera cues scanned yet — guidance is based on what you wrote.';
 
   if (isRu) {
@@ -418,7 +441,7 @@ export function buildOfflineCarePlan({ feeling = '', knownCondition = '', biomet
     source: 'offline',
     urgency: tensionHigh || eyeHigh ? 'consult_soon' : 'calm',
     title: eyeHigh
-      ? 'Possible Eye Fatigue & Screen Strain'
+      ? 'Your Eyes May Need a Screen Break'
       : motorNeed
         ? 'Motor Comfort & Specialist Support Plan'
         : 'Calm Wellness & Care Navigation Plan',
@@ -469,11 +492,7 @@ export async function analyzeCareWithGemini({
     return offlineFallback;
   }
 
-  const langName = lang.startsWith('ru')
-    ? 'Russian'
-    : lang.startsWith('kk')
-      ? 'Kazakh'
-      : 'English';
+  const langName = lang.startsWith('ru') ? 'Russian' : lang.startsWith('kk') ? 'Kazakh' : 'English';
 
   const systemInstruction = [
     `You are Qoldau Care Navigator, a compassionate, strictly NON-DIAGNOSTIC wellness and care-navigation assistant for children/users with special needs and their parents.`,
@@ -491,7 +510,7 @@ export async function analyzeCareWithGemini({
     `KNOWN CONDITION / SUPPORT PROFILE (self-reported): ${knownCondition || '(none provided)'}`,
     `ON-DEVICE VISUAL COMFORT CUES (numeric only, no image): ${
       biometrics
-        ? `Eye strain=${biometrics.eyeStrain}% (${biometrics.eyeStrainLabel}), Facial tension=${biometrics.facialTension}% (${biometrics.facialTensionLabel}), Posture=${biometrics.postureLabel}, Steadiness=${biometrics.steadiness ?? 80}%`
+        ? `Rough camera cues, NOT measurements: squint/blink=${biometrics.eyeStrain}% (${biometrics.eyeStrainLabel}), frown/tension=${biometrics.facialTension}% (${biometrics.facialTensionLabel}), Posture=${biometrics.postureLabel}, Steadiness=${biometrics.steadiness ?? 80}%`
         : 'Not scanned'
     }`,
     `Return the structured JSON care navigation plan.`,
@@ -531,7 +550,10 @@ export async function analyzeCareWithGemini({
         break;
       }
       const rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n') || '';
-      const cleaned = rawText.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+      const cleaned = rawText
+        .replace(/^```(?:json)?/i, '')
+        .replace(/```$/i, '')
+        .trim();
       const firstBrace = cleaned.indexOf('{');
       const lastBrace = cleaned.lastIndexOf('}');
       if (firstBrace === -1 || lastBrace === -1) continue;
@@ -541,13 +563,15 @@ export async function analyzeCareWithGemini({
         urgency: ['calm', 'consult_soon', 'urgent_103'].includes(parsed.urgency) ? parsed.urgency : 'consult_soon',
         title: String(parsed.title || offlineFallback.title).slice(0, 120),
         whatMayBeHappening: String(parsed.whatMayBeHappening || offlineFallback.whatMayBeHappening).slice(0, 600),
-        gentleStepsNow: Array.isArray(parsed.gentleStepsNow) && parsed.gentleStepsNow.length
-          ? parsed.gentleStepsNow.slice(0, 4).map((s) => String(s).slice(0, 180))
-          : offlineFallback.gentleStepsNow,
+        gentleStepsNow:
+          Array.isArray(parsed.gentleStepsNow) && parsed.gentleStepsNow.length
+            ? parsed.gentleStepsNow.slice(0, 4).map((s) => String(s).slice(0, 180))
+            : offlineFallback.gentleStepsNow,
         specialistType: String(parsed.specialistType || offlineFallback.specialistType).slice(0, 120),
-        questionsForDoctor: Array.isArray(parsed.questionsForDoctor) && parsed.questionsForDoctor.length
-          ? parsed.questionsForDoctor.slice(0, 3).map((q) => String(q).slice(0, 180))
-          : offlineFallback.questionsForDoctor,
+        questionsForDoctor:
+          Array.isArray(parsed.questionsForDoctor) && parsed.questionsForDoctor.length
+            ? parsed.questionsForDoctor.slice(0, 3).map((q) => String(q).slice(0, 180))
+            : offlineFallback.questionsForDoctor,
         mapSearchQuery: String(parsed.mapSearchQuery || offlineFallback.mapSearchQuery).slice(0, 100),
       };
     } catch {

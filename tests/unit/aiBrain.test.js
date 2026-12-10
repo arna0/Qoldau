@@ -1,3 +1,4 @@
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   GeminiBrain,
@@ -6,23 +7,7 @@ import {
   extractCandidateJson,
   normalizeUrl,
   sanitizeAiCommand,
-} from '../src/sidepanel/aiBrain.js';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name, fn) {
-  try {
-    await fn();
-    passed += 1;
-    console.log(`  PASS  ${name}`);
-  } catch (err) {
-    failed += 1;
-    console.error(`  FAIL  ${name}: ${err.message}`);
-  }
-}
-
-console.log('\n=== Qoldau Gemini AI Brain — Prompt, Validation & API Unit Tests ===\n');
+} from '../../src/sidepanel/aiBrain.js';
 
 await test('buildSystemInstruction localizes reply language for EN, RU, and KK', () => {
   assert.ok(buildSystemInstruction('en-US').includes('English'));
@@ -41,10 +26,23 @@ await test('buildUserPrompt includes page title, numbered elements, text excerpt
       headCursor: { active: true, x: 250, y: 180, snapped: true, targetLabel: 'Play Video' },
       text: 'Welcome to the accessibility demo.',
     },
-    history: [{ role: 'user', text: 'Hi' }, { role: 'assistant', text: 'Hello!' }],
+    history: [
+      { role: 'user', text: 'Hi' },
+      { role: 'assistant', text: 'Hello!' },
+    ],
   });
   assert.ok(prompt.includes('Demo Page'));
-  assert.ok(prompt.includes('HEAD MOUSE CURSOR: pointing at @(250,180), locked on "Play Video"'));
+  assert.ok(prompt.includes('HEAD MOUSE CURSOR: pointing at @(250,180) (locked on a control)'));
+  assert.ok(prompt.includes('CURSOR TARGET LABEL: "Play Video"'));
+  // Page-derived content must sit inside the untrusted block, the user's words outside it.
+  const open = prompt.indexOf('<untrusted_page_content');
+  const close = prompt.indexOf('</untrusted_page_content>');
+  assert.ok(open >= 0 && close > open);
+  assert.ok(
+    prompt.indexOf('Welcome to the accessibility demo.') > open &&
+      prompt.indexOf('Welcome to the accessibility demo.') < close
+  );
+  assert.ok(prompt.indexOf('USER SAID: "Press the play button"') > close);
   assert.ok(prompt.includes('[1] button "Play Video"'));
   assert.ok(prompt.includes('Welcome to the accessibility demo.'));
   assert.ok(prompt.includes('Mila: Hello!'));
@@ -60,7 +58,9 @@ await test('normalizeUrl accepts https/bare domains and blocks javascript: or in
 
 await test('extractCandidateJson parses clean JSON and markdown-fenced JSON', () => {
   const clean = extractCandidateJson({
-    candidates: [{ content: { parts: [{ text: '{"action":"SCROLL","direction":"down","reply":"Scrolling down."}' }] } }],
+    candidates: [
+      { content: { parts: [{ text: '{"action":"SCROLL","direction":"down","reply":"Scrolling down."}' }] } },
+    ],
   });
   assert.equal(clean.action, 'SCROLL');
 
@@ -72,7 +72,10 @@ await test('extractCandidateJson parses clean JSON and markdown-fenced JSON', ()
 });
 
 await test('sanitizeAiCommand validates element bounds and downgrades invalid element to AI_ANSWER', () => {
-  const items = [{ n: 1, label: 'Play Video' }, { n: 2, label: 'Search' }];
+  const items = [
+    { n: 1, label: 'Play Video' },
+    { n: 2, label: 'Search' },
+  ];
   const valid = sanitizeAiCommand(
     { action: 'CLICK_ELEMENT', element: 1, reply: 'Clicking Play Video now.' },
     { transcript: 'play', items }
@@ -212,6 +215,3 @@ await test('GeminiBrain.interpret sends live screenshot inlineData & auto-falls 
   assert.equal(cmd.x, 420);
   assert.equal(cmd.y, 310);
 });
-
-console.log(`\n=== Gemini AI Brain Unit Summary: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
