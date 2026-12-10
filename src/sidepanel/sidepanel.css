@@ -2056,3 +2056,15 @@ select.frosted-input option {
 .profile-actions button {
   min-height: 44px;
 }
+
+/* Adaptive dwell status */
+.adaptive-dwell-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.adaptive-dwell-row .helper-text {
+  margin: 0;
+}

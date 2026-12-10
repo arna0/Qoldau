@@ -151,6 +151,13 @@ export const I18N = {
     gestureSmile: 'Smile',
     gestureOff: 'Off',
     dwellEnabledCheck: 'Auto-click by holding still (off when Gesture is Off)',
+    adaptiveDwellCheck: 'Adapt hold time to this person (learns from mistakes)',
+    adaptiveDwellOff: 'Off: hold time equals the chosen preset.',
+    adaptiveDwellOn: 'Now {ms} ms (preset {base} ms)',
+    adaptiveDwellStats: 'clicks: {clicks}, undone: {corrections}, near-misses: {struggles}',
+    adaptiveDwellReset: 'Reset learning',
+    adaptiveDwellLonger: 'Hold time raised to {ms} ms: a click was undone',
+    adaptiveDwellShorter: 'Hold time lowered to {ms} ms: you almost held long enough',
     parentTuningSummary: 'Parent & Tuning Settings',
     trackingPointTitle: 'Tracking Point',
     trackingPointHelper: 'Tracks where you look on the webpage. Tap Calibrate 5 Edges to lock exact screen aim.',
@@ -434,6 +441,13 @@ export const I18N = {
     gestureSmile: 'Улыбка',
     gestureOff: 'Выкл',
     dwellEnabledCheck: 'Авто-клик удержанием взгляда (выкл при Жест = Выкл)',
+    adaptiveDwellCheck: 'Подстраивать время удержания под человека (учится на ошибках)',
+    adaptiveDwellOff: 'Выключено: время удержания равно выбранному пресету.',
+    adaptiveDwellOn: 'Сейчас {ms} мс (пресет {base} мс)',
+    adaptiveDwellStats: 'кликов: {clicks}, отменено: {corrections}, почти попаданий: {struggles}',
+    adaptiveDwellReset: 'Сбросить обучение',
+    adaptiveDwellLonger: 'Время удержания увеличено до {ms} мс: клик был отменён',
+    adaptiveDwellShorter: 'Время удержания уменьшено до {ms} мс: вы почти удержали',
     parentTuningSummary: 'Настройки для родителей',
     trackingPointTitle: 'Точка слежения',
     trackingPointHelper: 'Отслеживает направление взгляда/головы. Нажмите «Калибровка 5 краёв» для точности.',
@@ -716,6 +730,13 @@ export const I18N = {
     gestureSmile: 'Күлімдеу',
     gestureOff: 'Өшіру',
     dwellEnabledCheck: 'Кідіртіп ұстау арқылы авто-басу',
+    adaptiveDwellCheck: 'Ұстау уақытын адамға бейімдеу (қателерден үйренеді)',
+    adaptiveDwellOff: 'Өшірулі: ұстау уақыты таңдалған пресетке тең.',
+    adaptiveDwellOn: 'Қазір {ms} мс (пресет {base} мс)',
+    adaptiveDwellStats: 'басу: {clicks}, болдырылмады: {corrections}, сәл жетпеді: {struggles}',
+    adaptiveDwellReset: 'Оқытуды қайта бастау',
+    adaptiveDwellLonger: 'Ұстау уақыты {ms} мс-ке ұзартылды: басу болдырылмады',
+    adaptiveDwellShorter: 'Ұстау уақыты {ms} мс-ке қысқартылды: сәл жетпеді',
     parentTuningSummary: 'Ата-ана баптаулары',
     trackingPointTitle: 'Бақылау нүктесі',
     trackingPointHelper: 'Көз немесе бас бағытын бақылайды. Дәлдік үшін 5 шетті калибрлеңіз.',
@@ -871,4 +892,9 @@ export function t(lang, key) {
 export function nextUiLang(currentLang) {
   const idx = UI_LANGS.indexOf(normalizeUiLang(currentLang));
   return UI_LANGS[(idx + 1) % UI_LANGS.length];
+}
+
+// Fill {name} placeholders: format('Now {ms} ms', { ms: 900 }) -> 'Now 900 ms'.
+export function format(template, vars = {}) {
+  return String(template).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }

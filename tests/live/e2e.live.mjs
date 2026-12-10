@@ -837,6 +837,87 @@ async function main() {
       await sleep(300);
     });
 
+    await runTest('15b. Adaptive dwell: undone click lengthens hold time, near-miss shortens it', async () => {
+      await clickInPanel(sidepanelPage, '#tab-head');
+      await sidepanelPage.evaluate(() => {
+        window.QoldauHead.setAlpha(0.95);
+        window.QoldauHead.setDwellMs(900);
+      });
+      await clickInPanel(sidepanelPage, '#adaptive-dwell-check');
+      const initial = await sidepanelPage.evaluate(() => ({
+        ms: window.QoldauHead.getDwellMs(),
+        state: window.QoldauHead.adaptiveDwell(),
+        status: document.getElementById('adaptive-dwell-status').textContent,
+      }));
+      assert.equal(initial.state.enabled, true);
+      assert.equal(initial.ms, 900);
+      assert.match(initial.status, /900/);
+
+      const target = await demoPage.evaluate(() => {
+        const rect = document.getElementById('magnet-target-btn').getBoundingClientRect();
+        return {
+          x: (rect.left + rect.width / 2) / window.innerWidth,
+          y: (rect.top + rect.height / 2) / window.innerHeight,
+        };
+      });
+
+      // 1) A dwell click, then "Back" within 4 s: the click counts as a mistake.
+      await demoPage.evaluate(() => history.pushState({}, '', '#adaptive-dwell'));
+      const clicked = await sidepanelPage.evaluate(async ({ x, y }) => {
+        const start = Date.now() + 2500; // past test 15's post-click cooldown on this button
+        let last = null;
+        for (let i = 0; i < 20; i += 1) {
+          const res = await window.QoldauHead.processSimulatedNose(x, y, start + i * 80);
+          if (res?.streamRes?.click?.clicked) return { ok: true };
+          last = res?.streamRes ? { h: res.streamRes.highlight, d: res.streamRes.dwell } : res;
+        }
+        return { ok: false, last };
+      }, target);
+      assert.equal(clicked.ok, true, `dwell click should fire: ${JSON.stringify(clicked.last)}`);
+      await clickInPanel(sidepanelPage, '#tab-voice');
+      await clickInPanel(sidepanelPage, '#go-back-btn');
+      await sleep(300);
+      const afterBack = await sidepanelPage.evaluate(() => ({
+        ms: window.QoldauHead.getDwellMs(),
+        state: window.QoldauHead.adaptiveDwell(),
+      }));
+      assert.equal(afterBack.state.corrections, 1);
+      assert.equal(afterBack.ms, 1000, 'hold time grows by 100 ms after an undone click');
+      assert.ok(!demoPage.url().includes('#adaptive-dwell'), 'Back returned the demo page to its previous URL');
+
+      // 2) Ring 70% full, slip off, come back and finish: hold time shrinks by 50 ms.
+      const struggle = await sidepanelPage.evaluate(async ({ x, y }) => {
+        const t0 = Date.now() + 8000; // well past the previous click's cooldown
+        const send = (nx, ny, t) => window.QoldauHead.processSimulatedNose(nx, ny, t);
+        for (let i = 0; i <= 9; i += 1) await send(x, y, t0 + i * 80); // ~720 ms of 1000
+        for (let i = 1; i <= 4; i += 1) await send(0.03, 0.97, t0 + 720 + i * 40);
+        let clickedAgain = false;
+        for (let i = 0; i < 20 && !clickedAgain; i += 1) {
+          const res = await send(x, y, t0 + 1000 + i * 80);
+          clickedAgain = Boolean(res?.streamRes?.click?.clicked);
+        }
+        return { clickedAgain, ms: window.QoldauHead.getDwellMs(), state: window.QoldauHead.adaptiveDwell() };
+      }, target);
+      assert.equal(struggle.clickedAgain, true);
+      assert.equal(struggle.state.struggles, 1, JSON.stringify(struggle.state));
+      assert.equal(struggle.ms, 950);
+
+      // 3) Choosing a preset restarts learning; switching off returns to the preset.
+      await clickInPanel(sidepanelPage, '#tab-head');
+      await clickInPanel(sidepanelPage, '.dwell-time-btn[data-dwell-ms="1500"]');
+      assert.equal(await sidepanelPage.evaluate(() => window.QoldauHead.getDwellMs()), 1500);
+      await clickInPanel(sidepanelPage, '#adaptive-dwell-check');
+      const off = await sidepanelPage.evaluate(() => window.QoldauHead.adaptiveDwell());
+      assert.equal(off.enabled, false);
+      // Leave the tracker as test 15 left it for the following tests.
+      await sidepanelPage.evaluate(() => {
+        window.QoldauHead.setDwellMs(1200);
+        window.QoldauHead.setAlpha(0.2);
+      });
+      await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
+      await sleep(200);
+    });
+
     await runTest('16. Critical Mode: Privacy Badge, Simulate Phase 1 dim overlay & voice "Cancel"', async () => {
       const privacyText = await sidepanelPage.evaluate(() => document.querySelector('.privacy-badge')?.innerText || '');
       assert.ok(

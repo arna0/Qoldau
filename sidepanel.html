@@ -500,6 +500,16 @@
               3.0s
             </button>
           </div>
+          <label class="toggle-check">
+            <input id="adaptive-dwell-check" type="checkbox" />
+            <span data-i18n="adaptiveDwellCheck">Adapt hold time to this person (learns from mistakes)</span>
+          </label>
+          <div class="adaptive-dwell-row">
+            <p id="adaptive-dwell-status" class="helper-text" aria-live="polite"></p>
+            <button id="adaptive-dwell-reset-btn" class="link-btn" type="button" data-i18n="adaptiveDwellReset" hidden>
+              Reset learning
+            </button>
+          </div>
         </div>
 
         <!-- Collapsible Parent & Fine-Tuning Drawer (keeps Child view clean & calm) -->

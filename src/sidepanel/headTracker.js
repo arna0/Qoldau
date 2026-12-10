@@ -44,6 +44,7 @@ export class HeadTrackingController {
     onCalibrationTick = () => {},
     onLog = () => {},
     onDwellClick = () => {},
+    onDwellUpdate = () => {},
     onFrameSample = () => {},
     onBeforeVideoPlay = () => {},
     onPermissionNeeded = () => {},
@@ -62,6 +63,7 @@ export class HeadTrackingController {
     this.onCalibrationTick = onCalibrationTick;
     this.onLog = onLog;
     this.onDwellClick = onDwellClick;
+    this.onDwellUpdate = onDwellUpdate;
     this.onFrameSample = onFrameSample;
     this.onBeforeVideoPlay = onBeforeVideoPlay;
     this.onPermissionNeeded = onPermissionNeeded;
@@ -449,7 +451,7 @@ export class HeadTrackingController {
           this.dwell.reset();
           this.lastDwellProgress = 0;
           this.onLog('HEAD', `GESTURE CLICK (${this.gesture.mode}) -> <${res.tag}> "${res.label}"`);
-          this.onDwellClick(res);
+          this.onDwellClick(res, { source: 'gesture', targetId: this.lastTargetId });
           return { ...g, clicked: true, click: res };
         }
         return { ...g, clicked: false };
@@ -943,6 +945,7 @@ export class HeadTrackingController {
         ? this.dwell.update(targetId, nowMs)
         : { progress: 0, shouldClick: false, targetId };
       this.lastDwellProgress = Math.max(dwellState.progress, this.lastGestureProgress || 0);
+      if (this.dwellEnabled) this.onDwellUpdate(targetId, dwellState.progress, nowMs);
       this.lastTargetId = targetId;
       this.lastSnappedLabel = response.label || null;
 
@@ -964,7 +967,7 @@ export class HeadTrackingController {
             'HEAD',
             `DWELL CLICK (${this.dwell.dwellMs}ms) -> <${clickOut.response.tag}> "${clickOut.response.label}"`
           );
-          this.onDwellClick(clickOut.response);
+          this.onDwellClick(clickOut.response, { source: 'dwell', targetId, nowMs });
         }
         return { highlight: response, dwell: dwellState, click: clickOut?.response };
       }

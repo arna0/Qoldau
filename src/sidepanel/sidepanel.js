@@ -31,11 +31,15 @@ import { createSecureSettingsStore } from './secureSettings.js';
 import { initCareNavigator } from './careNavigator.js';
 import { mountOnboarding } from './onboarding.js';
 import { initProfilesUI } from './profilesUI.js';
+import { initAdaptiveDwellUI } from './adaptiveDwellUI.js';
+import { ADAPTIVE_DWELL_STORAGE_KEY } from '../shared/adaptiveDwell.js';
 
 /** Set once the Care Navigator tab is initialised (see bottom of file). */
 let careNavigator = null;
 /** First-run setup guide (see bottom of file). */
 let onboarding = null;
+// Modules that render translated text themselves re-render on language change.
+const languageListeners = new Set();
 
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const tabPanels = {
@@ -322,6 +326,8 @@ async function executeNavigationBack() {
     }
     appendLog('TX', `chrome.tabs.goBack(Tab #${activeTab.id})`);
     await chrome.tabs.goBack(activeTab.id);
+    // Going back right after an auto-click means it was probably a mistake.
+    adaptiveDwellUI.corrected();
     setUIState('connected', 'Navigated back', 1800);
     appendLog('RX', 'NAV_BACK OK');
     return { ok: true };
@@ -746,6 +752,13 @@ function applyUiLanguage(langCode) {
     }
   });
   if (onboarding && !document.getElementById('onboarding-dialog')?.hidden) onboarding.render();
+  languageListeners.forEach((fn) => {
+    try {
+      fn(norm);
+    } catch {
+      // A module failing to re-render must not block the rest of the UI.
+    }
+  });
 
   // Refresh dynamic state labels so nothing stays in the previous language
   const curState = statusOrb?.dataset?.state || 'idle';
@@ -1423,10 +1436,22 @@ const headTracker = new HeadTrackingController({
     }
   },
   onLog: (kind, msg) => appendLog(kind, msg),
-  onDwellClick: (clickRes) => {
+  onDwellClick: (clickRes, meta = {}) => {
     setUIState('connected', `Dwell clicked: ${clickRes.label}`, 1600);
+    if (meta.source === 'dwell') adaptiveDwellUI.dwellClicked(meta.targetId, meta.nowMs);
+  },
+  onDwellUpdate: (targetId, progress, nowMs) => adaptiveDwellUI.observe(targetId, progress, nowMs),
+});
+
+const adaptiveDwellUI = initAdaptiveDwellUI({
+  tr,
+  appendLog,
+  applyEffectiveMs: (ms) => {
+    headTracker.setDwellMs(ms);
+    syncHubState({ dwellMs: headTracker.dwell.dwellMs });
   },
 });
+languageListeners.add(() => adaptiveDwellUI.render());
 
 async function toggleCameraTracking() {
   cameraToggleBtn.disabled = true;
@@ -1471,11 +1496,11 @@ window.addEventListener('pagehide', () => {
 
 function applyDwellTimeUI(ms) {
   const val = Math.max(400, Math.min(5000, Number(ms) || DEFAULT_UI_DWELL_MS));
-  headTracker.setDwellMs(val);
   dwellTimeButtons.forEach((btn) => {
     btn.setAttribute('aria-pressed', String(Number(btn.dataset.dwellMs) === val));
   });
-  syncHubState({ dwellMs: val });
+  // The preset is the starting point; adaptive dwell may fine-tune around it.
+  adaptiveDwellUI.setBase(val);
   return val;
 }
 
@@ -1566,7 +1591,9 @@ async function restoreHeadSettings() {
       'qoldauDwellEnabled',
       'qoldauDwellMs',
       'qoldauEdgeScrollEnabled',
+      ADAPTIVE_DWELL_STORAGE_KEY,
     ]);
+    adaptiveDwellUI.load(stored?.[ADAPTIVE_DWELL_STORAGE_KEY]);
     if (typeof stored?.qoldauSmoothingAlpha === 'number') {
       smoothingSlider.value = String(stored.qoldauSmoothingAlpha);
       headTracker.setSmoothingAlpha(stored.qoldauSmoothingAlpha);
@@ -1942,6 +1969,8 @@ window.QoldauHead = {
   },
   setDwellEnabled: (on) => applyDwellEnabledUI(on),
   setDwellMs: (ms) => applyDwellTimeUI(ms),
+  getDwellMs: () => headTracker.dwell.dwellMs,
+  adaptiveDwell: () => adaptiveDwellUI.model.toJSON(),
   setEdgeScrollEnabled: (on) => applyEdgeScrollUI(on),
   setControlMode: (mode) => applyControlModeUI(mode),
   setPaused: (paused) => applyPausedUI(paused),
@@ -2156,7 +2185,7 @@ onboarding = mountOnboarding({
 });
 document.getElementById('open-guide-btn')?.addEventListener('click', () => onboarding.open());
 
-initProfilesUI({
+const profilesUI = initProfilesUI({
   tr,
   appendLog,
   beforeSwitch: async () => {
@@ -2164,6 +2193,7 @@ initProfilesUI({
     if (voiceAssistant.enabled) voiceAssistant.stop();
   },
 });
+if (profilesUI) languageListeners.add(() => profilesUI.render());
 
 restoreSavedLanguage().then(async () => {
   if (await onboarding.shouldAutoOpen()) onboarding.open();

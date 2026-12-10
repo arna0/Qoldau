@@ -1622,7 +1622,10 @@ export class DwellClickTracker {
     const val = Number(dwellMs);
     if (!Number.isFinite(val)) return;
     this.dwellMs = Math.max(400, Math.min(5000, Math.round(val)));
-    this.reset();
+    // Restart the current lock but keep the post-click cooldown, so a new hold
+    // time (preset or adaptive) can never cause an instant double click.
+    this.currentTargetId = null;
+    this.lockStartTs = 0;
   }
 
   update(targetId, nowMs = Date.now()) {
