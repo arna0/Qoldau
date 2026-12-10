@@ -1631,6 +1631,121 @@ async function main() {
       );
     });
 
+    await runTest(
+      '21j. On-screen keyboard: opens on a head-pointer click in a field, types, suggests, submits',
+      async () => {
+        await demoPage.bringToFront();
+        await demoPage.evaluate(() => {
+          window.scrollTo(0, 0);
+          const input = document.getElementById('search-input');
+          input.value = '';
+          input.blur();
+        });
+        const kbState = () =>
+          demoPage.evaluate(() => {
+            const kb = document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-kb');
+            return {
+              visible: Boolean(kb && !kb.hidden),
+              lang: kb?.querySelector('[data-action="lang"]')?.textContent || '',
+              chips: [...(kb?.querySelectorAll('.qoldau-kb-chip') || [])].map((c) => c.textContent),
+              top: kb ? kb.getBoundingClientRect().top / window.innerHeight : 1,
+            };
+          });
+        const keyPoint = (selector) =>
+          demoPage.evaluate((sel) => {
+            const el = document.getElementById('qoldau-overlay-host').shadowRoot.querySelector(sel);
+            const r = el.getBoundingClientRect();
+            return {
+              normX: (r.left + r.width / 2) / window.innerWidth,
+              normY: (r.top + r.height / 2) / window.innerHeight,
+              x: r.left + r.width / 2,
+              y: r.top + r.height / 2,
+            };
+          }, selector);
+        // Point the head cursor at something and dwell-click it (same messages the tracker sends).
+        const pointerClick = async (pt) => {
+          const snap = await sendCommand(sidepanelPage, {
+            type: 'HIGHLIGHT_NEAREST',
+            normX: pt.normX,
+            normY: pt.normY,
+          });
+          assert.equal(snap.snapped, true, `pointer should snap at ${JSON.stringify(pt)}`);
+          const res = await sendCommand(sidepanelPage, { type: 'TRIGGER_MAGNET_CLICK' });
+          assert.equal(res.clicked, true);
+          return { snap, res };
+        };
+        const inputValue = () => demoPage.evaluate(() => document.getElementById('search-input').value);
+
+        // 1) Selecting the field with the head pointer opens the keyboard.
+        const field = await demoPage.evaluate(() => {
+          const r = document.getElementById('search-input').getBoundingClientRect();
+          return { normX: (r.left + 30) / window.innerWidth, normY: (r.top + r.height / 2) / window.innerHeight };
+        });
+        const { res: fieldClick } = await pointerClick(field);
+        assert.equal(fieldClick.isInput, true);
+        let st = await kbState();
+        assert.equal(st.visible, true, 'keyboard opens automatically');
+        while (!st.lang.includes('EN')) {
+          await pointerClick(await keyPoint('[data-action="lang"]'));
+          st = await kbState();
+        }
+
+        // 2) Type "mu" by pointing at keys: first letter is capitalized automatically.
+        await pointerClick(await keyPoint('[data-char="m"]'));
+        const { snap: uSnap } = await pointerClick(await keyPoint('[data-char="u"]'));
+        assert.equal(uSnap.label, 'u');
+        assert.equal(await inputValue(), 'Mu');
+        st = await kbState();
+        assert.ok(st.chips.includes('Music'), `suggestions: ${st.chips}`);
+
+        // 3) Pick the suggestion, then a real mouse click on a key also types.
+        await pointerClick(await keyPoint('.qoldau-kb-chip'));
+        assert.equal(await inputValue(), 'Music ');
+        const vKey = await keyPoint('[data-char="v"]');
+        await demoPage.mouse.click(vKey.x, vKey.y);
+        assert.equal(await inputValue(), 'Music v', 'a real mouse click on a key types too');
+        await pointerClick(await keyPoint('[data-action="backspace"]'));
+        assert.equal(await inputValue(), 'Music ');
+
+        if (process.env.QOLDAU_SHOTS) {
+          await demoPage.screenshot({ path: path.join(process.env.QOLDAU_SHOTS, 'keyboard.png') });
+        }
+
+        // 4) Page controls hidden under the keyboard are not pointer targets.
+        const under = await sendCommand(sidepanelPage, { type: 'HIGHLIGHT_NEAREST', normX: 0.5, normY: 0.97 });
+        assert.equal(under.snapped, true);
+        const keyLabels = await demoPage.evaluate(() =>
+          [...document.getElementById('qoldau-overlay-host').shadowRoot.querySelectorAll('.qoldau-kb [data-kb]')].map(
+            (k) => k.getAttribute('aria-label') || k.textContent
+          )
+        );
+        assert.ok(keyLabels.includes(under.label), `snapped to "${under.label}", expected a keyboard key`);
+
+        // 5) Enter submits the form; the word counter reaches the report.
+        const submitsBefore = await demoPage.evaluate(() => window.__TEST_EVENTS__.formSubmits);
+        await pointerClick(await keyPoint('[data-action="enter"]'));
+        await sleep(200);
+        assert.equal(await demoPage.evaluate(() => window.__TEST_EVENTS__.formSubmits), submitsBefore + 1);
+        const typed = await sidepanelPage.evaluate(
+          async () => (await window.QoldauReport.summary(1)).totals.typedWords
+        );
+        assert.ok(typed >= 1, `typedWords=${typed}`);
+
+        // 6) The side panel button closes it; stopping the head pointer also hides it.
+        await clickInPanel(sidepanelPage, '#tab-head');
+        await clickInPanel(sidepanelPage, '#keyboard-toggle-btn');
+        await sleep(150);
+        assert.equal((await kbState()).visible, false);
+        assert.equal(await sidepanelPage.$eval('#keyboard-toggle-btn', (b) => b.getAttribute('aria-pressed')), 'false');
+        await sendCommand(sidepanelPage, { type: 'KEYBOARD', action: 'show', lang: 'kk-KZ' });
+        st = await kbState();
+        assert.equal(st.visible, true);
+        assert.ok(st.lang.includes('KZ'));
+        await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
+        assert.equal((await kbState()).visible, false);
+      }
+    );
+
     await runTest('21f. Side panel passes an axe-core WCAG 2.1 AA audit (dark & light themes)', async () => {
       const axeSource = fs.readFileSync(path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
       await sidepanelPage.evaluate(axeSource);

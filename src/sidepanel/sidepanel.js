@@ -389,6 +389,9 @@ async function handleVoiceCommand(cmd) {
     case 'NAV_BACK':
       return executeNavigationBack();
 
+    case 'KEYBOARD':
+      return toggleKeyboard(cmd.action || 'toggle');
+
     case 'NAV_NEW_TAB': {
       try {
         await chrome.tabs.create({});
@@ -1692,6 +1695,28 @@ function switchTab(tabName) {
   if (tabName === 'care') usageReport?.render();
 }
 
+// On-screen keyboard on the web page (content script), opened from here or by voice.
+const keyboardToggleBtn = document.getElementById('keyboard-toggle-btn');
+const keyboardAutoCheck = document.getElementById('keyboard-auto-check');
+
+async function toggleKeyboard(action = 'toggle') {
+  return runTabCommand({ type: 'KEYBOARD', action, lang: currentUiLang }, `KEYBOARD(${action})`, ({ response }) => {
+    keyboardToggleBtn?.setAttribute('aria-pressed', String(Boolean(response.visible)));
+    appendLog('RX', `KEYBOARD ${response.visible ? 'shown' : 'hidden'} (${response.lang})`);
+  });
+}
+
+keyboardToggleBtn?.addEventListener('click', () => toggleKeyboard('toggle'));
+keyboardAutoCheck?.addEventListener('change', () => {
+  chrome.storage.local.set({ qoldauKeyboardAuto: keyboardAutoCheck.checked }).catch(() => {});
+});
+chrome.storage.local
+  .get('qoldauKeyboardAuto')
+  .then((stored) => {
+    if (keyboardAutoCheck) keyboardAutoCheck.checked = stored?.qoldauKeyboardAuto !== false;
+  })
+  .catch(() => {});
+
 // One "active minute" for every minute the camera pointer or voice is on.
 setInterval(() => {
   if ((headTracker.running && !headTracker.paused) || voiceAssistant.enabled) usageStats.record('activeMinutes');
@@ -2082,8 +2107,13 @@ testAlertBtn.addEventListener('click', async () => {
 });
 
 // Listen for global Ctrl+Shift+S command from background.js & permission updates from permissions.html
-chrome.runtime.onMessage.addListener((message) => {
+chrome.runtime.onMessage.addListener((message, sender) => {
   if (!message || typeof message !== 'object') return false;
+  // Content scripts may only report words typed on the on-screen keyboard.
+  if (message.type === MSG.USAGE_RECORD) {
+    if (sender?.tab && message.metric === 'typedWords') usageStats.record('typedWords');
+    return false;
+  }
   if (message.type === 'GLOBAL_CRITICAL_HOTKEY') {
     syncSafetySettingsFromInputs();
     criticalMode.enterCheckin({

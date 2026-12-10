@@ -31,6 +31,7 @@ export const PROFILE_KEYS = Object.freeze([
   'qoldauAdaptiveDwell',
   'qoldauUsageStats',
   'qoldauAacBoard',
+  'qoldauKeyboardAuto',
 ]);
 
 const DEFAULT_ID = 'default';

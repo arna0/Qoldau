@@ -492,6 +492,19 @@ export function parseVoiceCommand(rawText, { numbersVisible = false } = {}) {
     return { type: 'SLEEP', raw: originalTrimmed };
   }
 
+  // 2b. On-screen keyboard ("keyboard", "закрой клавиатуру", "пернетақтаны жап")
+  const kbWord = '(?:keyboard|key board|клавиатур[аыуе]?|пернетақта(?:ны)?)';
+  if (
+    new RegExp(
+      `(?:^|\\s)(?:close|hide|remove|закрой|закрыть|убери|скрой|спрячь|жап|жасыр)\\s+${kbWord}(?=\\s|$)|(?:^|\\s)${kbWord}\\s+(?:off|close|жап|жасыр)(?=\\s|$)`
+    ).test(text)
+  ) {
+    return { type: 'KEYBOARD', action: 'hide', raw: originalTrimmed };
+  }
+  if (new RegExp(`(?:^|\\s)${kbWord}(?=\\s|$)`).test(text) && text.split(' ').length <= 4) {
+    return { type: 'KEYBOARD', action: 'show', raw: originalTrimmed };
+  }
+
   // 3. Explicit Click / Open [number] BEFORE Show Numbers so "click number 5" or "number 3" never triggers SHOW_NUMBERS!
   const clickPrefixMatch = text.match(
     /(?:^|\s)(?:click|clicked|clique|clock|quick|clip|flick|kick|tick|open|press|select|choose|tap|pick|hit|push|go to|number|жми|нажми|нажать|нажимать|открой|открыть|клик|кликни|тыкни|выбери|выбрать|номер|бас|басып|аш|таңда)\s+(?:number\s+|номер\s+|нөмір\s+)?(.+)$/i

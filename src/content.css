@@ -678,3 +678,117 @@
   right: 0;
   transform: none;
 }
+
+/* ===================== On-screen keyboard ===================== */
+.qoldau-kb {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: 1100px;
+  box-sizing: border-box;
+  padding: 10px 12px 12px;
+  background: #0a140d;
+  border: 3px solid #c7f03d;
+  border-bottom: none;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.45);
+  color: #f4f8f3;
+  font:
+    600 20px/1.1 system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  pointer-events: auto !important;
+  z-index: 6;
+}
+.qoldau-kb[hidden] {
+  display: none !important;
+}
+.qoldau-kb-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  margin-bottom: 8px;
+}
+.qoldau-kb-suggest {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+}
+.qoldau-kb-hint {
+  flex: 1;
+  color: #dcf78b;
+  font-size: 16px;
+}
+.qoldau-kb-hint:empty {
+  display: none;
+}
+.qoldau-kb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qoldau-kb-row {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.qoldau-kb-key {
+  all: unset;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 96px;
+  height: 58px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #1b3023;
+  border: 2px solid #3d5a47;
+  color: #f4f8f3;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  pointer-events: auto !important;
+}
+.qoldau-kb-key:hover {
+  background: #26402f;
+  border-color: #c7f03d;
+}
+.qoldau-kb-key[aria-pressed='true'] {
+  background: #c7f03d;
+  color: #0a140d;
+}
+.qoldau-kb-wide {
+  flex-grow: 1.5;
+  max-width: 140px;
+  font-size: 18px;
+}
+.qoldau-kb-space {
+  flex-grow: 5;
+  max-width: none;
+  font-size: 16px;
+  color: #c7d5c9;
+}
+.qoldau-kb-enter {
+  background: #4f772d;
+  border-color: #9ad632;
+}
+.qoldau-kb-chip {
+  flex: 1 1 0;
+  max-width: none;
+  height: 52px;
+  background: #24331a;
+  border-color: #9ad632;
+  color: #dcf78b;
+  font-size: 19px;
+}
+.qoldau-kb-close {
+  flex: 0 0 64px;
+  height: 52px;
+  background: #3a1d1d;
+  border-color: #b85c5c;
+}

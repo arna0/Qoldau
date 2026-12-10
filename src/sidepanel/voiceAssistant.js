@@ -22,6 +22,8 @@ export const SUPPORTED_LANGUAGES = {
       pressed: 'Clicked',
       back: 'Going back',
       typed: 'Text entered',
+      keyboardShown: 'Keyboard open',
+      keyboardHidden: 'Keyboard closed',
       notUnderstood: 'Say that again',
       confirm: (summary) => `Please confirm: ${summary}. Say yes or no.`,
       cancelled: 'Cancelled',
@@ -42,6 +44,8 @@ export const SUPPORTED_LANGUAGES = {
       pressed: 'Нажато',
       back: 'Назад',
       typed: 'Текст введён',
+      keyboardShown: 'Клавиатура открыта',
+      keyboardHidden: 'Клавиатура закрыта',
       notUnderstood: 'Повтори команду',
       confirm: (summary) => `Подтвердите: ${summary}. Скажите да или нет.`,
       cancelled: 'Отменено',
@@ -61,6 +65,8 @@ export const SUPPORTED_LANGUAGES = {
       pressed: 'Басылды',
       back: 'Артқа',
       typed: 'Мәтін енгізілді',
+      keyboardShown: 'Пернетақта ашылды',
+      keyboardHidden: 'Пернетақта жабылды',
       notUnderstood: 'Қайталап айтыңыз',
       confirm: (summary) => `Растаңыз: ${summary}. Иә немесе жоқ деңіз.`,
       cancelled: 'Тоқтатылды',
@@ -779,6 +785,7 @@ export class JarvisVoiceAssistant {
         local.type === 'CLICK_NUMBER' ||
         local.type === 'SHOW_NUMBERS' ||
         local.type === 'HIDE_NUMBERS' ||
+        local.type === 'KEYBOARD' ||
         (local.type === 'TRIGGER_MAGNET_CLICK' && this.isHeadCursorActive()))
     ) {
       return local;
@@ -912,6 +919,9 @@ export class JarvisVoiceAssistant {
         else if (!reply && cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
         else if (!reply && cmd.type === 'NAV_BACK') reply = prompts.back;
         else if (!reply && cmd.type === 'TYPE_TEXT') reply = prompts.typed;
+        else if (!reply && cmd.type === 'KEYBOARD') {
+          reply = outcome?.result?.response?.visible ? prompts.keyboardShown : prompts.keyboardHidden;
+        }
 
         if (reply) {
           await this.speak(reply, { returnToMode: 'listening' });

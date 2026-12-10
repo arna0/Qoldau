@@ -2116,3 +2116,15 @@ select.frosted-input option {
   gap: 8px;
   align-items: center;
 }
+
+/* Typing & talking card */
+.typing-card h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.typing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}

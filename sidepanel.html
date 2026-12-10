@@ -512,6 +512,23 @@
           </div>
         </div>
 
+        <div id="typing-card" class="frosted-card typing-card">
+          <h2 data-i18n="typingTitle">Typing &amp; talking on the page</h2>
+          <p class="helper-text" data-i18n="typingHelper">
+            Big keys and a phrase board appear at the bottom of the web page, so the head pointer can reach them.
+          </p>
+          <div class="typing-actions">
+            <button id="keyboard-toggle-btn" class="soft-btn btn-with-icon" type="button" aria-pressed="false">
+              <span aria-hidden="true">⌨</span>
+              <span data-i18n="kbToggleBtn">Keyboard</span>
+            </button>
+          </div>
+          <label class="toggle-check">
+            <input id="keyboard-auto-check" type="checkbox" checked />
+            <span data-i18n="kbAutoCheck">Open the keyboard when I select a text field with the head pointer</span>
+          </label>
+        </div>
+
         <!-- Collapsible Parent & Fine-Tuning Drawer (keeps Child view clean & calm) -->
         <details class="frosted-card help-card tuning-drawer">
           <summary class="help-summary" data-i18n="parentTuningSummary">Parent &amp; Tuning Settings</summary>

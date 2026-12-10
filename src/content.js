@@ -7,6 +7,7 @@ import { resolveBadgePositions } from './content/hints.js';
 import { ContentDwellController, SafeCornerHoldDetector, SmoothAutoScroller } from './content/dwell.js';
 import { QoldauFloatingHud } from './content/hud.js';
 import { ContentSosBanner } from './content/sos.js';
+import { OnScreenKeyboard } from './content/keyboard.js';
 import { MSG, PORT_NAMES } from './shared/settings.js';
 import {
   HOST_ID,
@@ -80,6 +81,24 @@ import {
   // Modular controllers (HUD, Fail-Safe SOS, Dwell, Safe-Corner Pause, Smooth Auto-Scroll, Port)
   let floatingHud = null;
   let sosBanner = null;
+  let keyboard = null;
+  // Open the on-screen keyboard when a text field is clicked with the head pointer.
+  let keyboardAuto = true;
+  try {
+    chrome.storage?.local?.get('qoldauKeyboardAuto').then(
+      (s) => {
+        if (typeof s?.qoldauKeyboardAuto === 'boolean') keyboardAuto = s.qoldauKeyboardAuto;
+      },
+      () => {}
+    );
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area === 'local' && typeof changes.qoldauKeyboardAuto?.newValue === 'boolean') {
+        keyboardAuto = changes.qoldauKeyboardAuto.newValue;
+      }
+    });
+  } catch {
+    // Storage is optional in this context
+  }
   let contentPort = null;
   let portReconnectTimer = null;
   let hubSyncState = {
@@ -329,6 +348,17 @@ import {
       onCancel: (source) => dispatchHubAction('CANCEL_SOS', { source }),
       onToggleMute: () => dispatchHubAction('MUTE_SOS'),
       onEscalate: () => dispatchHubAction('TRIGGER_SOS', { immediate: true, reason: 'Check-in timeout' }),
+    });
+
+    // 9. On-screen keyboard (head-pointer friendly, EN / RU / KZ)
+    keyboard = new OnScreenKeyboard(rootLayer, {
+      getTarget: () => resolveKeyboardTarget(),
+      onSubmit: (el) => submitInputElement(el),
+      onWord: () => reportUsage('typedWords'),
+      getLang: () => hubSyncState.lang,
+      onVisibility: () => {
+        cachedInteractiveItems = null;
+      },
     });
 
     shadowRoot.append(styleEl, rootLayer);
@@ -910,6 +940,63 @@ import {
     return null;
   }
 
+  // Press Enter in a field: key events, then the form's submit or a nearby search button.
+  function submitInputElement(inputEl) {
+    const enterInit = {
+      key: 'Enter',
+      code: 'Enter',
+      keyCode: 13,
+      which: 13,
+      bubbles: true,
+      cancelable: true,
+    };
+    const keydownNotCanceled = inputEl.dispatchEvent(new KeyboardEvent('keydown', enterInit));
+    inputEl.dispatchEvent(new KeyboardEvent('keypress', enterInit));
+    inputEl.dispatchEvent(new KeyboardEvent('keyup', enterInit));
+
+    if (keydownNotCanceled && inputEl.form) {
+      if (typeof inputEl.form.requestSubmit === 'function') {
+        inputEl.form.requestSubmit();
+      } else {
+        inputEl.form.submit();
+      }
+    } else if (keydownNotCanceled) {
+      // SPA fallback (e.g., YouTube/Google custom search widgets without native form submit)
+      const container = inputEl.closest('form, [role="search"], header, div') || document;
+      const submitBtn = container.querySelector(
+        'button[type="submit"], button[aria-label*="Search" i], button[aria-label*="Поиск" i], button[aria-label*="Іздеу" i]'
+      );
+      if (submitBtn && submitBtn !== inputEl && isElementVisibleInViewport(submitBtn)) {
+        triggerRealisticClick(submitBtn);
+      }
+    }
+  }
+
+  // The page field the on-screen keyboard types into: the focused field, else the last one selected.
+  function resolveKeyboardTarget() {
+    const focused = deepActiveElement();
+    if (focused && isEditableElement(focused)) {
+      activeInput = focused;
+      return activeInput;
+    }
+    if (activeInput && activeInput.isConnected && isEditableElement(activeInput)) return activeInput;
+    return null;
+  }
+
+  function deepActiveElement() {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  }
+
+  function reportUsage(metric) {
+    try {
+      chrome.runtime.sendMessage({ type: MSG.USAGE_RECORD, metric })?.catch?.(() => {});
+    } catch {
+      // Extension context may be reloading
+    }
+  }
+
   function handleTypeText(text, submit = false, append = false, { fromAI = false } = {}) {
     const inputEl = resolveTargetInput();
     if (!inputEl) {
@@ -962,34 +1049,7 @@ import {
 
     let submitted = false;
     if (submit) {
-      const enterInit = {
-        key: 'Enter',
-        code: 'Enter',
-        keyCode: 13,
-        which: 13,
-        bubbles: true,
-        cancelable: true,
-      };
-      const keydownNotCanceled = inputEl.dispatchEvent(new KeyboardEvent('keydown', enterInit));
-      inputEl.dispatchEvent(new KeyboardEvent('keypress', enterInit));
-      inputEl.dispatchEvent(new KeyboardEvent('keyup', enterInit));
-
-      if (keydownNotCanceled && inputEl.form) {
-        if (typeof inputEl.form.requestSubmit === 'function') {
-          inputEl.form.requestSubmit();
-        } else {
-          inputEl.form.submit();
-        }
-      } else if (keydownNotCanceled) {
-        // SPA fallback (e.g., YouTube/Google custom search widgets without native form submit)
-        const container = inputEl.closest('form, [role="search"], header, div') || document;
-        const submitBtn = container.querySelector(
-          'button[type="submit"], button[aria-label*="Search" i], button[aria-label*="Поиск" i], button[aria-label*="Іздеу" i]'
-        );
-        if (submitBtn && submitBtn !== inputEl && isElementVisibleInViewport(submitBtn)) {
-          triggerRealisticClick(submitBtn);
-        }
-      }
+      submitInputElement(inputEl);
       submitted = true;
     }
 
@@ -1007,7 +1067,10 @@ import {
   // =========================================================================
 
   function findNearestInteractive(px, py, radiusPx = MAGNET_RADIUS_PX) {
-    const items = scanVisibleInteractiveElements({ useCache: true });
+    let items = scanVisibleInteractiveElements({ useCache: true });
+    if (keyboard?.visible) {
+      items = [...keyboard.targets(), ...items.filter((item) => !keyboard.covers(item.rect))];
+    }
     const releaseRadiusPx = Math.max(radiusPx, MAGNET_RELEASE_RADIUS_PX);
     let best = null;
     let bestEdgeDist = Infinity;
@@ -1333,6 +1396,14 @@ import {
       return { status: 'NO_TARGET', clicked: false };
     }
 
+    if (keyboard?.owns(target)) {
+      updateDwellRing(0);
+      const label = target.getAttribute('aria-label') || target.textContent || '';
+      const res = keyboard.activate(target);
+      if (!keyboard.visible) magnetTarget = null;
+      return { status: 'OK', clicked: true, tag: 'kbd', label, keyboard: res };
+    }
+
     const editable = isEditableElement(target);
     const label = getAccessibleLabel(target);
 
@@ -1355,6 +1426,12 @@ import {
 
     triggerRealisticClick(target);
 
+    if (editable && keyboardAuto && keyboard && !keyboard.visible) {
+      keyboard.show(hubSyncState.lang);
+    } else if (editable && keyboard?.visible) {
+      keyboard.refreshSuggestions();
+    }
+
     return {
       status: 'OK',
       clicked: true,
@@ -1365,6 +1442,7 @@ import {
   }
 
   function handleHideCursor() {
+    keyboard?.hide();
     magnetTarget = null;
     cursorInitialized = false;
     smoothAutoScroller.stop();
@@ -1530,6 +1608,16 @@ import {
 
       case 'HIDE_CURSOR': {
         sendResponse(handleHideCursor());
+        return false;
+      }
+
+      case 'KEYBOARD': {
+        ensureOverlay();
+        const action = message.action || 'toggle';
+        if (action === 'show') keyboard.show(message.lang);
+        else if (action === 'hide') keyboard.hide();
+        else keyboard.toggle(message.lang);
+        sendResponse({ status: 'OK', visible: keyboard.visible, lang: keyboard.lang });
         return false;
       }
 
