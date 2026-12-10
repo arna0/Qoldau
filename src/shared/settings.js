@@ -57,6 +57,7 @@ export const MSG = Object.freeze({
   TRACKING_FRAME: 'TRACKING_FRAME',
   HUD_STATE_SYNC: 'HUD_STATE_SYNC',
   SETTINGS_UPDATED: 'SETTINGS_UPDATED',
+  PROFILE_SWITCHED: 'PROFILE_SWITCHED',
 
   // Content -> Hub actions (HUD pills, safe-corner pause, SOS confirmation)
   CONTENT_ACTION: 'CONTENT_ACTION',

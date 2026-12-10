@@ -2021,3 +2021,38 @@ select.frosted-input option {
 .onboarding-nav button[hidden] + button {
   grid-column: 1 / -1;
 }
+
+/* User profiles */
+.profile-card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+}
+
+.profile-label {
+  font-weight: 700;
+  font-size: calc(14px * var(--scale));
+  color: var(--text-white);
+}
+
+.profile-select,
+.profile-name-input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 12px;
+  background: var(--glass-input);
+  color: var(--text-white);
+  font: inherit;
+  font-size: calc(15px * var(--scale));
+}
+
+.profile-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.profile-actions button {
+  min-height: 44px;
+}

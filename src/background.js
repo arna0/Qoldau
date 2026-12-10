@@ -377,6 +377,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
 
+  if (message.type === MSG.PROFILE_SWITCHED) {
+    hydrateHubStateFromStorage().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
   if (message.type === MSG.GET_HUB_STATE) {
     sendResponse(buildHudSyncPayload());
     return false;

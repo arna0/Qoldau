@@ -1440,6 +1440,61 @@ async function main() {
       }
     );
 
+    await runTest('21h. Profiles keep separate settings per child and switch cleanly', async () => {
+      const isLight = () => sidepanelPage.evaluate(() => document.body.classList.contains('light-theme'));
+      const waitReload = async () => {
+        await sidepanelPage.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 8000 });
+        await sidepanelPage.waitForFunction(() => document.querySelectorAll('#profile-select option').length > 0, {
+          timeout: 5000,
+        });
+        await sleep(400);
+        await clickInPanel(sidepanelPage, '#tab-head');
+      };
+      await clickInPanel(sidepanelPage, '#tab-head');
+      assert.equal(await isLight(), false, 'Default profile starts in dark theme');
+
+      // Create "Aru": the panel reloads into a fresh profile with factory settings.
+      await sidepanelPage.evaluate(() => {
+        document.getElementById('profile-name-input').value = 'Aru';
+      });
+      await Promise.all([waitReload(), clickInPanel(sidepanelPage, '#profile-add-btn')]);
+      const afterAdd = await sidepanelPage.evaluate(() => ({
+        names: [...document.querySelectorAll('#profile-select option')].map((o) => o.textContent),
+        selected: document.getElementById('profile-select').selectedOptions[0]?.textContent,
+      }));
+      assert.deepEqual(afterAdd.names, ['Default', 'Aru']);
+      assert.equal(afterAdd.selected, 'Aru');
+
+      // Aru prefers the light theme.
+      await clickInPanel(sidepanelPage, '#theme-toggle-btn');
+      await sleep(200);
+      assert.equal(await isLight(), true);
+
+      // Back to Default: dark again.
+      const switchTo = async (name) => {
+        await Promise.all([
+          waitReload(),
+          sidepanelPage.evaluate((n) => {
+            const sel = document.getElementById('profile-select');
+            sel.value = [...sel.options].find((o) => o.textContent === n).value;
+            sel.dispatchEvent(new Event('change'));
+          }, name),
+        ]);
+      };
+      await switchTo('Default');
+      assert.equal(await isLight(), false, 'Default keeps its own dark theme');
+      await switchTo('Aru');
+      assert.equal(await isLight(), true, 'Aru keeps the light theme');
+
+      // Deleting the active profile moves back to Default and removes Aru.
+      await Promise.all([waitReload(), clickInPanel(sidepanelPage, '#profile-delete-btn')]);
+      const names = await sidepanelPage.evaluate(() =>
+        [...document.querySelectorAll('#profile-select option')].map((o) => o.textContent)
+      );
+      assert.deepEqual(names, ['Default']);
+      assert.equal(await isLight(), false);
+    });
+
     await runTest('21f. Side panel passes an axe-core WCAG 2.1 AA audit (dark & light themes)', async () => {
       const axeSource = fs.readFileSync(path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
       await sidepanelPage.evaluate(axeSource);

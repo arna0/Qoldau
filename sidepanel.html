@@ -324,6 +324,32 @@
           <span id="face-lock-badge" class="mini-chip" data-locked="false" data-i18n="noFace">No Face</span>
         </div>
 
+        <div id="profile-card" class="frosted-card profile-card">
+          <label for="profile-select" class="profile-label" data-i18n="profileTitle">Who is using Qoldau?</label>
+          <select id="profile-select" class="profile-select"></select>
+          <div class="profile-row">
+            <input
+              id="profile-name-input"
+              class="profile-name-input"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              data-i18n-placeholder="profileNamePlaceholder"
+              placeholder="Name, e.g. Aru"
+              aria-labelledby="profile-name-label"
+            />
+            <span id="profile-name-label" class="visually-hidden" data-i18n="profileNameLabel">Profile name</span>
+          </div>
+          <div class="profile-actions">
+            <button id="profile-add-btn" class="soft-btn" type="button" data-i18n="profileAdd">Add new</button>
+            <button id="profile-rename-btn" class="soft-btn" type="button" data-i18n="profileRename">Rename</button>
+            <button id="profile-delete-btn" class="soft-btn" type="button" data-i18n="profileDelete">Delete</button>
+          </div>
+          <p class="helper-text" data-i18n="profileHelper">
+            Each profile keeps its own calibration, sensitivity, dwell time, gestures, language and notes.
+          </p>
+        </div>
+
         <button id="camera-toggle-btn" class="gradient-cta-btn" type="button" data-active="false">
           <span id="camera-toggle-label" data-i18n="startCamera">START CAMERA</span>
         </button>

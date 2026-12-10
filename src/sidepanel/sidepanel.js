@@ -30,6 +30,7 @@ import { AI_SECRET_FIELDS, SAFETY_SECRET_FIELDS } from '../shared/secretStore.js
 import { createSecureSettingsStore } from './secureSettings.js';
 import { initCareNavigator } from './careNavigator.js';
 import { mountOnboarding } from './onboarding.js';
+import { initProfilesUI } from './profilesUI.js';
 
 /** Set once the Care Navigator tab is initialised (see bottom of file). */
 let careNavigator = null;
@@ -2154,6 +2155,15 @@ onboarding = mountOnboarding({
   },
 });
 document.getElementById('open-guide-btn')?.addEventListener('click', () => onboarding.open());
+
+initProfilesUI({
+  tr,
+  appendLog,
+  beforeSwitch: async () => {
+    if (headTracker.running) await headTracker.stop();
+    if (voiceAssistant.enabled) voiceAssistant.stop();
+  },
+});
 
 restoreSavedLanguage().then(async () => {
   if (await onboarding.shouldAutoOpen()) onboarding.open();
