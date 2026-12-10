@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Qoldau \u2014 Chrome Extension (MV3) enabling hands-free web browsing via Gemini AI voice commands and local between-eyes head-tracking with gesture click.",
+  "description": "Qoldau — Chrome Extension (MV3) enabling hands-free web browsing via Gemini AI voice commands and local between-eyes head-tracking with gesture click.",
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build",
@@ -23,6 +23,7 @@
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.0",
+    "happy-dom": "^15.11.7",
     "prettier": "^3.10.2",
     "puppeteer-core": "^23.11.1",
     "vite": "^5.4.11",
