@@ -194,7 +194,10 @@ export function initCareNavigator({
       actions.className = 'care-center-actions';
       const phone = document.createElement('span');
       phone.className = 'disclaimer-text';
-      phone.textContent = center.phone || (center.source === 'verified' ? 'Best-practice center' : 'Nearby OSM clinic');
+      phone.textContent =
+        center.source === 'curated'
+          ? `${center.phone ? `${center.phone} · ` : ''}${tr('careUnverified')}`
+          : center.phone || 'OpenStreetMap listing';
 
       const routeBtn = document.createElement('button');
       routeBtn.className = 'care-route-btn';
@@ -245,7 +248,7 @@ export function initCareNavigator({
       },
       () => {
         if (careLocationLabel)
-          careLocationLabel.textContent = 'Location not granted — showing Shymkent best-practice centers';
+          careLocationLabel.textContent = 'Location not granted — showing curated Shymkent centers (not verified)';
         if (careLocateBtn) careLocateBtn.textContent = 'Use My Location';
       },
       { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
