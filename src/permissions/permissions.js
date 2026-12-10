@@ -121,7 +121,11 @@ function formatHardwareError(err) {
   if (name === 'NotReadableError' || name === 'TrackStartError') {
     return '<strong>Device busy:</strong> Another app (Zoom, Meet, OBS, Discord) is currently locking your camera/microphone. Close it and retry.';
   }
-  return `<strong>Setup error (${name}):</strong> ${err?.message || String(err)}`;
+  return `<strong>Setup error (${escapeHtml(name)}):</strong> ${escapeHtml(err?.message || String(err))}`;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 }
 
 async function requestDevices({ video, audio }) {

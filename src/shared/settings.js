@@ -34,9 +34,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   contactName: 'Trusted Caregiver',
   contactPhone: '103 / 112',
   emergencyNote: 'Child with motor accessibility needs — please check in immediately.',
-  webhookUrl: '',
-  telegramBotToken: '',
-  telegramChatId: '',
+  // Webhook / Telegram credentials are NOT kept here: they are sealed by
+  // shared/secretStore.js under the side panel's own storage key.
 });
 
 export const PORT_NAMES = Object.freeze({

@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "minimum_chrome_version": "116",
   "name": "Qoldau — Hands-Free Web Assistant",
   "version": "2.0.0",
   "description": "Hands-free web assistant with 1280x720 Hybrid Head & Iris gaze tracking, One Euro Filter, 5-edge calibration, Mila multilingual voice (EN/RU/KZ), Gemini Screen Vision, and calm safety check-in.",
@@ -8,8 +9,7 @@
     "offscreen",
     "activeTab",
     "scripting",
-    "storage",
-    "tabs"
+    "storage"
   ],
   "host_permissions": [
     "<all_urls>"

@@ -17,6 +17,22 @@ const CANCEL_TTS = {
   'kk-KZ': 'Жақсы, қалыпты режимге оралдық.',
 };
 
+/**
+ * SOS alerts carry the trusted contact's name and event details, so they must
+ * travel over HTTPS. Plain http is accepted only for local development hooks.
+ */
+export function isAllowedWebhookUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.username || parsed.password) return false;
+    if (parsed.protocol === 'https:') return true;
+    const localHosts = ['localhost', '127.0.0.1', '[::1]'];
+    return parsed.protocol === 'http:' && localHosts.includes(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export class CriticalModeController {
   constructor({
     sendToTab,
@@ -244,19 +260,14 @@ export class CriticalModeController {
   }
 
   isSafeHttpUrl(rawUrl) {
-    try {
-      const parsed = new URL(rawUrl);
-      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-    } catch {
-      return false;
-    }
+    return isAllowedWebhookUrl(rawUrl);
   }
 
   async sendWebhookNotification(eventRecord) {
     const url = String(this.settings.webhookUrl || '').trim();
     if (!url) return 'not_configured';
     if (!this.isSafeHttpUrl(url)) {
-      this.onLog('ERR', 'Webhook URL rejected: only http:// or https:// URLs are allowed.');
+      this.onLog('ERR', 'Webhook URL rejected: use an https:// address (plain http is allowed only for localhost testing).');
       return 'invalid_url';
     }
 

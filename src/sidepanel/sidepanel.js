@@ -19,6 +19,7 @@ import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
 import { GeminiBrain, DEFAULT_GEMINI_MODEL, GEMINI_KEY_URL } from './aiBrain.js';
 import { assessAiCommand } from './aiSafety.js';
+import { AI_SECRET_FIELDS, SAFETY_SECRET_FIELDS, openFields, sealFields } from '../shared/secretStore.js';
 import {
   DEFAULT_LOCATION,
   analyzeCareWithGemini,
@@ -342,9 +343,9 @@ async function getTargetActiveTab({ useCache = false } = {}) {
     active: true,
     windowType: 'normal',
   });
-  const webTab = activeNormalTabs.find(
-    (tab) => tab.url && !tab.url.startsWith('chrome-extension://')
-  );
+  // Tabs whose URL we cannot see (chrome://, other extensions) are still real targets:
+  // sendToActiveTab() reports them as restricted instead of falling back to our own UI tab.
+  const webTab = activeNormalTabs.find((tab) => !tab.url?.startsWith('chrome-extension://'));
   const resolved = webTab || currentTab || null;
   cachedActiveTab = resolved && !resolved.url?.startsWith('chrome-extension://') ? resolved : null;
   return resolved;
@@ -720,6 +721,32 @@ async function captureActiveTabScreenshot() {
   }
 }
 
+const sealedWriteQueues = new Map();
+
+/** Seals secret fields and writes them in order (latest save always wins). */
+function persistSealed(storageKey, value, fields) {
+  const prev = sealedWriteQueues.get(storageKey) || Promise.resolve();
+  const next = prev
+    .then(() => sealFields(value, fields))
+    .then((sealed) => chrome.storage.local.set({ [storageKey]: sealed }))
+    .catch((err) => appendLog('ERR', `Could not save settings securely: ${err?.message || err}`));
+  sealedWriteQueues.set(storageKey, next);
+  return next;
+}
+
+/** Reads a settings object, opening sealed fields and upgrading legacy plain-text secrets. */
+async function restoreSealed(storageKey, fields) {
+  const stored = await chrome.storage.local.get(storageKey);
+  const raw = stored?.[storageKey];
+  if (!raw) return null;
+  const { value, hadPlaintext } = await openFields(raw, fields);
+  if (hadPlaintext) {
+    persistSealed(storageKey, value, fields);
+    appendLog('SYS', 'Upgraded saved credentials to encrypted storage.');
+  }
+  return value;
+}
+
 function saveAiSettingsFromUI() {
   const next = {
     enabled: Boolean(aiEnabledCheck?.checked),
@@ -730,18 +757,13 @@ function saveAiSettingsFromUI() {
   };
   aiBrain.setSettings(next);
   updateAiStatusUI();
-  try {
-    chrome.storage.local.set({ qoldauAiSettings: next });
-  } catch {
-    // Optional storage failure
-  }
+  persistSealed('qoldauAiSettings', next, AI_SECRET_FIELDS);
   return next;
 }
 
 async function restoreAiSettings() {
   try {
-    const stored = await chrome.storage.local.get('qoldauAiSettings');
-    const saved = stored?.qoldauAiSettings;
+    const saved = await restoreSealed('qoldauAiSettings', AI_SECRET_FIELDS);
     if (saved) {
       if (aiEnabledCheck) aiEnabledCheck.checked = Boolean(saved.enabled);
       if (aiKeyInput && saved.apiKey) aiKeyInput.value = saved.apiKey;
@@ -1214,17 +1236,12 @@ function syncSafetySettingsFromInputs() {
     telegramChatId: tgChatInput.value.trim(),
   };
   criticalMode.setSettings(settings);
-  try {
-    chrome.storage.local.set({ qoldauSafetySettings: settings });
-  } catch {
-    // Ignore optional storage errors
-  }
+  persistSealed('qoldauSafetySettings', settings, SAFETY_SECRET_FIELDS);
 }
 
 async function restoreSafetySettings() {
   try {
-    const stored = await chrome.storage.local.get('qoldauSafetySettings');
-    const saved = stored?.qoldauSafetySettings;
+    const saved = await restoreSealed('qoldauSafetySettings', SAFETY_SECRET_FIELDS);
     if (saved) {
       if (saved.contactName) trustedContactInput.value = saved.contactName;
       if (saved.webhookUrl) webhookUrlInput.value = saved.webhookUrl;
