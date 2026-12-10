@@ -29,9 +29,12 @@ import {
 import { AI_SECRET_FIELDS, SAFETY_SECRET_FIELDS } from '../shared/secretStore.js';
 import { createSecureSettingsStore } from './secureSettings.js';
 import { initCareNavigator } from './careNavigator.js';
+import { mountOnboarding } from './onboarding.js';
 
 /** Set once the Care Navigator tab is initialised (see bottom of file). */
 let careNavigator = null;
+/** First-run setup guide (see bottom of file). */
+let onboarding = null;
 
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const tabPanels = {
@@ -733,6 +736,15 @@ function applyUiLanguage(langCode) {
     const key = el.getAttribute('data-i18n-placeholder');
     if (key) el.setAttribute('placeholder', t(norm, key));
   });
+
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-title');
+    if (key) {
+      el.setAttribute('title', t(norm, key));
+      el.setAttribute('aria-label', t(norm, key));
+    }
+  });
+  if (onboarding && !document.getElementById('onboarding-dialog')?.hidden) onboarding.render();
 
   // Refresh dynamic state labels so nothing stays in the previous language
   const curState = statusOrb?.dataset?.state || 'idle';
@@ -2115,7 +2127,37 @@ chrome.windows?.onFocusChanged?.addListener(() => {
   invalidateActiveTabCache();
 });
 
-restoreSavedLanguage();
+onboarding = mountOnboarding({
+  tr,
+  actions: {
+    getLanguage: () => currentUiLang,
+    setLanguage: (code) => selectLanguage(code),
+    openPermissions: () => openPermissionsSetupTab(),
+    checkPermissions: async () => {
+      try {
+        const [cam, mic] = await Promise.all([
+          navigator.permissions.query({ name: 'camera' }),
+          navigator.permissions.query({ name: 'microphone' }),
+        ]);
+        return { camera: cam.state === 'granted', microphone: mic.state === 'granted' };
+      } catch {
+        return { camera: false, microphone: false };
+      }
+    },
+    startHeadTracking: async () => {
+      if (!headTracker.running) await toggleCameraTracking();
+    },
+    startCalibration: async () => headTracker.startCalibration(),
+    startVoice: async () => {
+      if (!voiceAssistant.enabled) await toggleVoiceAssistant();
+    },
+  },
+});
+document.getElementById('open-guide-btn')?.addEventListener('click', () => onboarding.open());
+
+restoreSavedLanguage().then(async () => {
+  if (await onboarding.shouldAutoOpen()) onboarding.open();
+});
 restoreHeadSettings();
 restoreSafetySettings();
 restoreAiSettings();

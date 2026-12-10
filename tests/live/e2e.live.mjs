@@ -437,6 +437,8 @@ async function main() {
     });
 
     await helperTab.evaluate(async (url) => {
+      // Skip the first-run guide here; test 21g walks through it explicitly.
+      await chrome.storage.local.set({ qoldauOnboardingDone: true });
       await chrome.windows.create({
         url,
         type: 'popup',
@@ -1377,6 +1379,64 @@ async function main() {
         // Clean up cursor & dwell
         await sidepanelPage.evaluate(() => window.QoldauHead.setDwellEnabled(true));
         await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
+      }
+    );
+
+    await runTest(
+      '21g. First-run setup guide opens once, switches language, walks 5 steps and passes axe',
+      async () => {
+        await sidepanelPage.evaluate(() => chrome.storage.local.remove('qoldauOnboardingDone'));
+        await sidepanelPage.reload({ waitUntil: 'domcontentloaded' });
+        await sidepanelPage.waitForFunction(() => document.getElementById('onboarding-dialog')?.hidden === false, {
+          timeout: 5000,
+        });
+        const titleEn = await sidepanelPage.$eval('#onboarding-title', (n) => n.textContent);
+        assert.equal(titleEn, 'Welcome to Qoldau');
+
+        // Language buttons translate the guide immediately.
+        await clickInPanel(sidepanelPage, '#onboarding-dialog [data-lang="ru-RU"]');
+        await sidepanelPage.waitForFunction(
+          () => document.getElementById('onboarding-title')?.textContent === 'Добро пожаловать в Qoldau',
+          { timeout: 3000 }
+        );
+
+        const axeSource = fs.readFileSync(path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+        await sidepanelPage.evaluate(axeSource);
+        const violations = await sidepanelPage.evaluate(async () => {
+          const res = await window.axe.run('#onboarding-dialog', {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+          });
+          return res.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+        });
+        assert.deepEqual(violations, []);
+
+        const titles = [];
+        for (let i = 0; i < 4; i += 1) {
+          await clickInPanel(sidepanelPage, '#onboarding-next');
+          titles.push(await sidepanelPage.$eval('#onboarding-title', (n) => n.textContent));
+        }
+        assert.deepEqual(titles, ['Камера и микрофон', 'Мышь-голова', 'Голос', 'Готово!']);
+        assert.equal(await sidepanelPage.$eval('#onboarding-next', (n) => n.textContent), 'Начать работу');
+        await clickInPanel(sidepanelPage, '#onboarding-next');
+        await sidepanelPage.waitForFunction(() => document.getElementById('onboarding-dialog')?.hidden === true, {
+          timeout: 3000,
+        });
+        const done = await sidepanelPage.evaluate(
+          async () => (await chrome.storage.local.get('qoldauOnboardingDone')).qoldauOnboardingDone
+        );
+        assert.equal(done, true);
+
+        // It does not reopen by itself, but the ? button brings it back.
+        await sidepanelPage.reload({ waitUntil: 'domcontentloaded' });
+        await sleep(600);
+        assert.equal(await sidepanelPage.$eval('#onboarding-dialog', (n) => n.hidden), true);
+        await clickInPanel(sidepanelPage, '#open-guide-btn');
+        assert.equal(await sidepanelPage.$eval('#onboarding-dialog', (n) => n.hidden), false);
+        await clickInPanel(sidepanelPage, '#onboarding-skip');
+
+        // Back to English for the remaining tests.
+        await sidepanelPage.evaluate(() => document.querySelector('.lang-btn[data-lang="en-US"]')?.click());
+        await sleep(200);
       }
     );
 

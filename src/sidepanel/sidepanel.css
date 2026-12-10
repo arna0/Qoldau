@@ -1940,3 +1940,84 @@ select.frosted-input option {
   outline: 3px solid var(--sky);
   outline-offset: 2px;
 }
+
+/* First-run setup guide */
+.onboarding-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(8, 14, 10, 0.72);
+}
+
+.onboarding-backdrop[hidden] {
+  display: none;
+}
+
+.onboarding-card {
+  width: min(100%, 420px);
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  background: var(--glass-card-strong);
+  border-radius: 20px;
+}
+
+.onboarding-progress {
+  margin: 0;
+  font-size: calc(13px * var(--scale));
+  color: var(--text-soft);
+}
+
+.onboarding-title {
+  margin: 0;
+  font-size: calc(20px * var(--scale));
+  color: var(--text-white);
+}
+
+.onboarding-text,
+.onboarding-status {
+  margin: 0;
+  font-size: calc(15px * var(--scale));
+  line-height: 1.45;
+  color: var(--text-white);
+}
+
+.onboarding-status:empty {
+  display: none;
+}
+
+.onboarding-step-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.onboarding-step-actions:empty {
+  display: none;
+}
+
+.onboarding-action {
+  min-height: 48px;
+  font-size: calc(15px * var(--scale));
+}
+
+.onboarding-action[aria-pressed='true'] {
+  background: var(--glass-active-pill);
+  color: var(--active-pill-text);
+}
+
+.onboarding-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.onboarding-nav button {
+  min-height: 52px;
+}
+
+.onboarding-nav button[hidden] + button {
+  grid-column: 1 / -1;
+}

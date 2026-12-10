@@ -150,6 +150,8 @@ async function main() {
     const spHelper = await browser.newPage();
     await spHelper.goto(`chrome-extension://${extensionId}/sidepanel.html`, { waitUntil: 'domcontentloaded' });
     await spHelper.evaluate(async (spUrl) => {
+      // Skip the first-run guide; it has its own test in e2e.live.mjs.
+      await chrome.storage.local.set({ qoldauOnboardingDone: true });
       await chrome.windows.create({
         url: spUrl,
         type: 'popup',
