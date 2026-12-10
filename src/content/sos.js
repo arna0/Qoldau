@@ -3,6 +3,8 @@
 // Displays a full-screen high-contrast non-flashing SOS banner with emergency instructions/contacts
 // and interactive Cancel / Mute controls right on the webpage.
 
+import { t } from '../shared/i18n.js';
+
 export class ContentSosBanner {
   constructor(rootLayer, { onCancel = () => {}, onToggleMute = () => {}, onEscalate = () => {} } = {}) {
     this.rootLayer = rootLayer;
@@ -11,6 +13,7 @@ export class ContentSosBanner {
     this.onEscalate = onEscalate;
 
     this.phase = 'normal'; // 'normal' | 'checkin' | 'sos'
+    this.lang = 'en-US';
     this.muted = false;
     this.localAudioCtx = null;
     this.localAlarmInterval = null;
@@ -127,7 +130,7 @@ export class ContentSosBanner {
 
   toggleLocalMute() {
     this.muted = !this.muted;
-    this.muteBtn.textContent = this.muted ? 'Unmute Alarm' : 'Mute Alarm';
+    this.muteBtn.textContent = this.muted ? t(this.lang, 'sosUnmuteBtn') : t(this.lang, 'sosMuteBtn');
     if (this.muted) {
       this.stopLocalAlarm();
     } else if (this.phase === 'sos') {
@@ -144,6 +147,7 @@ export class ContentSosBanner {
 
   show({
     phase = 'checkin',
+    lang = 'en-US',
     remainingSec = 6,
     contactName = 'Trusted Caregiver',
     contactPhone = '103 / 112',
@@ -152,34 +156,35 @@ export class ContentSosBanner {
     playLocalAudio = false,
     autoEscalate = false,
   } = {}) {
+    this.lang = lang || this.lang || 'en-US';
     this.phase = phase === 'sos' ? 'sos' : 'checkin';
     this.veilEl.classList.add('is-visible');
     this.veilEl.classList.toggle('is-sos', this.phase === 'sos');
 
     if (this.phase === 'sos') {
       this.clearCheckinTimer();
-      this.badgeEl.textContent = 'EMERGENCY SOS DISTRESS ALERT';
-      this.titleEl.textContent = `HELP NEEDED — ${contactName}`;
+      this.badgeEl.textContent = t(this.lang, 'sosBannerBadge');
+      this.titleEl.textContent = `${t(this.lang, 'sosHelpNeeded')} — ${contactName}`;
       this.subEl.textContent =
         message || 'Hands-free Distress Alert is active. Please assist immediately or call emergency services.';
       this.infoBoxEl.hidden = false;
-      this.infoBoxEl.textContent = `Emergency: ${contactPhone} · Contact: ${contactName} · ${emergencyNote}`;
+      this.infoBoxEl.textContent = `${contactPhone} · ${contactName} · ${emergencyNote}`;
       this.muteBtn.hidden = false;
-      this.cancelBtn.textContent = 'Resolve & Close SOS';
+      this.muteBtn.textContent = this.muted ? t(this.lang, 'sosUnmuteBtn') : t(this.lang, 'sosMuteBtn');
+      this.cancelBtn.textContent = t(this.lang, 'sosResolveBtn');
       if (playLocalAudio) {
         this.startLocalAlarm();
       }
     } else {
       this.stopLocalAlarm();
       this.checkinRemainingSec = typeof remainingSec === 'number' ? remainingSec : 6;
-      this.badgeEl.textContent = 'QOLDAU SAFETY CHECK-IN';
-      this.titleEl.textContent = `Are you okay? (${this.checkinRemainingSec}s)`;
-      this.subEl.textContent =
-        message || "Say 'Cancel', look at the screen, or tap below if you don't need help.";
+      this.badgeEl.textContent = t(this.lang, 'sosCheckinBadge');
+      this.titleEl.textContent = `${t(this.lang, 'areYouOkay')} (${this.checkinRemainingSec}s)`;
+      this.subEl.textContent = message || t(this.lang, 'checkinSub');
       this.infoBoxEl.hidden = false;
-      this.infoBoxEl.textContent = `If not canceled, SOS alarm & contact alert (${contactName} · ${contactPhone}) will activate.`;
+      this.infoBoxEl.textContent = `SOS (${contactName} · ${contactPhone})`;
       this.muteBtn.hidden = true;
-      this.cancelBtn.textContent = "I'm Okay (Cancel)";
+      this.cancelBtn.textContent = t(this.lang, 'imOkayCancel');
 
       if (autoEscalate && this.checkinTimer === null) {
         this.checkinTimer = window.setInterval(() => {
@@ -188,6 +193,7 @@ export class ContentSosBanner {
             this.clearCheckinTimer();
             this.show({
               phase: 'sos',
+              lang: this.lang,
               contactName,
               contactPhone,
               emergencyNote,
@@ -195,7 +201,7 @@ export class ContentSosBanner {
             });
             this.onEscalate();
           } else if (this.phase === 'checkin') {
-            this.titleEl.textContent = `Are you okay? (${this.checkinRemainingSec}s)`;
+            this.titleEl.textContent = `${t(this.lang, 'areYouOkay')} (${this.checkinRemainingSec}s)`;
           }
         }, 1000);
       }

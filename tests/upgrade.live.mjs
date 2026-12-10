@@ -427,6 +427,72 @@ async function main() {
       assert.equal(saved.dwellMs, 900);
       assert.equal(saved.controlMode, 'scroll');
     });
+
+    // 8. Full Trilingual EN / RU / KZ UI Switcher (Side Panel + Live Shadow DOM HUD)
+    await runTest('8. One-tap EN / RU / KZ switcher translates Side Panel & Shadow DOM HUD live', async () => {
+      await sidepanelPage.evaluate(() => document.getElementById('tab-voice')?.click());
+      await sleep(150);
+
+      // Cycle EN -> RU
+      await sidepanelPage.evaluate(() => document.getElementById('topbar-lang-btn')?.click());
+      await sleep(300);
+      const ruPanel = await sidepanelPage.evaluate(() => ({
+        btn: document.getElementById('topbar-lang-btn')?.textContent?.trim(),
+        tabVoice: document.getElementById('tab-voice')?.textContent?.trim(),
+        voiceCta: document.getElementById('voice-toggle-btn')?.textContent?.trim(),
+      }));
+      assert.equal(ruPanel.btn, 'RU', `Topbar lang button should read RU, got "${ruPanel.btn}"`);
+      assert.equal(ruPanel.tabVoice, 'Голос', `Voice tab should read Голос in RU, got "${ruPanel.tabVoice}"`);
+      assert.ok(ruPanel.voiceCta.includes('ГОЛОС'), `Voice CTA should be Russian, got "${ruPanel.voiceCta}"`);
+
+      const ruHud = await tab1.evaluate(() => {
+        const sr = document.getElementById('qoldau-overlay-host')?.shadowRoot;
+        return {
+          mode: sr?.querySelector('.qoldau-hud-mode')?.textContent?.trim(),
+          hints: sr?.querySelector('.qoldau-hud-hints')?.textContent?.trim(),
+        };
+      });
+      assert.ok(
+        ruHud.mode === 'Скролл' || ruHud.mode === 'Курсор',
+        `HUD mode pill should be Russian, got "${ruHud.mode}"`
+      );
+      assert.equal(ruHud.hints, 'Номера', `HUD hints pill should read Номера in RU, got "${ruHud.hints}"`);
+      await sidepanelPage.screenshot({ path: path.join(SCREENSHOT_DIR, '06_sidepanel_ru.png') });
+
+      // Cycle RU -> KZ
+      await sidepanelPage.evaluate(() => document.getElementById('topbar-lang-btn')?.click());
+      await sleep(300);
+      const kzPanel = await sidepanelPage.evaluate(() => ({
+        btn: document.getElementById('topbar-lang-btn')?.textContent?.trim(),
+        tabVoice: document.getElementById('tab-voice')?.textContent?.trim(),
+        tabCare: document.getElementById('tab-care')?.textContent?.trim(),
+        voiceCta: document.getElementById('voice-toggle-btn')?.textContent?.trim(),
+      }));
+      assert.equal(kzPanel.btn, 'KZ', `Topbar lang button should read KZ, got "${kzPanel.btn}"`);
+      assert.equal(kzPanel.tabVoice, 'Дауыс', `Voice tab should read Дауыс in KZ, got "${kzPanel.tabVoice}"`);
+      assert.equal(kzPanel.tabCare, 'Күтім', `Care tab should read Күтім in KZ, got "${kzPanel.tabCare}"`);
+      assert.ok(kzPanel.voiceCta.includes('ДАУЫС'), `Voice CTA should be Kazakh, got "${kzPanel.voiceCta}"`);
+
+      const kzHud = await tab1.evaluate(() => {
+        const sr = document.getElementById('qoldau-overlay-host')?.shadowRoot;
+        return {
+          mode: sr?.querySelector('.qoldau-hud-mode')?.textContent?.trim(),
+          hints: sr?.querySelector('.qoldau-hud-hints')?.textContent?.trim(),
+        };
+      });
+      assert.ok(
+        kzHud.mode === 'Айналдыру' || kzHud.mode === 'Курсор',
+        `HUD mode pill should be Kazakh, got "${kzHud.mode}"`
+      );
+      assert.equal(kzHud.hints, 'Нөмірлер', `HUD hints pill should read Нөмірлер in KZ, got "${kzHud.hints}"`);
+      await sidepanelPage.screenshot({ path: path.join(SCREENSHOT_DIR, '07_sidepanel_kz.png') });
+
+      // Cycle KZ -> EN cleanly
+      await sidepanelPage.evaluate(() => document.getElementById('topbar-lang-btn')?.click());
+      await sleep(250);
+      const enBtn = await sidepanelPage.evaluate(() => document.getElementById('topbar-lang-btn')?.textContent?.trim());
+      assert.equal(enBtn, 'EN', `Cycling KZ -> EN should restore EN, got "${enBtn}"`);
+    });
   } finally {
     await browser.close();
     server.close();

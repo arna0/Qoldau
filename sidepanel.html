@@ -19,6 +19,15 @@
 
         <div class="topbar-actions">
           <button
+            id="topbar-lang-btn"
+            class="top-pill-btn"
+            type="button"
+            title="Switch interface & voice language (EN / RU / KZ)"
+            aria-label="Switch language EN RU KZ"
+          >
+            EN
+          </button>
+          <button
             id="theme-toggle-btn"
             class="top-pill-btn icon-only-btn"
             type="button"
@@ -37,7 +46,7 @@
           >
             A+
           </button>
-          <button id="open-setup-btn" class="top-pill-btn" type="button" title="Camera and Microphone Setup">
+          <button id="open-setup-btn" class="top-pill-btn" type="button" data-i18n="setup" title="Camera and Microphone Setup">
             Setup
           </button>
           <span id="status-pill" class="status-pill" data-state="idle">Ready</span>
@@ -47,33 +56,33 @@
       <!-- 1-Click Hardware Permission Banner -->
       <section id="permission-banner" class="permission-banner" hidden aria-live="polite">
         <div class="perm-copy">
-          <strong>Allow Camera &amp; Mic</strong>
-          <span>Tap Allow once so Voice &amp; Head Mouse work smoothly.</span>
+          <strong data-i18n="allowTitle">Allow Camera &amp; Mic</strong>
+          <span data-i18n="allowSub">Tap Allow once so Voice &amp; Head Mouse work smoothly.</span>
         </div>
-        <button id="permission-banner-btn" class="perm-cta" type="button">Allow</button>
+        <button id="permission-banner-btn" class="perm-cta" type="button" data-i18n="allowBtn">Allow</button>
       </section>
 
       <!-- Clean Large Navigation Pills with Friendly Icons -->
       <nav class="tab-bar" role="tablist" aria-label="Main sections">
         <button id="tab-voice" class="tab-btn" type="button" role="tab" aria-selected="true" data-tab="voice">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v2" /></svg>
-          <span>Voice</span>
+          <span data-i18n="tabVoice">Voice</span>
         </button>
         <button id="tab-head" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="head">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="3" /></svg>
-          <span>Eyes</span>
+          <span data-i18n="tabHead">Eyes</span>
         </button>
         <button id="tab-care" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="care">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.8-9.2-9.2A5.3 5.3 0 0 1 12 6.4a5.3 5.3 0 0 1 9.2 4.9c-1.7 4.4-9.2 9.2-9.2 9.2Z" /><path d="M8.5 12h2l1.2-2.2L13.5 14l1.2-2h1.3" /></svg>
-          <span>Care</span>
+          <span data-i18n="tabCare">Care</span>
         </button>
         <button id="tab-safety" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="safety">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" /></svg>
-          <span>Safety</span>
+          <span data-i18n="tabSafety">Safety</span>
         </button>
         <button id="tab-ai" class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="ai">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" /></svg>
-          <span>AI</span>
+          <span data-i18n="tabAi">AI</span>
         </button>
       </nav>
 
@@ -85,7 +94,7 @@
           <!-- Canva Black-Purple-Magenta Hero + Centered 3D Voice Sphere + Live Waveform Dock -->
           <div class="daccord-hero-card">
             <div class="hero-banner">
-              <h1 class="hero-title"><span class="hero-light">Hands-Free</span> <span class="hero-accent">Voice Assistant!</span></h1>
+              <h1 class="hero-title"><span class="hero-light" data-i18n="heroLight">Hands-Free</span> <span class="hero-accent" data-i18n="heroAccent">Voice Assistant!</span></h1>
 
               <button
                 id="status-orb"
@@ -110,7 +119,7 @@
                 aria-hidden="true"
               ></canvas>
 
-              <p id="orb-label" class="orb-label">Tap the sphere or Start Voice below</p>
+              <p id="orb-label" class="orb-label" data-i18n="orbDefault">Tap the sphere or Start Voice below</p>
 
               <div class="active-timer-track" aria-hidden="true">
                 <div id="active-timer-fill" class="active-timer-fill"></div>
@@ -135,10 +144,10 @@
             </div>
 
             <div class="mode-switch" role="group" aria-label="Voice mode">
-              <button id="mode-wake-btn" class="mode-btn" type="button" aria-pressed="true" title="Say Mila or Мила first">
+              <button id="mode-wake-btn" class="mode-btn" type="button" aria-pressed="true" data-i18n="modeWake" title="Say Mila or Мила first">
                 Wake-Word
               </button>
-              <button id="mode-direct-btn" class="mode-btn" type="button" aria-pressed="false" title="Speak any command directly">
+              <button id="mode-direct-btn" class="mode-btn" type="button" aria-pressed="false" data-i18n="modeDirect" title="Speak any command directly">
                 Direct
               </button>
             </div>
@@ -146,21 +155,21 @@
 
           <label class="toggle-check">
             <input id="voice-replies-check" type="checkbox" checked />
-            <span>Speak answers aloud (uncheck for fast chime only)</span>
+            <span data-i18n="speakReplies">Speak answers aloud (uncheck for fast chime only)</span>
           </label>
 
           <div id="transcript-box" class="frosted-card transcript-card" aria-live="polite">
             <div class="transcript-line">
-              <span class="transcript-label">You said</span>
-              <span id="transcript-text" class="transcript-text">Try "Mila, show numbers"</span>
+              <span class="transcript-label" data-i18n="youSaid">You said</span>
+              <span id="transcript-text" class="transcript-text" data-i18n="transcriptPlaceholder">Try "Mila, show numbers"</span>
             </div>
             <div class="transcript-line">
-              <span class="transcript-label">Action</span>
-              <span id="matched-action-text" class="matched-action">Waiting</span>
+              <span class="transcript-label" data-i18n="actionLabel">Action</span>
+              <span id="matched-action-text" class="matched-action" data-i18n="waiting">Waiting</span>
             </div>
             <div class="transcript-line">
-              <span class="transcript-label">Mila says</span>
-              <span id="ai-reply-text" class="ai-reply-text">Hi! Tap the sphere and tell me what to do.</span>
+              <span class="transcript-label" data-i18n="milaSays">Mila says</span>
+              <span id="ai-reply-text" class="ai-reply-text" data-i18n="aiReplyDefault">Hi! Tap the sphere and tell me what to do.</span>
             </div>
           </div>
 
@@ -169,36 +178,37 @@
               id="ask-input"
               class="frosted-input"
               type="text"
+              data-i18n-placeholder="askPlaceholder"
               placeholder="Or type: open YouTube, read this page..."
               aria-label="Type a request for Mila"
             />
-            <button id="ask-btn" class="soft-btn compact-btn ask-btn" type="submit">Ask</button>
+            <button id="ask-btn" class="soft-btn compact-btn ask-btn" type="submit" data-i18n="askBtn">Ask</button>
           </form>
         </div>
 
         <!-- Big Easy-Tap Page Actions -->
         <div class="frosted-card actions-card">
           <div class="section-head">
-            <h2>Quick Page Controls</h2>
-            <button id="test-connection-btn" class="link-btn" type="button">Test Page</button>
+            <h2 data-i18n="quickControls">Quick Page Controls</h2>
+            <button id="test-connection-btn" class="link-btn" type="button" data-i18n="testPage">Test Page</button>
           </div>
 
           <div class="big-action-grid">
             <button id="toggle-numbers-btn" class="soft-btn btn-with-icon" type="button" data-active="false">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" /></svg>
-              <span>Show Numbers</span>
+              <span data-i18n="showNumbers">Show Numbers</span>
             </button>
             <button id="go-back-btn" class="soft-btn btn-with-icon" type="button">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg>
-              <span>Go Back</span>
+              <span data-i18n="goBack">Go Back</span>
             </button>
             <button id="scroll-up-btn" class="soft-btn btn-with-icon" type="button">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
-              <span>Scroll Up</span>
+              <span data-i18n="scrollUp">Scroll Up</span>
             </button>
             <button id="scroll-down-btn" class="soft-btn btn-with-icon" type="button">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-              <span>Scroll Down</span>
+              <span data-i18n="scrollDown">Scroll Down</span>
             </button>
           </div>
 
@@ -211,20 +221,21 @@
               placeholder="#"
               aria-label="Number to click"
             />
-            <button id="click-number-btn" class="soft-btn compact-btn" type="button">Click</button>
+            <button id="click-number-btn" class="soft-btn compact-btn" type="button" data-i18n="clickBtn">Click</button>
             <input
               id="dictate-text-input"
               class="frosted-input"
               type="text"
+              data-i18n-placeholder="dictatePlaceholder"
               placeholder="Type text on page..."
               aria-label="Type text into active field"
             />
-            <button id="type-text-btn" class="soft-btn compact-btn" type="button">Type</button>
+            <button id="type-text-btn" class="soft-btn compact-btn" type="button" data-i18n="typeBtn">Type</button>
           </div>
         </div>
 
         <details class="frosted-card help-card">
-          <summary class="help-summary">What can I say?</summary>
+          <summary class="help-summary" data-i18n="whatCanISay">What can I say?</summary>
           <ul class="help-list">
             <li><strong>"Mila, show numbers"</strong> then <strong>"click 3"</strong></li>
             <li>Point with Head Mouse + say <strong>"Mila, click on that"</strong></li>
@@ -243,28 +254,28 @@
       <!-- ================================================================ -->
       <section id="panel-head" class="tab-panel" role="tabpanel" aria-labelledby="tab-head" hidden>
         <div class="section-title-block">
-          <h2 class="sub-hero-title">Head Cursor</h2>
-          <span id="face-lock-badge" class="mini-chip" data-locked="false">No Face</span>
+          <h2 class="sub-hero-title" data-i18n="headCursorTitle">Head Cursor</h2>
+          <span id="face-lock-badge" class="mini-chip" data-locked="false" data-i18n="noFace">No Face</span>
         </div>
 
         <button id="camera-toggle-btn" class="gradient-cta-btn" type="button" data-active="false">
-          <span id="camera-toggle-label">START CAMERA</span>
+          <span id="camera-toggle-label" data-i18n="startCamera">START CAMERA</span>
         </button>
 
         <div class="two-col-row">
-          <button id="recenter-btn" class="soft-btn" type="button" disabled>Center Cursor</button>
-          <button id="calibrate-btn" class="soft-btn" type="button" disabled>Calibrate 5 Edges</button>
+          <button id="recenter-btn" class="soft-btn" type="button" disabled data-i18n="centerCursor">Center Cursor</button>
+          <button id="calibrate-btn" class="soft-btn" type="button" disabled data-i18n="calibrate5Edges">Calibrate 5 Edges</button>
         </div>
 
         <div class="two-col-row">
-          <button id="pause-tracking-btn" class="soft-btn" type="button" aria-pressed="false" title="Pause or Resume tracking (Alt+Shift+P)">
+          <button id="pause-tracking-btn" class="soft-btn" type="button" aria-pressed="false" data-i18n="pauseTracking" title="Pause or Resume tracking (Alt+Shift+P)">
             Pause Tracking
           </button>
           <div class="mode-switch" role="group" aria-label="Head control mode" style="width:100%;">
-            <button class="mode-btn control-mode-btn" type="button" data-control-mode="cursor" aria-pressed="true" style="flex:1;">
+            <button class="mode-btn control-mode-btn" type="button" data-control-mode="cursor" aria-pressed="true" data-i18n="modeCursor" style="flex:1;">
               Cursor
             </button>
-            <button class="mode-btn control-mode-btn" type="button" data-control-mode="scroll" aria-pressed="false" style="flex:1;">
+            <button class="mode-btn control-mode-btn" type="button" data-control-mode="scroll" aria-pressed="false" data-i18n="modeAutoScroll" style="flex:1;">
               Auto-Scroll
             </button>
           </div>
@@ -272,7 +283,7 @@
 
         <label class="toggle-check">
           <input id="offscreen-persist-check" type="checkbox" checked />
-          <span>Keep tracking alive across tabs (MV3 Offscreen Pipeline)</span>
+          <span data-i18n="offscreenPersist">Keep tracking alive across tabs (MV3 Offscreen Pipeline)</span>
         </label>
 
         <div id="camera-preview-wrap" class="camera-preview-wrap" hidden>
@@ -287,21 +298,21 @@
 
         <div class="frosted-card">
           <div class="section-head">
-            <h2>Where You Are Pointing</h2>
+            <h2 data-i18n="wherePointing">Where You Are Pointing</h2>
             <span id="dwell-pct-label" class="accent-val">0%</span>
           </div>
 
-          <p id="head-target-label" class="target-readout">Turn on camera on any regular website</p>
+          <p id="head-target-label" class="target-readout" data-i18n="headTargetDefault">Turn on camera on any regular website</p>
           <p id="head-tab-warning" class="head-tab-warning" hidden></p>
 
           <div class="screen-map-body">
             <div id="screen-map-pad" class="screen-map-pad" aria-hidden="true">
-              <span class="map-edge-top">Scroll Up</span>
+              <span class="map-edge-top" data-i18n="mapScrollUp">Scroll Up</span>
               <span id="screen-map-dot" class="screen-map-dot"></span>
-              <span class="map-edge-bottom">Scroll Down</span>
+              <span class="map-edge-bottom" data-i18n="mapScrollDown">Scroll Down</span>
             </div>
             <div class="dwell-telemetry">
-              <span class="helper-text">Point at any button, then blink, use a gesture, or say "Mila, click on that".</span>
+              <span class="helper-text" data-i18n="dwellHelper">Point at any button, then blink, use a gesture, or say "Mila, click on that".</span>
               <div class="dwell-bar-track">
                 <div id="dwell-bar-fill" class="dwell-bar-fill"></div>
               </div>
@@ -309,30 +320,30 @@
           </div>
           <label class="toggle-check">
             <input id="edge-scroll-check" type="checkbox" checked />
-            <span>Scroll page when looking up / down edge</span>
+            <span data-i18n="edgeScrollCheck">Scroll page when looking up / down edge</span>
           </label>
         </div>
 
         <div class="frosted-card">
           <div class="section-head">
-            <h2>Click Gesture</h2>
-            <span id="gesture-status-text" class="accent-val">Long Blink</span>
+            <h2 data-i18n="clickGestureTitle">Click Gesture</h2>
+            <span id="gesture-status-text" class="accent-val" data-i18n="gestureBlink">Long Blink</span>
           </div>
-          <p class="helper-text">
-            Aim at a button, then make the gesture or say <strong>"Mila, click on that"</strong> to click.
+          <p class="helper-text" data-i18n="gestureHelper">
+            Aim at a button, then make the gesture or say "Mila, click on that" to click.
           </p>
           <div class="gesture-grid" role="group" aria-label="Click gesture">
-            <button class="gesture-btn" type="button" data-gesture="blink" aria-pressed="true">Long Blink</button>
-            <button class="gesture-btn" type="button" data-gesture="mouth" aria-pressed="false">Open Mouth</button>
-            <button class="gesture-btn" type="button" data-gesture="smile" aria-pressed="false">Smile</button>
-            <button class="gesture-btn" type="button" data-gesture="off" aria-pressed="false">Off</button>
+            <button class="gesture-btn" type="button" data-gesture="blink" aria-pressed="true" data-i18n="gestureBlink">Long Blink</button>
+            <button class="gesture-btn" type="button" data-gesture="mouth" aria-pressed="false" data-i18n="gestureMouth">Open Mouth</button>
+            <button class="gesture-btn" type="button" data-gesture="smile" aria-pressed="false" data-i18n="gestureSmile">Smile</button>
+            <button class="gesture-btn" type="button" data-gesture="off" aria-pressed="false" data-i18n="gestureOff">Off</button>
           </div>
           <div class="gesture-meter" aria-hidden="true">
             <div id="gesture-meter-fill" class="gesture-meter-fill"></div>
           </div>
           <label class="toggle-check">
             <input id="dwell-enabled-check" type="checkbox" />
-            <span>Auto-click by holding still (off when Gesture is Off)</span>
+            <span data-i18n="dwellEnabledCheck">Auto-click by holding still (off when Gesture is Off)</span>
           </label>
           <div id="dwell-time-row" class="preset-row" role="group" aria-label="Auto-click hold time">
             <button class="preset-btn dwell-time-btn" type="button" data-dwell-ms="900" aria-pressed="true">0.9s</button>
@@ -344,30 +355,30 @@
 
         <!-- Collapsible Parent & Fine-Tuning Drawer (keeps Child view clean & calm) -->
         <details class="frosted-card help-card tuning-drawer">
-          <summary class="help-summary">Parent &amp; Tuning Settings</summary>
+          <summary class="help-summary" data-i18n="parentTuningSummary">Parent &amp; Tuning Settings</summary>
           <div class="tuning-body">
             <div class="tuning-group">
               <div class="section-head">
-                <h2>Tracking Point</h2>
+                <h2 data-i18n="trackingPointTitle">Tracking Point</h2>
                 <span id="pupil-quality-badge" class="mini-chip" data-state="off">Pupils · Ready</span>
               </div>
-              <p class="helper-text">
-                Tracks <strong>where you look on the webpage</strong>. Tap <strong>Calibrate 5 Edges</strong> to lock exact screen aim.
+              <p class="helper-text" data-i18n="trackingPointHelper">
+                Tracks where you look on the webpage. Tap Calibrate 5 Edges to lock exact screen aim.
               </p>
               <div class="preset-row" role="group" aria-label="Tracking point">
-                <button class="preset-btn track-mode-btn" type="button" data-track-mode="pupils" aria-pressed="true">Pupils</button>
-                <button class="preset-btn track-mode-btn" type="button" data-track-mode="nose_bridge" aria-pressed="false">Nose Bridge</button>
-                <button class="preset-btn track-mode-btn" type="button" data-track-mode="forehead" aria-pressed="false">Forehead</button>
+                <button class="preset-btn track-mode-btn" type="button" data-track-mode="pupils" aria-pressed="true" data-i18n="trackPupils">Pupils</button>
+                <button class="preset-btn track-mode-btn" type="button" data-track-mode="nose_bridge" aria-pressed="false" data-i18n="trackNoseBridge">Nose Bridge</button>
+                <button class="preset-btn track-mode-btn" type="button" data-track-mode="forehead" aria-pressed="false" data-i18n="trackForehead">Forehead</button>
               </div>
               <label class="toggle-check">
                 <input id="hybrid-precision-check" type="checkbox" checked />
-                <span>Hybrid Precision Mode (65% head / 35% iris)</span>
+                <span data-i18n="hybridPrecisionCheck">Hybrid Precision Mode (65% head / 35% iris)</span>
               </label>
               <label class="toggle-check">
                 <input id="flip-x-check" type="checkbox" />
-                <span>Flip Left / Right direction (if webcam is inverted)</span>
+                <span data-i18n="flipXCheck">Flip Left / Right direction (if webcam is inverted)</span>
               </label>
-              <button id="verify-pupils-btn" class="soft-btn" type="button" disabled>
+              <button id="verify-pupils-btn" class="soft-btn" type="button" disabled data-i18n="verifyPupilsBtn">
                 Verify Pupils (Close-Up)
               </button>
               <p id="pupil-verify-hint" class="helper-text" hidden></p>
@@ -375,16 +386,16 @@
 
             <div class="tuning-group">
               <div class="section-head">
-                <h2>Cursor Sensitivity</h2>
+                <h2 data-i18n="cursorSensitivityTitle">Cursor Sensitivity</h2>
                 <span id="sensitivity-value" class="accent-val">0.75× · Comfortable</span>
               </div>
 
-              <p class="helper-text">Lower sensitivity makes small head movements calmer and easier to aim.</p>
+              <p class="helper-text" data-i18n="sensitivityHelper">Lower sensitivity makes small head movements calmer and easier to aim.</p>
 
               <div class="preset-row" role="group" aria-label="Sensitivity presets">
-                <button class="preset-btn" type="button" data-sensitivity="0.50" aria-pressed="false">Gentle</button>
-                <button class="preset-btn" type="button" data-sensitivity="0.75" aria-pressed="true">Comfortable</button>
-                <button class="preset-btn" type="button" data-sensitivity="1.15" aria-pressed="false">Fast</button>
+                <button class="preset-btn" type="button" data-sensitivity="0.50" aria-pressed="false" data-i18n="presetGentle">Gentle</button>
+                <button class="preset-btn" type="button" data-sensitivity="0.75" aria-pressed="true" data-i18n="presetComfortable">Comfortable</button>
+                <button class="preset-btn" type="button" data-sensitivity="1.15" aria-pressed="false" data-i18n="presetFast">Fast</button>
               </div>
 
               <input
@@ -398,23 +409,23 @@
                 aria-label="Head cursor sensitivity"
               />
               <div class="slider-scale" aria-hidden="true">
-                <span>Calm / Precise</span>
-                <span>Balanced</span>
-                <span>High Speed</span>
+                <span data-i18n="scaleCalm">Calm / Precise</span>
+                <span data-i18n="scaleBalanced">Balanced</span>
+                <span data-i18n="scaleHighSpeed">High Speed</span>
               </div>
             </div>
 
             <div class="tuning-group">
               <div class="section-head">
-                <h2>Shake Smoothing</h2>
+                <h2 data-i18n="shakeSmoothingTitle">Shake Smoothing</h2>
                 <span id="smoothing-value" class="accent-val">α = 0.11 · Max Tremor Filter</span>
               </div>
 
-              <p class="helper-text">Higher smoothing keeps the cursor steady if your head or hands shake.</p>
+              <p class="helper-text" data-i18n="smoothingHelper">Higher smoothing keeps the cursor steady if your head or hands shake.</p>
 
               <div class="sparkline-box" aria-label="Raw versus smoothed head signal">
                 <div class="sparkline-legend">
-                  <span>Live Movement</span>
+                  <span data-i18n="liveMovement">Live Movement</span>
                   <span class="legend-items">
                     <i class="dot-raw"></i>Raw
                     <i class="dot-smooth"></i>Smooth
@@ -434,18 +445,18 @@
                 aria-label="Shake smoothing amount"
               />
               <div class="slider-scale" aria-hidden="true">
-                <span>Very Smooth</span>
-                <span>Balanced</span>
-                <span>Fast</span>
+                <span data-i18n="scaleVerySmooth">Very Smooth</span>
+                <span data-i18n="scaleBalanced">Balanced</span>
+                <span data-i18n="presetFast">Fast</span>
               </div>
             </div>
 
             <div class="tuning-group">
               <div class="section-head">
-                <h2>Center Dead Zone</h2>
+                <h2 data-i18n="centerDeadZoneTitle">Center Dead Zone</h2>
                 <span id="deadzone-value" class="accent-val">8% · Calm Center</span>
               </div>
-              <p class="helper-text">Ignores small involuntary head movements near the center rest position.</p>
+              <p class="helper-text" data-i18n="deadZoneHelper">Ignores small involuntary head movements near the center rest position.</p>
               <input
                 id="deadzone-slider"
                 class="smoothing-slider"
@@ -457,15 +468,15 @@
                 aria-label="Center dead zone radius"
               />
               <div class="slider-scale" aria-hidden="true">
-                <span>2% Fine</span>
-                <span>8% Default</span>
-                <span>22% Wide Rest</span>
+                <span data-i18n="scaleFine">2% Fine</span>
+                <span data-i18n="scaleDefaultDz">8% Default</span>
+                <span data-i18n="scaleWideRest">22% Wide Rest</span>
               </div>
             </div>
 
             <div class="tuning-group">
               <div class="section-head">
-                <h2>Auto-Scroll Speed</h2>
+                <h2 data-i18n="autoScrollSpeedTitle">Auto-Scroll Speed</h2>
                 <span id="scroll-speed-value" class="accent-val">1.0× · Smooth</span>
               </div>
               <input
@@ -480,7 +491,7 @@
               />
               <label class="toggle-check">
                 <input id="hud-contrast-check" type="checkbox" checked />
-                <span>High-Contrast Floating HUD Pill on Webpages</span>
+                <span data-i18n="hudContrastCheck">High-Contrast Floating HUD Pill on Webpages</span>
               </label>
             </div>
           </div>
@@ -492,48 +503,50 @@
       <!-- ================================================================ -->
       <section id="panel-care" class="tab-panel" role="tabpanel" aria-labelledby="tab-care" hidden>
         <div class="section-title-block">
-          <h2 class="sub-hero-title">Care Navigator</h2>
-          <span id="care-status-chip" class="mini-chip" data-state="off">Non-Medical</span>
+          <h2 class="sub-hero-title" data-i18n="careTitle">Care Navigator</h2>
+          <span id="care-status-chip" class="mini-chip" data-state="off" data-i18n="nonMedicalChip">Non-Medical</span>
         </div>
 
-        <div id="care-emergency-banner" class="care-disclaimer" role="note">
-          <strong>Wellness &amp; Specialist Helper Only</strong> — Does not diagnose or prescribe. For emergencies, call <strong>103</strong> or <strong>112</strong> immediately.
+        <div id="care-emergency-banner" class="care-disclaimer" role="note" data-i18n="careDisclaimer">
+          Wellness &amp; Specialist Helper Only — Does not diagnose or prescribe. For emergencies, call 103 or 112 immediately.
         </div>
 
         <div class="frosted-card">
           <div class="section-head">
-            <h2>How Do You Feel Right Now?</h2>
+            <h2 data-i18n="howDoYouFeel">How Do You Feel Right Now?</h2>
             <button id="care-voice-feeling-btn" class="care-mic-btn" type="button" data-listening="false" aria-label="Speak how you feel">
               <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v2" /></svg>
-              <span>Speak</span>
+              <span data-i18n="speakBtn">Speak</span>
             </button>
           </div>
 
           <div class="care-chip-row" role="group" aria-label="Quick feeling tags">
-            <button class="care-chip" type="button" data-feeling="My eyes feel strained and tired">Eye strain</button>
-            <button class="care-chip" type="button" data-feeling="I have a headache and feel tense">Headache</button>
-            <button class="care-chip" type="button" data-feeling="I feel dizzy and tired">Dizzy</button>
-            <button class="care-chip" type="button" data-feeling="My neck and muscles feel stiff or trembling">Muscle tension</button>
-            <button class="care-chip" type="button" data-feeling="I feel overwhelmed and need calm support">Overloaded</button>
+            <button class="care-chip" type="button" data-feeling="My eyes feel strained and tired" data-i18n="chipEyeStrain">Eye strain</button>
+            <button class="care-chip" type="button" data-feeling="I have a headache and feel tense" data-i18n="chipHeadache">Headache</button>
+            <button class="care-chip" type="button" data-feeling="I feel dizzy and tired" data-i18n="chipDizzy">Dizzy</button>
+            <button class="care-chip" type="button" data-feeling="My neck and muscles feel stiff or trembling" data-i18n="chipMuscle">Muscle tension</button>
+            <button class="care-chip" type="button" data-feeling="I feel overwhelmed and need calm support" data-i18n="chipOverloaded">Overloaded</button>
           </div>
 
           <label class="field-label">
-            <span>Describe how you feel (EN / RU / KZ)</span>
+            <span data-i18n="describeFeelingLabel">Describe how you feel (EN / RU / KZ)</span>
             <textarea
               id="care-feeling-input"
               class="frosted-input care-textarea"
               rows="2"
+              data-i18n-placeholder="feelingPlaceholder"
               placeholder="e.g., My eyes hurt after studying, headache, neck feels tight..."
             ></textarea>
           </label>
 
           <label class="field-label">
-            <span>Known condition or support profile (optional, stays local)</span>
+            <span data-i18n="knownConditionLabel">Known condition or support profile (optional, stays local)</span>
             <div class="care-input-mic-row">
               <input
                 id="care-condition-input"
                 class="frosted-input"
                 type="text"
+                data-i18n-placeholder="conditionPlaceholder"
                 placeholder="e.g., Cerebral palsy (ДЦП), tremor, sensory sensitivity..."
               />
               <button id="care-voice-condition-btn" class="care-mic-icon-btn" type="button" data-listening="false" title="Speak condition or profile" aria-label="Speak known condition or support profile">
@@ -545,80 +558,80 @@
 
         <div class="frosted-card">
           <div class="section-head">
-            <h2>Local Face Comfort Cues</h2>
-            <span id="care-bio-badge" class="mini-chip" data-state="off">Not Scanned</span>
+            <h2 data-i18n="localFaceCues">Local Face Comfort Cues</h2>
+            <span id="care-bio-badge" class="mini-chip" data-state="off" data-i18n="notScanned">Not Scanned</span>
           </div>
-          <p class="helper-text">
-            Analyzes eye fatigue, facial tension, and posture <strong>100% locally</strong> via MediaPipe. Your camera image is never uploaded.
+          <p class="helper-text" data-i18n="localFaceHelper">
+            Analyzes eye fatigue, facial tension, and posture 100% locally via MediaPipe. Your camera image is never uploaded.
           </p>
 
           <div class="bio-meter-grid">
             <div class="bio-meter-row">
               <div class="bio-meter-head">
-                <span>Eye Fatigue</span>
+                <span data-i18n="eyeFatigue">Eye Fatigue</span>
                 <span id="bio-eye-val" class="accent-val">—</span>
               </div>
               <div class="dwell-bar-track"><div id="bio-eye-bar" class="dwell-bar-fill"></div></div>
             </div>
             <div class="bio-meter-row">
               <div class="bio-meter-head">
-                <span>Facial Tension</span>
+                <span data-i18n="facialTension">Facial Tension</span>
                 <span id="bio-tension-val" class="accent-val">—</span>
               </div>
               <div class="dwell-bar-track"><div id="bio-tension-bar" class="dwell-bar-fill"></div></div>
             </div>
             <div class="bio-meter-row">
               <div class="bio-meter-head">
-                <span>Head Posture</span>
+                <span data-i18n="headPosture">Head Posture</span>
                 <span id="bio-posture-val" class="accent-val">—</span>
               </div>
               <div class="dwell-bar-track"><div id="bio-posture-bar" class="dwell-bar-fill"></div></div>
             </div>
           </div>
 
-          <button id="care-scan-btn" class="soft-btn" type="button">
+          <button id="care-scan-btn" class="soft-btn" type="button" data-i18n="scanFaceBtn">
             Scan Face Cues (3s Local)
           </button>
         </div>
 
-        <button id="care-analyze-btn" class="gradient-cta-btn" type="button">
+        <button id="care-analyze-btn" class="gradient-cta-btn" type="button" data-i18n="analyzeCareBtn">
           ANALYZE WITH GEMINI &amp; FIND CARE
         </button>
 
         <div id="care-result-card" class="frosted-card" hidden aria-live="polite">
           <div class="section-head">
-            <h2 id="care-result-title">Care Guidance</h2>
+            <h2 id="care-result-title" data-i18n="careGuidanceTitle">Care Guidance</h2>
             <span id="care-urgency-chip" class="mini-chip">Calm</span>
           </div>
           <p id="care-result-summary" class="helper-text"></p>
 
           <div class="care-block">
-            <span class="transcript-label">Gentle Steps Right Now</span>
+            <span class="transcript-label" data-i18n="gentleStepsTitle">Gentle Steps Right Now</span>
             <ul id="care-steps-list" class="care-steps-list"></ul>
           </div>
 
           <div class="care-block">
-            <span class="transcript-label">Recommended Specialist / Center</span>
+            <span class="transcript-label" data-i18n="recommendedSpecTitle">Recommended Specialist / Center</span>
             <p id="care-specialist-text" class="target-readout"></p>
           </div>
 
           <div class="care-block">
-            <span class="transcript-label">Helpful Questions for Your Doctor</span>
+            <span class="transcript-label" data-i18n="questionsDoctorTitle">Helpful Questions for Your Doctor</span>
             <ul id="care-questions-list" class="care-steps-list"></ul>
           </div>
 
           <div class="two-col-row">
-            <button id="care-speak-btn" class="soft-btn" type="button">Read Aloud</button>
-            <button id="care-open-maps-btn" class="soft-btn" type="button">Search on Maps</button>
+            <button id="care-speak-btn" class="soft-btn" type="button" data-i18n="readAloudBtn">Read Aloud</button>
+            <button id="care-open-maps-btn" class="soft-btn" type="button" data-i18n="searchMapsBtn">Search on Maps</button>
           </div>
         </div>
 
         <div class="frosted-card">
           <div class="section-head">
-            <h2>Best-Practice Care Centers Map</h2>
-            <button id="care-locate-btn" class="link-btn" type="button">Use My Location</button>
+            <h2 data-i18n="careMapTitle">Best-Practice Care Centers Map</h2>
+            <button id="care-locate-btn" class="link-btn" type="button" data-i18n="useMyLocation">Use My Location</button>
           </div>
-          <p id="care-location-label" class="disclaimer-text">Showing Shymkent, Kazakhstan (tap "Use My Location" for live GPS)</p>
+          <p id="care-location-label" class="disclaimer-text" data-i18n="careMapDefaultLoc">Showing Shymkent, Kazakhstan (tap "Use My Location" for live GPS)</p>
 
           <canvas id="care-map-canvas" class="care-map-canvas" width="320" height="190" aria-label="Interactive map of nearby care centers"></canvas>
 
@@ -631,30 +644,30 @@
       <!-- ================================================================ -->
       <section id="panel-safety" class="tab-panel" role="tabpanel" aria-labelledby="tab-safety" hidden>
         <div class="section-title-block">
-          <h2 class="sub-hero-title">Safety Check-In</h2>
+          <h2 class="sub-hero-title" data-i18n="safetyTitle">Safety Check-In</h2>
           <span class="mini-chip">Ctrl+Shift+S</span>
         </div>
 
         <div class="frosted-card">
-          <p class="helper-text">
-            If you leave the camera view for 4+ seconds or lose control, Qoldau gently asks <strong>"Are you okay?"</strong> for 6 seconds before notifying your trusted caregiver.
+          <p class="helper-text" data-i18n="safetyHelper">
+            If you leave the camera view for 4+ seconds or lose control, Qoldau gently asks "Are you okay?" for 6 seconds before notifying your trusted caregiver.
           </p>
-          <button id="simulate-critical-btn" class="gradient-cta-btn" type="button">
+          <button id="simulate-critical-btn" class="gradient-cta-btn" type="button" data-i18n="testSafetyBtn">
             TEST SAFETY CHECK-IN
           </button>
         </div>
 
         <div class="frosted-card">
           <div class="section-head">
-            <h2>Trusted Caregiver Settings</h2>
-            <button id="safety-settings-toggle" class="link-btn" type="button" aria-expanded="true" aria-controls="safety-form-panel">
+            <h2 data-i18n="trustedSettingsTitle">Trusted Caregiver Settings</h2>
+            <button id="safety-settings-toggle" class="link-btn" type="button" aria-expanded="true" aria-controls="safety-form-panel" data-i18n="hideBtn">
               Hide
             </button>
           </div>
 
           <div id="safety-form-panel" class="safety-form">
             <label class="field-label">
-              Trusted Contact Name (Demo)
+              <span data-i18n="trustedNameLabel">Trusted Contact Name (Demo)</span>
               <input
                 id="trusted-contact-input"
                 class="frosted-input"
@@ -664,7 +677,7 @@
               />
             </label>
             <label class="field-label">
-              Optional Webhook URL
+              <span data-i18n="webhookLabel">Optional Webhook URL</span>
               <input
                 id="webhook-url-input"
                 class="frosted-input"
@@ -688,8 +701,8 @@
                 aria-label="Optional Telegram Chat ID"
               />
             </div>
-            <button id="test-alert-btn" class="soft-btn" type="button">Send Test Alert</button>
-            <p class="disclaimer-text">
+            <button id="test-alert-btn" class="soft-btn" type="button" data-i18n="sendTestAlert">Send Test Alert</button>
+            <p class="disclaimer-text" data-i18n="safetyDisclaimer">
               Safety check-in helper only — does not diagnose medical conditions or replace caregivers.
             </p>
           </div>
@@ -697,40 +710,41 @@
       </section>
 
       <!-- ================================================================ -->
-      <!-- TAB 4: GEMINI AI BRAIN                                           -->
+      <!-- TAB 5: GEMINI AI BRAIN                                           -->
       <!-- ================================================================ -->
       <section id="panel-ai" class="tab-panel" role="tabpanel" aria-labelledby="tab-ai" hidden>
         <div class="section-title-block">
-          <h2 class="sub-hero-title">AI Brain</h2>
-          <span id="ai-status-chip" class="mini-chip" data-state="off">Offline mode</span>
+          <h2 class="sub-hero-title" data-i18n="aiTitle">AI Brain</h2>
+          <span id="ai-status-chip" class="mini-chip" data-state="off" data-i18n="aiOffline">Offline mode</span>
         </div>
 
         <div class="frosted-card">
-          <p class="helper-text">
-            Connect <strong>Google Gemini</strong> (free) so Mila understands any wording, finds buttons by meaning,
+          <p class="helper-text" data-i18n="aiHelper">
+            Connect Google Gemini (free) so Mila understands any wording, finds buttons by meaning,
             answers questions about the page and replies in your language.
           </p>
 
           <label class="toggle-check">
             <input id="ai-enabled-check" type="checkbox" />
-            <span>Use Gemini AI</span>
+            <span data-i18n="useGeminiCheck">Use Gemini AI</span>
           </label>
 
           <label class="field-label">
-            Gemini API key
+            <span data-i18n="geminiKeyLabel">Gemini API key</span>
             <input
               id="ai-key-input"
               class="frosted-input"
               type="password"
+              data-i18n-placeholder="geminiKeyPlaceholder"
               placeholder="Paste your free key (AIza...)"
               autocomplete="off"
               spellcheck="false"
             />
           </label>
-          <button id="ai-get-key-btn" class="link-btn align-start" type="button">Get a free key at Google AI Studio</button>
+          <button id="ai-get-key-btn" class="link-btn align-start" type="button" data-i18n="getFreeKeyBtn">Get a free key at Google AI Studio</button>
 
           <label class="field-label">
-            Model
+            <span data-i18n="modelLabel">Model</span>
             <select id="ai-model-select" class="frosted-input">
               <option value="gemini-flash-lite-latest">Gemini Flash-Lite (fastest)</option>
               <option value="gemini-flash-latest">Gemini Flash (smarter)</option>
@@ -741,23 +755,23 @@
 
           <label class="toggle-check">
             <input id="ai-vision-check" type="checkbox" checked />
-            <span>Let Gemini see the current tab screen (click any icon, image, or button)</span>
+            <span data-i18n="aiVisionCheck">Let Gemini see the current tab screen (click any icon, image, or button)</span>
           </label>
 
           <label class="toggle-check">
             <input id="ai-first-check" type="checkbox" checked />
-            <span>AI handles every request (off = AI only when simple commands don't match)</span>
+            <span data-i18n="aiFirstCheck">AI handles every request (off = AI only when simple commands don't match)</span>
           </label>
 
           <div class="two-col-row">
-            <button id="ai-save-btn" class="gradient-cta-btn" type="button">SAVE</button>
-            <button id="ai-test-btn" class="soft-btn" type="button">Test AI</button>
+            <button id="ai-save-btn" class="gradient-cta-btn" type="button" data-i18n="saveBtn">SAVE</button>
+            <button id="ai-test-btn" class="soft-btn" type="button" data-i18n="testAiBtn">Test AI</button>
           </div>
           <p id="ai-test-result" class="ai-test-result" aria-live="polite"></p>
         </div>
 
         <div class="frosted-card ai-privacy-card">
-          <p class="helper-text">
+          <p class="helper-text" data-i18n="aiPrivacyNote">
             When enabled, Gemini receives your request, visible button names, and (if Screen Vision is checked) a
             screenshot of the active webpage tab so it can see and click anything. Your key stays on this device, and
             camera video is never sent.
@@ -768,8 +782,8 @@
       <!-- Collapsible Activity History (clean & uncluttered, always live in DOM) -->
       <details class="log-drawer">
         <summary class="log-summary">
-          <span>Activity History</span>
-          <button id="clear-log-btn" class="link-btn" type="button">Clear</button>
+          <span data-i18n="activityHistory">Activity History</span>
+          <button id="clear-log-btn" class="link-btn" type="button" data-i18n="clearBtn">Clear</button>
         </summary>
         <ul id="command-log" class="log-list" role="log" aria-live="polite"></ul>
       </details>
@@ -779,22 +793,22 @@
           <rect x="3" y="11" width="18" height="11" rx="2" />
           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
         </svg>
-        <span>Camera video is processed 100% locally in your browser and never leaves your device.</span>
+        <span data-i18n="privacyFooter">Camera video is processed 100% locally in your browser and never leaves your device.</span>
       </footer>
     </main>
 
     <!-- Calm Non-Flashing Critical Mode Overlay (Phase 1 Check-In & Phase 2 SOS Card) -->
     <div id="critical-overlay" class="critical-overlay" data-phase="normal" hidden role="dialog" aria-modal="true" aria-labelledby="critical-heading">
       <div id="critical-checkin-card" class="critical-card checkin-card">
-        <span class="critical-pill">Safety Check-In · Non-Medical</span>
-        <h2 id="critical-heading">Are you okay?</h2>
-        <p class="critical-sub">
-          Say <strong>"Cancel"</strong> or look at the screen if you don't need help.
+        <span class="critical-pill" data-i18n="checkinPill">Safety Check-In · Non-Medical</span>
+        <h2 id="critical-heading" data-i18n="areYouOkay">Are you okay?</h2>
+        <p class="critical-sub" data-i18n="checkinSub">
+          Say "Cancel" or look at the screen if you don't need help.
         </p>
 
         <div class="checkin-countdown-wrap" aria-live="assertive">
           <span id="checkin-countdown-num" class="checkin-countdown-num">6</span>
-          <span class="checkin-countdown-unit">seconds</span>
+          <span class="checkin-countdown-unit" data-i18n="secondsUnit">seconds</span>
         </div>
 
         <div class="checkin-bar-track" aria-hidden="true">
@@ -803,36 +817,36 @@
 
         <p id="checkin-reason-text" class="checkin-reason"></p>
 
-        <button id="critical-cancel-btn" class="giant-cancel-btn" type="button">
+        <button id="critical-cancel-btn" class="giant-cancel-btn" type="button" data-i18n="imOkayCancel">
           I'm Okay (Cancel)
         </button>
       </div>
 
       <div id="critical-sos-card" class="critical-card sos-card" hidden>
-        <span class="critical-pill sos-pill">Support Alert Active · Non-Medical</span>
-        <h2>Emergency Support Card</h2>
+        <span class="critical-pill sos-pill" data-i18n="sosPill">Support Alert Active · Non-Medical</span>
+        <h2 data-i18n="sosCardTitle">Emergency Support Card</h2>
 
         <div class="sos-contact-box">
-          <span class="sos-contact-label">Trusted Contact</span>
+          <span class="sos-contact-label" data-i18n="trustedContactLbl">Trusted Contact</span>
           <strong id="sos-contact-name" class="sos-contact-name">Trusted Caregiver (Demo)</strong>
         </div>
 
         <div class="sos-meta-box">
           <p id="sos-event-summary" class="sos-event-summary"></p>
           <p id="sos-event-time" class="sos-event-time"></p>
-          <p id="sos-delivery-status" class="sos-delivery-status">Logged locally on this device</p>
+          <p id="sos-delivery-status" class="sos-delivery-status" data-i18n="loggedLocally">Logged locally on this device</p>
         </div>
 
         <div class="sos-actions">
-          <button id="sos-mute-btn" class="sos-mute-btn" type="button" data-muted="false">
+          <button id="sos-mute-btn" class="sos-mute-btn" type="button" data-muted="false" data-i18n="muteChime">
             Mute Chime
           </button>
-          <button id="sos-resolve-btn" class="sos-resolve-btn" type="button">
+          <button id="sos-resolve-btn" class="sos-resolve-btn" type="button" data-i18n="imSafeClose">
             I'm Safe (Close)
           </button>
         </div>
 
-        <p class="disclaimer-text">
+        <p class="disclaimer-text" data-i18n="sosDisclaimer">
           Accessibility safety check-in alert only — not a medical diagnosis or clinical assessment.
         </p>
       </div>

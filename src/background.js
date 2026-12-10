@@ -22,6 +22,7 @@ const hubState = {
   controlMode: DEFAULT_SETTINGS.controlMode, // 'cursor' | 'scroll'
   hintsVisible: false,
   micState: 'off', // 'off' | 'standby' | 'listening' | 'speaking'
+  lang: DEFAULT_SETTINGS.lang,
   highContrastHud: DEFAULT_SETTINGS.highContrastHud,
   hudVisible: DEFAULT_SETTINGS.hudVisible,
   faceLost: false,
@@ -47,6 +48,7 @@ async function hydrateHubStateFromStorage() {
   const s = await loadSettings();
   hubState.paused = Boolean(s.trackingPaused);
   hubState.controlMode = s.controlMode;
+  hubState.lang = s.lang || DEFAULT_SETTINGS.lang;
   hubState.highContrastHud = s.highContrastHud;
   hubState.hudVisible = s.hudVisible;
   hubState.contactName = s.contactName;
@@ -127,6 +129,7 @@ function buildHudSyncPayload() {
       controlMode: hubState.controlMode,
       hintsVisible: hubState.hintsVisible,
       micState: hubState.micState,
+      lang: hubState.lang,
       highContrastHud: hubState.highContrastHud,
       hudVisible: hubState.hudVisible,
       faceLost: hubState.faceLost,
@@ -142,7 +145,7 @@ function buildHudSyncPayload() {
   };
 }
 
-function broadcastHudState() {
+function broadcastHudState({ excludePort = null } = {}) {
   const payload = buildHudSyncPayload();
   for (const [tabId, port] of contentPorts.entries()) {
     if (!safePost(port, payload)) {
@@ -150,6 +153,7 @@ function broadcastHudState() {
     }
   }
   for (const sp of sidepanelPorts) {
+    if (sp === excludePort) continue;
     if (!safePost(sp, payload)) {
       sidepanelPorts.delete(sp);
     }
@@ -317,7 +321,7 @@ chrome.runtime.onConnect.addListener((port) => {
             },
           });
         }
-        broadcastHudState();
+        broadcastHudState({ excludePort: port });
       } else if (msg.type === MSG.OFFSCREEN_START) {
         const res = await sendToOffscreen(msg);
         safePost(port, { type: MSG.OFFSCREEN_STATUS, ...res });

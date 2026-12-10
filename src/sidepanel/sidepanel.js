@@ -13,6 +13,7 @@ import {
   DEFAULT_UI_SENSITIVITY,
 } from './headFilter.js';
 import { MSG, PORT_NAMES, loadSettings, saveSettings } from '../shared/settings.js';
+import { LANG_SHORT, nextUiLang, normalizeUiLang, t } from '../shared/i18n.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
@@ -60,6 +61,7 @@ const modeDirectBtn = document.getElementById('mode-direct-btn');
 const voiceRepliesCheck = document.getElementById('voice-replies-check');
 const langButtons = Array.from(document.querySelectorAll('.lang-btn'));
 
+const topbarLangBtn = document.getElementById('topbar-lang-btn');
 const themeToggleBtn = document.getElementById('theme-toggle-btn');
 const largeTextBtn = document.getElementById('large-text-btn');
 const openSetupBtn = document.getElementById('open-setup-btn');
@@ -192,18 +194,42 @@ const commandLog = document.getElementById('command-log');
 
 let resetStateTimer = null;
 let numbersShown = false;
+let currentUiLang = 'en-US';
 let latestHeadCursor = { active: false, normX: 0.5, normY: 0.5, snapped: false, label: null };
 
-const STATE_PILL_TEXT = {
-  idle: 'READY',
-  standby: 'STANDBY',
-  listening: 'LISTENING',
-  speaking: 'SPEAKING',
-  thinking: 'THINKING',
-  pinging: 'ACTIVE',
-  connected: 'LINK OK',
-  error: 'BLOCKED',
+function tr(key) {
+  return t(currentUiLang, key);
+}
+
+const STATE_PILL_KEYS = {
+  idle: 'stateIdle',
+  standby: 'stateStandby',
+  listening: 'stateListening',
+  speaking: 'stateSpeaking',
+  thinking: 'stateThinking',
+  pinging: 'statePinging',
+  connected: 'stateConnected',
+  error: 'stateError',
 };
+
+const SPHERE_CAPTION_KEYS = {
+  idle: 'sphereIdle',
+  standby: 'sphereStandby',
+  listening: 'sphereListening',
+  speaking: 'sphereSpeaking',
+  thinking: 'sphereThinking',
+  pinging: 'spherePinging',
+  connected: 'sphereConnected',
+  error: 'sphereError',
+};
+
+function getStatePillText(state) {
+  return tr(STATE_PILL_KEYS[state] || 'stateIdle');
+}
+
+function getSphereCaption(state) {
+  return tr(SPHERE_CAPTION_KEYS[state] || 'sphereIdle');
+}
 
 function formatTime(date = new Date()) {
   const pad = (n, len = 2) => String(n).padStart(len, '0');
@@ -232,23 +258,12 @@ function appendLog(kind, message) {
   commandLog.scrollTop = commandLog.scrollHeight;
 }
 
-const SPHERE_CAPTIONS = {
-  idle: 'TAP TO SPEAK',
-  standby: 'SAY MILA',
-  listening: 'LISTENING',
-  speaking: 'SPEAKING',
-  thinking: 'THINKING',
-  pinging: 'WORKING',
-  connected: 'DONE',
-  error: 'CHECK TAB',
-};
-
 function setUIState(state, labelText, autoResetMs = 0) {
   statusOrb.dataset.state = state;
   statusPill.dataset.state = state;
-  statusPill.textContent = STATE_PILL_TEXT[state] || 'Ready';
+  statusPill.textContent = getStatePillText(state);
   if (sphereCaption) {
-    sphereCaption.textContent = SPHERE_CAPTIONS[state] || 'TAP TO SPEAK';
+    sphereCaption.textContent = getSphereCaption(state);
   }
   voiceSphere.setState(state);
   if (labelText) {
@@ -269,9 +284,9 @@ function setUIState(state, labelText, autoResetMs = 0) {
         : 'idle';
       statusOrb.dataset.state = fallbackState;
       statusPill.dataset.state = fallbackState;
-      statusPill.textContent = STATE_PILL_TEXT[fallbackState] || 'Ready';
+      statusPill.textContent = getStatePillText(fallbackState);
       if (sphereCaption) {
-        sphereCaption.textContent = SPHERE_CAPTIONS[fallbackState] || 'TAP TO SPEAK';
+        sphereCaption.textContent = getSphereCaption(fallbackState);
       }
       voiceSphere.setState(fallbackState);
       orbLabel.textContent =
@@ -382,7 +397,7 @@ function syncNumbersButton(visible, count = 0) {
   numbersShown = Boolean(visible);
   toggleNumbersBtn.dataset.active = String(numbersShown);
   const labelSpan = toggleNumbersBtn.querySelector('span');
-  const nextLabel = numbersShown ? `Hide Numbers (${count})` : 'Show Numbers';
+  const nextLabel = numbersShown ? `${tr('hideNumbers')} (${count})` : tr('showNumbers');
   if (labelSpan) labelSpan.textContent = nextLabel;
   else toggleNumbersBtn.textContent = nextLabel;
 }
@@ -620,7 +635,7 @@ function updateAiStatusUI() {
   const ready = aiBrain.isReady();
   if (aiStatusChip) {
     aiStatusChip.dataset.state = ready ? 'tracking' : 'off';
-    aiStatusChip.textContent = ready ? 'Gemini Active' : 'Offline mode';
+    aiStatusChip.textContent = ready ? tr('aiActive') : tr('aiOffline');
   }
 }
 
@@ -724,15 +739,15 @@ const voiceAssistant = new JarvisVoiceAssistant({
   },
   onStateChange: ({ mode, enabled, lang, detail }) => {
     voiceToggleBtn.dataset.active = String(enabled);
-    voiceToggleLabel.textContent = enabled ? 'STOP VOICE' : 'START VOICE';
+    voiceToggleLabel.textContent = enabled ? tr('stopVoice') : tr('startVoice');
 
-    const langShort = SUPPORTED_LANGUAGES[lang]?.short || 'EN';
+    const langShort = SUPPORTED_LANGUAGES[lang]?.short || LANG_SHORT[currentUiLang] || 'EN';
     voiceChip.dataset.state = mode;
-    if (mode === 'off') voiceChip.textContent = `Voice Off (${langShort})`;
-    else if (mode === 'standby') voiceChip.textContent = `Standby (${langShort})`;
-    else if (mode === 'listening') voiceChip.textContent = `Listening (${langShort})`;
-    else if (mode === 'speaking') voiceChip.textContent = `Speaking`;
-    else voiceChip.textContent = `Mic Setup Needed`;
+    if (mode === 'off') voiceChip.textContent = `${tr('voiceOffChip')} (${langShort})`;
+    else if (mode === 'standby') voiceChip.textContent = `${tr('stateStandby')} (${langShort})`;
+    else if (mode === 'listening') voiceChip.textContent = `${tr('stateListening')} (${langShort})`;
+    else if (mode === 'speaking') voiceChip.textContent = tr('stateSpeaking');
+    else voiceChip.textContent = tr('allowBtn');
 
     const orbState = mode === 'off' ? 'idle' : mode;
     setUIState(orbState, detail || orbLabel.textContent, 0);
@@ -775,17 +790,94 @@ const voiceAssistant = new JarvisVoiceAssistant({
 });
 
 function updateLangButtonsUI(langCode) {
+  const norm = normalizeUiLang(langCode);
   langButtons.forEach((btn) => {
-    btn.setAttribute('aria-pressed', String(btn.dataset.lang === langCode));
+    btn.setAttribute('aria-pressed', String(btn.dataset.lang === norm));
   });
+  if (topbarLangBtn) {
+    topbarLangBtn.textContent = LANG_SHORT[norm] || 'EN';
+  }
+}
+
+function applyUiLanguage(langCode) {
+  const norm = normalizeUiLang(langCode);
+  currentUiLang = norm;
+  document.documentElement.lang = norm.split('-')[0];
+  updateLangButtonsUI(norm);
+
+  // Translate all static [data-i18n] and [data-i18n-placeholder] elements
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key) el.textContent = t(norm, key);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (key) el.setAttribute('placeholder', t(norm, key));
+  });
+
+  // Refresh dynamic state labels so nothing stays in the previous language
+  const curState = statusOrb?.dataset?.state || 'idle';
+  if (statusPill) statusPill.textContent = getStatePillText(curState);
+  if (sphereCaption) sphereCaption.textContent = getSphereCaption(curState);
+  if (voiceToggleLabel) {
+    voiceToggleLabel.textContent = voiceAssistant.enabled ? tr('stopVoice') : tr('startVoice');
+  }
+  if (cameraToggleLabel) {
+    cameraToggleLabel.textContent = headTracker.running ? tr('stopCamera') : tr('startCamera');
+  }
+  if (pauseTrackingBtn) {
+    pauseTrackingBtn.textContent = headTracker.paused ? tr('resumeTracking') : tr('pauseTracking');
+  }
+  const numSpan = toggleNumbersBtn?.querySelector('span');
+  if (numSpan) {
+    numSpan.textContent = numbersShown ? tr('hideNumbers') : tr('showNumbers');
+  }
+  if (voiceChip) {
+    const short = LANG_SHORT[norm] || 'EN';
+    const m = voiceAssistant.mode;
+    if (m === 'off') voiceChip.textContent = `${tr('voiceOffChip')} (${short})`;
+    else if (m === 'standby') voiceChip.textContent = `${tr('stateStandby')} (${short})`;
+    else if (m === 'listening') voiceChip.textContent = `${tr('stateListening')} (${short})`;
+    else if (m === 'speaking') voiceChip.textContent = tr('stateSpeaking');
+  }
+  if (headChip) {
+    if (!headTracker.running) headChip.textContent = tr('cameraOffChip');
+    else if (headTracker.paused) headChip.textContent = tr('cameraPausedChip');
+    else headChip.textContent = tr('cameraActiveChip');
+  }
+  if (faceLockBadge) {
+    faceLockBadge.textContent = faceLockBadge.dataset.locked === 'true' ? tr('faceLocked') : tr('noFace');
+  }
+  if (aiStatusChip) {
+    aiStatusChip.textContent = aiBrain.isReady() ? tr('aiActive') : tr('aiOffline');
+  }
+  if (gestureStatusText) {
+    const gMap = {
+      blink: tr('gestureBlink'),
+      mouth: tr('gestureMouth'),
+      smile: tr('gestureSmile'),
+      off: tr('gestureOff'),
+    };
+    gestureStatusText.textContent = gMap[headTracker.gesture.mode] || tr('gestureOff');
+  }
+  if (safetySettingsToggle && safetyFormPanel) {
+    safetySettingsToggle.textContent = safetyFormPanel.hidden ? tr('showBtn') : tr('hideBtn');
+  }
+  if (sosMuteBtn) {
+    sosMuteBtn.textContent = criticalMode.muted ? tr('unmuteChime') : tr('muteChime');
+  }
+
+  // Sync language live to Background Hub & all open tabs (Floating Shadow DOM HUD + SOS Banner)
+  syncHubState({ lang: norm });
 }
 
 async function selectLanguage(langCode) {
   if (!SUPPORTED_LANGUAGES[langCode]) return;
-  updateLangButtonsUI(langCode);
+  applyUiLanguage(langCode);
   await voiceAssistant.setLanguage(langCode);
   try {
     await chrome.storage.local.set({ qoldauVoiceLang: langCode });
+    await saveSettings({ lang: langCode });
   } catch {
     // Storage optional in constrained contexts
   }
@@ -796,12 +888,14 @@ async function restoreSavedLanguage() {
     const stored = await chrome.storage.local.get('qoldauVoiceLang');
     const saved = stored?.qoldauVoiceLang;
     if (saved && SUPPORTED_LANGUAGES[saved]) {
-      updateLangButtonsUI(saved);
+      applyUiLanguage(saved);
       await voiceAssistant.setLanguage(saved);
+      return;
     }
   } catch {
     // Ignore storage lookup issues
   }
+  applyUiLanguage('en-US');
 }
 
 async function toggleVoiceAssistant() {
@@ -875,6 +969,9 @@ async function typeTextFromInput(submit = false) {
 
 voiceToggleBtn.addEventListener('click', toggleVoiceAssistant);
 statusOrb.addEventListener('click', toggleVoiceAssistant);
+topbarLangBtn?.addEventListener('click', () => {
+  selectLanguage(nextUiLang(currentUiLang));
+});
 langButtons.forEach((btn) => {
   btn.addEventListener('click', () => selectLanguage(btn.dataset.lang));
 });
@@ -1136,7 +1233,7 @@ const sparkCtx = tremorSparkline ? tremorSparkline.getContext('2d') : null;
 function pushSparklineSample({ rawX, normX, faceDetected }) {
   if (faceLockBadge) {
     faceLockBadge.dataset.locked = String(Boolean(faceDetected));
-    faceLockBadge.textContent = faceDetected ? 'Face Locked' : 'No Face';
+    faceLockBadge.textContent = faceDetected ? tr('faceLocked') : tr('noFace');
   }
   if (typeof rawX !== 'number' || typeof normX !== 'number') return;
 
@@ -1224,19 +1321,22 @@ function updateCursorTelemetry({ normX, normY, snapped, label, dwellProgress, ed
   }
 }
 
-const GESTURE_LABELS = {
-  blink: 'Long Blink',
-  mouth: 'Open Mouth',
-  smile: 'Smile',
-  off: 'Off',
-};
+function gestureLabel(mode) {
+  const keyMap = {
+    blink: 'gestureBlink',
+    mouth: 'gestureMouth',
+    smile: 'gestureSmile',
+    off: 'gestureOff',
+  };
+  return tr(keyMap[mode] || 'gestureOff');
+}
 
 function updateGestureUI(mode) {
   gestureButtons.forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.gesture === mode));
   });
   if (gestureStatusText) {
-    gestureStatusText.textContent = GESTURE_LABELS[mode] || 'Off';
+    gestureStatusText.textContent = gestureLabel(mode);
   }
 }
 
@@ -1247,9 +1347,9 @@ function handleGestureUpdate({ mode, active, progress, shouldClick }) {
     gestureMeterFill.dataset.active = String(Boolean(active));
   }
   if (gestureStatusText) {
-    if (shouldClick) gestureStatusText.textContent = 'Clicked!';
-    else if (active) gestureStatusText.textContent = `Holding ${GESTURE_LABELS[mode] || ''}...`;
-    else gestureStatusText.textContent = GESTURE_LABELS[mode] || 'Off';
+    if (shouldClick) gestureStatusText.textContent = '✓';
+    else if (active) gestureStatusText.textContent = `${gestureLabel(mode)}...`;
+    else gestureStatusText.textContent = gestureLabel(mode);
   }
 }
 
@@ -1339,22 +1439,22 @@ const headTracker = new HeadTrackingController({
   },
   onStateChange: ({ running, status, detail, calibration, gazeModel, pupilBaseline }) => {
     cameraToggleBtn.dataset.active = String(Boolean(running));
-    cameraToggleLabel.textContent = running ? 'STOP CAMERA' : 'START CAMERA';
+    cameraToggleLabel.textContent = running ? tr('stopCamera') : tr('startCamera');
     if (recenterBtn) recenterBtn.disabled = !running;
     calibrateBtn.disabled = !running;
     if (verifyPupilsBtn) {
       verifyPupilsBtn.disabled = !running;
-      if (!running) verifyPupilsBtn.textContent = 'Verify Pupils (Close-Up)';
+      if (!running) verifyPupilsBtn.textContent = tr('verifyPupilsBtn');
     }
     cameraPreviewWrap.hidden = !running;
 
     headChip.dataset.state = status || (running ? 'tracking' : 'off');
-    if (status === 'loading') headChip.textContent = 'Camera Loading';
-    else if (status === 'calibrating') headChip.textContent = 'Calibrating';
-    else if (status === 'tracking') headChip.textContent = 'Camera Active';
-    else if (status === 'error') headChip.textContent = 'Camera Error';
-    else if (status === 'paused') headChip.textContent = 'Camera Paused';
-    else headChip.textContent = 'Camera Off';
+    if (status === 'loading') headChip.textContent = tr('cameraLoadingChip');
+    else if (status === 'calibrating') headChip.textContent = tr('cameraCalChip');
+    else if (status === 'tracking') headChip.textContent = tr('cameraActiveChip');
+    else if (status === 'error') headChip.textContent = tr('cameraErrChip');
+    else if (status === 'paused') headChip.textContent = tr('cameraPausedChip');
+    else headChip.textContent = tr('cameraOffChip');
 
     syncHubState({
       trackingActive: Boolean(running),
@@ -1458,7 +1558,7 @@ function applyPausedUI(paused, { persist = true } = {}) {
   const next = headTracker.setPaused(Boolean(paused));
   if (pauseTrackingBtn) {
     pauseTrackingBtn.setAttribute('aria-pressed', String(next));
-    pauseTrackingBtn.textContent = next ? 'Resume Tracking' : 'Pause Tracking';
+    pauseTrackingBtn.textContent = next ? tr('resumeTracking') : tr('pauseTracking');
   }
   syncHubState({ paused: next });
   if (persist) saveSettings({ trackingPaused: next }).catch(() => {});
@@ -2426,7 +2526,7 @@ function stopCareDictation() {
   if (careRecActiveBtn) {
     careRecActiveBtn.dataset.listening = 'false';
     const sp = careRecActiveBtn.querySelector('span');
-    if (sp) sp.textContent = 'Speak';
+    if (sp) sp.textContent = tr('speakBtn');
     careRecActiveBtn = null;
   }
   if (carePausedMainVoice) {
@@ -2466,7 +2566,7 @@ function toggleCareVoiceInput(targetInput, triggerBtn) {
   careRecActiveBtn = triggerBtn;
   triggerBtn.dataset.listening = 'true';
   const labelSpan = triggerBtn.querySelector('span');
-  if (labelSpan) labelSpan.textContent = 'Listening...';
+  if (labelSpan) labelSpan.textContent = tr('listeningBtn');
   targetInput.focus();
 
   rec.onresult = (event) => {

@@ -76,6 +76,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
     controlMode: 'cursor',
     hintsVisible: false,
     micState: 'off',
+    lang: 'en-US',
     highContrastHud: true,
     hudVisible: true,
     sosPhase: 'normal',
@@ -1722,6 +1723,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
     floatingHud?.updateState({ sosPhase: phase });
     sosBanner.show({
       phase,
+      lang: message.lang || hubSyncState.lang || 'en-US',
       remainingSec: typeof message.remainingSec === 'number' ? message.remainingSec : 6,
       contactName: message.contactName || hubSyncState.contactName,
       contactPhone: message.contactPhone || hubSyncState.contactPhone,

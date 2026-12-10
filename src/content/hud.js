@@ -6,6 +6,8 @@
 //   4. Quick SOS access (deliberate 1.5s hold prevents false alarms)
 // Plus a subtle Safe Rest Corner indicator (top-left) for hands-free pause/resume.
 
+import { t } from '../shared/i18n.js';
+
 const SOS_HOLD_MS = 1400;
 
 export class QoldauFloatingHud {
@@ -18,6 +20,7 @@ export class QoldauFloatingHud {
       controlMode: 'cursor',
       hintsVisible: false,
       micState: 'off',
+      lang: 'en-US',
       highContrastHud: true,
       hudVisible: true,
       faceLost: false,
@@ -149,11 +152,12 @@ export class QoldauFloatingHud {
   }
 
   showSosHoldHint() {
-    this.sosLabel.textContent = 'Hold 1.4s';
+    this.sosLabel.textContent = t(this.state.lang, 'hudHoldSos');
     if (this.sosHintTimer !== null) window.clearTimeout(this.sosHintTimer);
     this.sosHintTimer = window.setTimeout(() => {
       this.sosHintTimer = null;
-      this.sosLabel.textContent = this.state.sosPhase !== 'normal' ? 'STOP SOS' : 'SOS';
+      this.sosLabel.textContent =
+        this.state.sosPhase !== 'normal' ? t(this.state.lang, 'hudStopSos') : t(this.state.lang, 'hudSos');
     }, 1400);
   }
 
@@ -176,7 +180,9 @@ export class QoldauFloatingHud {
     if (!this.cornerEl) return;
     this.cornerEl.classList.toggle('is-visible', Boolean(visible));
     this.cornerBar.style.transform = `scaleX(${Math.max(0, Math.min(1, progress)).toFixed(3)})`;
-    this.cornerLabel.textContent = paused ? 'Hold to Resume' : 'Hold to Pause';
+    this.cornerLabel.textContent = paused
+      ? t(this.state.lang, 'cornerResume')
+      : t(this.state.lang, 'cornerPause');
   }
 
   /**
@@ -194,37 +200,38 @@ export class QoldauFloatingHud {
 
   render() {
     const s = this.state;
+    const lang = s.lang || 'en-US';
     this.hudEl.hidden = s.hudVisible === false;
     this.hudEl.classList.toggle('is-high-contrast', Boolean(s.highContrastHud));
 
     // Tracking state
-    let trackLabel = 'Standby';
+    let trackLabel = t(lang, 'hudStandby');
     let trackState = 'idle';
     if (s.paused) {
-      trackLabel = 'Paused';
+      trackLabel = t(lang, 'hudPaused');
       trackState = 'paused';
     } else if (s.trackingActive) {
-      trackLabel = s.faceLost ? 'No Face' : 'Active';
+      trackLabel = s.faceLost ? t(lang, 'hudNoFace') : t(lang, 'hudActive');
       trackState = s.faceLost ? 'warn' : 'active';
     }
     this.trackBtn.dataset.state = trackState;
     this.trackText.textContent = trackLabel;
 
     // Mode pill
-    const modeLabel = s.controlMode === 'scroll' ? 'Scroll' : 'Cursor';
+    const modeLabel = s.controlMode === 'scroll' ? t(lang, 'hudScroll') : t(lang, 'hudCursor');
     this.modeBtn.textContent = modeLabel;
     this.modeBtn.dataset.mode = s.controlMode;
 
     // Hints pill
     this.hintsBtn.dataset.active = String(Boolean(s.hintsVisible));
-    this.hintsBtn.textContent = s.hintsVisible ? 'Hints On' : 'Hints';
+    this.hintsBtn.textContent = s.hintsVisible ? t(lang, 'hudHintsOn') : t(lang, 'hudHints');
 
     // Mic state
     const micMap = {
-      listening: ['Mic Live', 'live'],
-      speaking: ['Speaking', 'live'],
-      standby: ['Mic Ready', 'standby'],
-      off: ['Mic Off', 'off'],
+      listening: [t(lang, 'hudMicLive'), 'live'],
+      speaking: [t(lang, 'hudSpeaking'), 'live'],
+      standby: [t(lang, 'hudMicReady'), 'standby'],
+      off: [t(lang, 'hudMicOff'), 'off'],
     };
     const [mLabel, mState] = micMap[s.micState] || micMap.off;
     this.micBadge.dataset.state = mState;
@@ -234,7 +241,7 @@ export class QoldauFloatingHud {
     const sosActive = s.sosPhase !== 'normal';
     this.sosBtn.dataset.active = String(sosActive);
     if (!this.sosHintTimer) {
-      this.sosLabel.textContent = sosActive ? 'STOP SOS' : 'SOS';
+      this.sosLabel.textContent = sosActive ? t(lang, 'hudStopSos') : t(lang, 'hudSos');
     }
   }
 }
