@@ -188,10 +188,7 @@ export class CriticalModeController {
     this.clearCheckinTimers();
     this.phase = 'sos';
 
-    const totalUnresponsiveSec = Math.max(
-      1,
-      Math.round((this.triggerElapsedMs + this.checkinDurationMs) / 1000)
-    );
+    const totalUnresponsiveSec = Math.max(1, Math.round((this.triggerElapsedMs + this.checkinDurationMs) / 1000));
     const timestamp = new Date().toISOString();
     const summary = `User unresponsive in frame for ${totalUnresponsiveSec}s (${this.triggerReason})`;
 
@@ -267,7 +264,10 @@ export class CriticalModeController {
     const url = String(this.settings.webhookUrl || '').trim();
     if (!url) return 'not_configured';
     if (!this.isSafeHttpUrl(url)) {
-      this.onLog('ERR', 'Webhook URL rejected: use an https:// address (plain http is allowed only for localhost testing).');
+      this.onLog(
+        'ERR',
+        'Webhook URL rejected: use an https:// address (plain http is allowed only for localhost testing).'
+      );
       return 'invalid_url';
     }
 

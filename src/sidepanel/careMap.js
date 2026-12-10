@@ -199,7 +199,7 @@ export class CareMapCanvas {
       ctx.font = p.active ? '800 11px Onest, sans-serif' : '700 10px Onest, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = p.active ? (palette.pinActiveText || palette.pinText) : palette.pinText;
+      ctx.fillStyle = p.active ? palette.pinActiveText || palette.pinText : palette.pinText;
       ctx.fillText(String(p.idx + 1), p.x, p.y + 0.5);
     }
 

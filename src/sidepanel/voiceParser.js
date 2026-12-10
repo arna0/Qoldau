@@ -392,7 +392,13 @@ function fuzzyMatchWhitelistCommand(text, originalTrimmed) {
     if (verbSim >= 0.72) {
       const num = parseSpokenNumber(tokens[1], { allowHomophones: true });
       if (num !== null) {
-        return { type: 'CLICK_NUMBER', number: num, raw: originalTrimmed, fuzzy: true, similarity: Number(verbSim.toFixed(2)) };
+        return {
+          type: 'CLICK_NUMBER',
+          number: num,
+          raw: originalTrimmed,
+          fuzzy: true,
+          similarity: Number(verbSim.toFixed(2)),
+        };
       }
     }
   }
@@ -463,24 +469,16 @@ export function parseVoiceCommand(rawText, { numbersVisible = false } = {}) {
   }
 
   // 1c. Explicit Pause / Resume Tracking & Control Mode Switches (Anti-Fatigue)
-  if (
-    /^(pause|pause tracking|pause head|rest mode|пауза|приостанови|кідірт|тоқтата тұр)$/.test(text)
-  ) {
+  if (/^(pause|pause tracking|pause head|rest mode|пауза|приостанови|кідірт|тоқтата тұр)$/.test(text)) {
     return { type: 'PAUSE_TRACKING', raw: originalTrimmed };
   }
-  if (
-    /^(resume|resume tracking|continue tracking|unpause|продолжи|возобнови|жалғастыр)$/.test(text)
-  ) {
+  if (/^(resume|resume tracking|continue tracking|unpause|продолжи|возобнови|жалғастыр)$/.test(text)) {
     return { type: 'RESUME_TRACKING', raw: originalTrimmed };
   }
-  if (
-    /^(scroll mode|auto scroll|auto scroll mode|режим прокрутки|айналдыру режимі)$/.test(text)
-  ) {
+  if (/^(scroll mode|auto scroll|auto scroll mode|режим прокрутки|айналдыру режимі)$/.test(text)) {
     return { type: 'SET_CONTROL_MODE', mode: 'scroll', raw: originalTrimmed };
   }
-  if (
-    /^(cursor mode|pointer mode|режим курсора|курсор режимі)$/.test(text)
-  ) {
+  if (/^(cursor mode|pointer mode|режим курсора|курсор режимі)$/.test(text)) {
     return { type: 'SET_CONTROL_MODE', mode: 'cursor', raw: originalTrimmed };
   }
 

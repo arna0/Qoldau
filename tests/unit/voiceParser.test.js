@@ -1,10 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import {
-  extractWakeWord,
-  parseSpokenNumber,
-  parseVoiceCommand,
-} from '../../src/sidepanel/voiceParser.js';
+import { extractWakeWord, parseSpokenNumber, parseVoiceCommand } from '../../src/sidepanel/voiceParser.js';
 
 test('Wake-word detection for EN, RU, and KK primary wake words', () => {
   assert.equal(extractWakeWord('Mila').matched, true);
@@ -191,4 +187,3 @@ test('Impaired-speech phonetic & Levenshtein fuzzy matching resolves slurred com
   assert.equal(parseVoiceCommand('klik for')?.number, 4);
   assert.equal(parseVoiceCommand('random unrelated chatter'), null);
 });
-

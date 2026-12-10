@@ -304,15 +304,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
     calDotLabelEl.className = 'qoldau-cal-dot-label';
     calDotEl.append(calDotInner, calDotLabelEl);
 
-    rootLayer.append(
-      viewportFlashEl,
-      badgesLayerEl,
-      actionHighlightEl,
-      magnetBoxEl,
-      cursorEl,
-      edgeScrollEl,
-      calDotEl
-    );
+    rootLayer.append(viewportFlashEl, badgesLayerEl, actionHighlightEl, magnetBoxEl, cursorEl, edgeScrollEl, calDotEl);
 
     // 7. Minimal High-Contrast Floating HUD Pill + Safe Rest Corner indicator
     floatingHud = new QoldauFloatingHud(rootLayer, {
@@ -555,7 +547,15 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
 
       if (!matchedSet.has(node) && pointerChecks < MAX_POINTER_CHECKS) {
         const tag = node.tagName;
-        if (tag === 'DIV' || tag === 'SPAN' || tag === 'LI' || tag === 'IMG' || tag === 'SVG' || tag === 'ARTICLE' || tag === 'LABEL') {
+        if (
+          tag === 'DIV' ||
+          tag === 'SPAN' ||
+          tag === 'LI' ||
+          tag === 'IMG' ||
+          tag === 'SVG' ||
+          tag === 'ARTICLE' ||
+          tag === 'LABEL'
+        ) {
           const r = node.getBoundingClientRect();
           if (
             r.width >= 12 &&
@@ -797,12 +797,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
 
       const rect = el.getBoundingClientRect();
       const inView =
-        rect.width >= 6 &&
-        rect.height >= 6 &&
-        rect.bottom > 0 &&
-        rect.top < vh &&
-        rect.right > 0 &&
-        rect.left < vw;
+        rect.width >= 6 && rect.height >= 6 && rect.bottom > 0 && rect.top < vh && rect.right > 0 && rect.left < vw;
 
       if (!inView) {
         badgeEl.style.display = 'none';
@@ -954,7 +949,10 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
 
     let text = '';
     try {
-      text = String(document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 2500);
+      text = String(document.body?.innerText || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 2500);
     } catch {
       text = '';
     }
@@ -1022,9 +1020,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
 
     const rect = clickable.getBoundingClientRect();
     const isTinyOrCanvas = clickable.tagName === 'CANVAS' || rect.width > vw * 0.85 || rect.height > vh * 0.7;
-    const highlightRect = isTinyOrCanvas
-      ? { left: px - 22, top: py - 22, width: 44, height: 44 }
-      : rect;
+    const highlightRect = isTinyOrCanvas ? { left: px - 22, top: py - 22, width: 44, height: 44 } : rect;
 
     const editable = isEditableElement(clickable);
     if (editable) activeInput = clickable;
@@ -1163,8 +1159,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
     for (const el of document.querySelectorAll('main, [role="main"], div, section')) {
       const style = window.getComputedStyle(el);
       const canScrollY =
-        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
-        el.scrollHeight > el.clientHeight + 20;
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 20;
       if (!canScrollY) continue;
       const area = el.clientWidth * el.clientHeight;
       if (area > bestArea) {
@@ -1187,10 +1182,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
     if (dir === 'top') {
       scroller.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (dir === 'bottom') {
-      const maxY =
-        scroller === window
-          ? document.documentElement.scrollHeight
-          : scroller.scrollHeight;
+      const maxY = scroller === window ? document.documentElement.scrollHeight : scroller.scrollHeight;
       scroller.scrollTo({ top: maxY, behavior: 'smooth' });
     } else {
       const delta = dir === 'up' ? -amount : amount;
@@ -1382,10 +1374,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
       const cy = item.rect.top + item.rect.height / 2;
       const centerDist = Math.hypot(px - cx, py - cy);
 
-      if (
-        edgeDist < bestEdgeDist - 0.5 ||
-        (Math.abs(edgeDist - bestEdgeDist) <= 0.5 && centerDist < bestCenterDist)
-      ) {
+      if (edgeDist < bestEdgeDist - 0.5 || (Math.abs(edgeDist - bestEdgeDist) <= 0.5 && centerDist < bestCenterDist)) {
         best = item;
         bestEdgeDist = edgeDist;
         bestCenterDist = centerDist;
@@ -1470,10 +1459,7 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
     if (!rect || rect.width <= 0) return false;
     const pad = 16;
     const inside =
-      rawX >= rect.left - pad &&
-      rawX <= rect.right + pad &&
-      rawY >= rect.top - pad &&
-      rawY <= rect.bottom + pad;
+      rawX >= rect.left - pad && rawX <= rect.right + pad && rawY >= rect.top - pad && rawY <= rect.bottom + pad;
     if (!inside) {
       sosDwellStartTs = 0;
       sosDwellTriggered = false;
@@ -1871,18 +1857,12 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
 
       case 'HIGHLIGHT_NEAREST': {
         sendResponse(
-          handleHighlightNearest(
-            message.normX,
-            message.normY,
-            message.dwellProgress,
-            Boolean(message.edgeScroll),
-            {
-              controlMode: message.controlMode || hubSyncState.controlMode || 'cursor',
-              autoScroll: message.autoScroll || null,
-              paused: typeof message.paused === 'boolean' ? message.paused : hubSyncState.paused,
-              useLocalDwell: Boolean(message.useLocalDwell),
-            }
-          )
+          handleHighlightNearest(message.normX, message.normY, message.dwellProgress, Boolean(message.edgeScroll), {
+            controlMode: message.controlMode || hubSyncState.controlMode || 'cursor',
+            autoScroll: message.autoScroll || null,
+            paused: typeof message.paused === 'boolean' ? message.paused : hubSyncState.paused,
+            useLocalDwell: Boolean(message.useLocalDwell),
+          })
         );
         return false;
       }

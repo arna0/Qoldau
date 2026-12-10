@@ -62,7 +62,7 @@ export function buildSystemInstruction(lang = 'en-US') {
   const language = LANG_NAMES[lang] || 'English';
   return [
     'You are Mila, the multimodal voice & vision brain of Qoldau — a hands-free web assistant for people with motor and speech impairments.',
-    'You may receive a LIVE SCREENSHOT of the user\'s current browser tab along with a list of visible elements ([n] with 0..1000 x,y center coordinates) and page text.',
+    "You may receive a LIVE SCREENSHOT of the user's current browser tab along with a list of visible elements ([n] with 0..1000 x,y center coordinates) and page text.",
     'The user speaks or types a request; choose exactly ONE browser action and write a short friendly spoken reply.',
     `Always write "reply" in ${language}, max 24 words, warm, simple everyday words, no markdown, no emojis.`,
     'Actions:',
@@ -101,7 +101,9 @@ export function buildUserPrompt({ transcript, page = null, history = [] }) {
     pageLines.push('VISIBLE ELEMENTS:');
     if (items.length === 0) pageLines.push('(none)');
     items.forEach((it) => {
-      const label = String(it.label || '').replace(/\s+/g, ' ').slice(0, 80);
+      const label = String(it.label || '')
+        .replace(/\s+/g, ' ')
+        .slice(0, 80);
       const pos = Number.isFinite(it.x) && Number.isFinite(it.y) ? ` @(${it.x},${it.y})` : '';
       pageLines.push(`[${it.n}] ${it.tag}${it.isInput ? ' (text field)' : ''} "${label}"${pos}`);
     });
@@ -142,7 +144,9 @@ export function normalizeUrl(raw) {
  */
 export function sanitizeAiCommand(obj, { transcript = '', items = [] } = {}) {
   if (!obj || typeof obj !== 'object') return null;
-  const action = String(obj.action || '').toUpperCase().trim();
+  const action = String(obj.action || '')
+    .toUpperCase()
+    .trim();
   const reply = typeof obj.reply === 'string' ? obj.reply.replace(/\s+/g, ' ').trim().slice(0, 320) : '';
   const base = { raw: transcript, reply, viaAI: true };
 
@@ -195,9 +199,15 @@ export function sanitizeAiCommand(obj, { transcript = '', items = [] } = {}) {
 export function extractCandidateJson(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return null;
-  const text = parts.map((p) => p?.text || '').join('').trim();
+  const text = parts
+    .map((p) => p?.text || '')
+    .join('')
+    .trim();
   if (!text) return null;
-  const cleaned = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  const cleaned = text
+    .replace(/^```(?:json)?/i, '')
+    .replace(/```$/, '')
+    .trim();
   try {
     return JSON.parse(cleaned);
   } catch {
@@ -275,10 +285,7 @@ export class GeminiBrain {
    * Calls Gemini with automatic fallback across free-tier models on 404/429.
    */
   async callGeminiWithFallback(body, { timeoutMs = 11000 } = {}) {
-    const modelsToTry = [
-      this.settings.model,
-      ...FALLBACK_GEMINI_MODELS.filter((m) => m !== this.settings.model),
-    ];
+    const modelsToTry = [this.settings.model, ...FALLBACK_GEMINI_MODELS.filter((m) => m !== this.settings.model)];
     let lastErr = null;
     for (let i = 0; i < modelsToTry.length; i += 1) {
       const model = modelsToTry[i];
@@ -352,7 +359,14 @@ export class GeminiBrain {
     try {
       const data = await this.callGemini({
         systemInstruction: { parts: [{ text: buildSystemInstruction(lang) }] },
-        contents: [{ role: 'user', parts: [{ text: buildUserPrompt({ transcript: 'Say hello and tell me in one sentence what you can do.' }) }] }],
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: buildUserPrompt({ transcript: 'Say hello and tell me in one sentence what you can do.' }) },
+            ],
+          },
+        ],
         generationConfig: {
           temperature: 0.4,
           maxOutputTokens: 1024,

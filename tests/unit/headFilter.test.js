@@ -6,8 +6,6 @@ import {
   CalibrationRecorder,
   DEFAULT_BLINK_FREEZE_MS,
   DEFAULT_MAX_STEP_PER_FRAME,
-  DEFAULT_MICRO_KNEE,
-  DEFAULT_MICRO_SCALE,
   DEFAULT_ONE_EURO_BETA,
   DEFAULT_ONE_EURO_MIN_CUTOFF,
   DEFAULT_UI_ALPHA,
@@ -28,7 +26,6 @@ import {
   extractNosePoint,
   extractPupilGazePoint,
   readBlendshapeScores,
-  shapePrecisionDelta,
 } from '../../src/sidepanel/headFilter.js';
 
 test('extractNosePoint mirrors X and blends nose tip (1) + nose bridge (6)', () => {
@@ -195,7 +192,7 @@ test('HeadCursorFilter sensitivity scales head displacement calmly around center
 test('extractForeheadPoint blends frontal lobe (151), mid-brow (9) & brow anchors (107/336) and rejects spikes via median3', () => {
   const mesh = Array.from({ length: 400 }, () => ({ x: 0.5, y: 0.5 }));
   mesh[151] = { x: 0.4, y: 0.24 }; // forehead lobe (higher than eyes!)
-  mesh[9] = { x: 0.4, y: 0.30 };
+  mesh[9] = { x: 0.4, y: 0.3 };
   mesh[107] = { x: 0.36, y: 0.28 };
   mesh[336] = { x: 0.44, y: 0.28 };
   // Expected rawX = 0.4 -> mirrored X = 0.6; rawY = 0.24*0.5 + 0.30*0.3 + 0.28*0.2 = 0.266
@@ -220,21 +217,21 @@ test('extractPupilGazePoint tracks left/right/up/down pupil movement and flags b
     const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
     // Forehead anchors steady at center
     m[151] = { x: 0.5, y: 0.25 };
-    m[9] = { x: 0.5, y: 0.30 };
+    m[9] = { x: 0.5, y: 0.3 };
     m[107] = { x: 0.45, y: 0.28 };
     m[336] = { x: 0.55, y: 0.28 };
     // Right eye (outer 33 -> inner 133, width=0.08)
-    m[33] = { x: 0.36, y: 0.40 };
-    m[133] = { x: 0.44, y: 0.40 };
-    m[159] = { x: 0.40, y: 0.40 - lidOpen / 2 };
-    m[145] = { x: 0.40, y: 0.40 + lidOpen / 2 };
-    m[468] = { x: 0.40 + pupilShiftX, y: 0.40 + pupilShiftY };
+    m[33] = { x: 0.36, y: 0.4 };
+    m[133] = { x: 0.44, y: 0.4 };
+    m[159] = { x: 0.4, y: 0.4 - lidOpen / 2 };
+    m[145] = { x: 0.4, y: 0.4 + lidOpen / 2 };
+    m[468] = { x: 0.4 + pupilShiftX, y: 0.4 + pupilShiftY };
     // Left eye (inner 362 -> outer 263, width=0.08)
-    m[362] = { x: 0.56, y: 0.40 };
-    m[263] = { x: 0.64, y: 0.40 };
-    m[386] = { x: 0.60, y: 0.40 - lidOpen / 2 };
-    m[374] = { x: 0.60, y: 0.40 + lidOpen / 2 };
-    m[473] = { x: 0.60 + pupilShiftX, y: 0.40 + pupilShiftY };
+    m[362] = { x: 0.56, y: 0.4 };
+    m[263] = { x: 0.64, y: 0.4 };
+    m[386] = { x: 0.6, y: 0.4 - lidOpen / 2 };
+    m[374] = { x: 0.6, y: 0.4 + lidOpen / 2 };
+    m[473] = { x: 0.6 + pupilShiftX, y: 0.4 + pupilShiftY };
     return m;
   };
 
@@ -261,11 +258,11 @@ test('PupilVerifier prompts user to move closer when far and locks precision bas
 
   const h1 = verifier.update({ x: 0.51, y: 0.49, eyeWidth: 0.06, blinking: false }, 2000);
   assert.equal(h1.status, 'holding');
-  const h2 = verifier.update({ x: 0.50, y: 0.50, eyeWidth: 0.062, blinking: false }, 2600);
+  const h2 = verifier.update({ x: 0.5, y: 0.5, eyeWidth: 0.062, blinking: false }, 2600);
   assert.equal(h2.status, 'holding');
   assert.ok(h2.progress >= 0.45 && h2.progress < 1);
 
-  const done = verifier.update({ x: 0.50, y: 0.50, eyeWidth: 0.061, blinking: false }, 3250);
+  const done = verifier.update({ x: 0.5, y: 0.5, eyeWidth: 0.061, blinking: false }, 3250);
   assert.equal(done.status, 'verified');
   assert.ok(done.baseline && done.baseline.range.maxX > done.baseline.range.minX);
 });
@@ -273,16 +270,21 @@ test('PupilVerifier prompts user to move closer when far and locks precision bas
 test('extractGazeFeatures is translation-invariant (sliding chair does not shift gaze) and responds to eyeLook + yaw/pitch', () => {
   const makeFace = ({ shiftX = 0, shiftY = 0, yawNoseOffset = 0, pitchNoseOffset = 0 } = {}) => {
     const m = Array.from({ length: 478 }, () => ({ x: 0.5 + shiftX, y: 0.5 + shiftY }));
-    m[234] = { x: 0.35 + shiftX, y: 0.50 + shiftY }; // right cheek
-    m[454] = { x: 0.65 + shiftX, y: 0.50 + shiftY }; // left cheek
-    m[10] = { x: 0.50 + shiftX, y: 0.25 + shiftY };  // forehead top
-    m[152] = { x: 0.50 + shiftX, y: 0.75 + shiftY }; // chin
-    m[1] = { x: 0.50 + shiftX + yawNoseOffset, y: 0.50 + shiftY + pitchNoseOffset };
+    m[234] = { x: 0.35 + shiftX, y: 0.5 + shiftY }; // right cheek
+    m[454] = { x: 0.65 + shiftX, y: 0.5 + shiftY }; // left cheek
+    m[10] = { x: 0.5 + shiftX, y: 0.25 + shiftY }; // forehead top
+    m[152] = { x: 0.5 + shiftX, y: 0.75 + shiftY }; // chin
+    m[1] = { x: 0.5 + shiftX + yawNoseOffset, y: 0.5 + shiftY + pitchNoseOffset };
     return m;
   };
 
   const center = extractGazeFeatures(makeFace(), { lookOutL: 0, lookInL: 0, lookOutR: 0, lookInR: 0 });
-  const slidChair = extractGazeFeatures(makeFace({ shiftX: 0.14, shiftY: -0.08 }), { lookOutL: 0, lookInL: 0, lookOutR: 0, lookInR: 0 });
+  const slidChair = extractGazeFeatures(makeFace({ shiftX: 0.14, shiftY: -0.08 }), {
+    lookOutL: 0,
+    lookInL: 0,
+    lookOutR: 0,
+    lookInR: 0,
+  });
   assert.ok(Math.abs(center.yaw - slidChair.yaw) < 1e-6, 'Sliding chair horizontally must not change head yaw');
   assert.ok(Math.abs(center.pitch - slidChair.pitch) < 1e-6, 'Sliding chair vertically must not change head pitch');
 
@@ -296,7 +298,7 @@ test('GazeRegressor fits 5-point on-page calibration and maps gaze accurately on
   const reg = new GazeRegressor({ lambda: 0.005 });
   // Simulate a webcam mounted above & to the right of the webpage (huge constant offset!)
   const targets = [
-    { x: 0.5, y: 0.5, lookX: -0.15, lookY: 0.25, yaw: -0.05, pitch: 0.10 },
+    { x: 0.5, y: 0.5, lookX: -0.15, lookY: 0.25, yaw: -0.05, pitch: 0.1 },
     { x: 0.08, y: 0.1, lookX: -0.55, lookY: 0.05, yaw: -0.25, pitch: -0.05 },
     { x: 0.92, y: 0.1, lookX: 0.25, lookY: 0.05, yaw: 0.15, pitch: -0.05 },
     { x: 0.92, y: 0.9, lookX: 0.25, lookY: 0.45, yaw: 0.15, pitch: 0.25 },
@@ -309,47 +311,53 @@ test('GazeRegressor fits 5-point on-page calibration and maps gaze accurately on
   }
   assert.equal(reg.fit(), true, 'Ridge regression should fit cleanly');
 
-  const predCenter = reg.predict([1, -0.15, 0.25, -0.05, 0.10, -0.03, 0.05]);
+  const predCenter = reg.predict([1, -0.15, 0.25, -0.05, 0.1, -0.03, 0.05]);
   const predTopLeft = reg.predict([1, -0.55, 0.05, -0.25, -0.05, -0.11, 0.01]);
   const predBottomRight = reg.predict([1, 0.25, 0.45, 0.15, 0.25, 0.05, 0.09]);
 
-  assert.ok(Math.abs(predCenter.x - 0.5) < 0.06 && Math.abs(predCenter.y - 0.5) < 0.06, `Center off: ${JSON.stringify(predCenter)}`);
+  assert.ok(
+    Math.abs(predCenter.x - 0.5) < 0.06 && Math.abs(predCenter.y - 0.5) < 0.06,
+    `Center off: ${JSON.stringify(predCenter)}`
+  );
   assert.ok(predTopLeft.x < 0.18 && predTopLeft.y < 0.2, `Top-Left off: ${JSON.stringify(predTopLeft)}`);
-  assert.ok(predBottomRight.x > 0.82 && predBottomRight.y > 0.8, `Bottom-Right off: ${JSON.stringify(predBottomRight)}`);
+  assert.ok(
+    predBottomRight.x > 0.82 && predBottomRight.y > 0.8,
+    `Bottom-Right off: ${JSON.stringify(predBottomRight)}`
+  );
 
   // Serialization round-trip
   const restored = new GazeRegressor();
   assert.equal(restored.fromJSON(reg.toJSON()), true);
-  const pred2 = restored.predict([1, -0.15, 0.25, -0.05, 0.10, -0.03, 0.05]);
+  const pred2 = restored.predict([1, -0.15, 0.25, -0.05, 0.1, -0.03, 0.05]);
   assert.ok(Math.abs(pred2.x - predCenter.x) < 1e-6);
 });
 
 test('extractPupilGazePoint uses 5-landmark iris centroid, lower-lid anchor, and avoids false blink when looking down', () => {
   const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
   m[151] = { x: 0.5, y: 0.25 };
-  m[9] = { x: 0.5, y: 0.30 };
+  m[9] = { x: 0.5, y: 0.3 };
   m[107] = { x: 0.45, y: 0.28 };
   m[336] = { x: 0.55, y: 0.28 };
   // Right eye with narrow lid aperture (user looking downward!) + full 5-point iris ring
-  m[33] = { x: 0.36, y: 0.40 };
-  m[133] = { x: 0.44, y: 0.40 };
-  m[159] = { x: 0.40, y: 0.396 }; // upper lid drooped while looking down
-  m[145] = { x: 0.40, y: 0.404 };
-  m[468] = { x: 0.40, y: 0.405 };
+  m[33] = { x: 0.36, y: 0.4 };
+  m[133] = { x: 0.44, y: 0.4 };
+  m[159] = { x: 0.4, y: 0.396 }; // upper lid drooped while looking down
+  m[145] = { x: 0.4, y: 0.404 };
+  m[468] = { x: 0.4, y: 0.405 };
   m[469] = { x: 0.41, y: 0.405 };
-  m[470] = { x: 0.40, y: 0.395 };
+  m[470] = { x: 0.4, y: 0.395 };
   m[471] = { x: 0.39, y: 0.405 };
-  m[472] = { x: 0.40, y: 0.415 };
+  m[472] = { x: 0.4, y: 0.415 };
   // Left eye + full 5-point iris ring
-  m[362] = { x: 0.56, y: 0.40 };
-  m[263] = { x: 0.64, y: 0.40 };
-  m[386] = { x: 0.60, y: 0.396 };
-  m[374] = { x: 0.60, y: 0.404 };
-  m[473] = { x: 0.60, y: 0.405 };
+  m[362] = { x: 0.56, y: 0.4 };
+  m[263] = { x: 0.64, y: 0.4 };
+  m[386] = { x: 0.6, y: 0.396 };
+  m[374] = { x: 0.6, y: 0.404 };
+  m[473] = { x: 0.6, y: 0.405 };
   m[474] = { x: 0.61, y: 0.405 };
-  m[475] = { x: 0.60, y: 0.395 };
+  m[475] = { x: 0.6, y: 0.395 };
   m[476] = { x: 0.59, y: 0.405 };
-  m[477] = { x: 0.60, y: 0.415 };
+  m[477] = { x: 0.6, y: 0.415 };
 
   // Neural blink scores low (eyes open, just looking down) -> MUST NOT freeze as blinking!
   const lookingDown = extractPupilGazePoint(m, { aspect: 16 / 9, blendScores: { blinkL: 0.12, blinkR: 0.1 } });
@@ -397,14 +405,14 @@ test('PupilVerifier survives brief dropped frames/blinks via grace period and ou
 test('BlinkGate computes EAR (159/145 & 386/374) and freezes cursor for 150ms on blink', () => {
   assert.equal(DEFAULT_BLINK_FREEZE_MS, 150);
   const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
-  m[33] = { x: 0.36, y: 0.40 };
-  m[133] = { x: 0.44, y: 0.40 };
-  m[159] = { x: 0.40, y: 0.398 };
-  m[145] = { x: 0.40, y: 0.402 }; // height=0.004, width=0.08 -> EAR=0.05 (closed!)
-  m[362] = { x: 0.56, y: 0.40 };
-  m[263] = { x: 0.64, y: 0.40 };
-  m[386] = { x: 0.60, y: 0.398 };
-  m[374] = { x: 0.60, y: 0.402 };
+  m[33] = { x: 0.36, y: 0.4 };
+  m[133] = { x: 0.44, y: 0.4 };
+  m[159] = { x: 0.4, y: 0.398 };
+  m[145] = { x: 0.4, y: 0.402 }; // height=0.004, width=0.08 -> EAR=0.05 (closed!)
+  m[362] = { x: 0.56, y: 0.4 };
+  m[263] = { x: 0.64, y: 0.4 };
+  m[386] = { x: 0.6, y: 0.398 };
+  m[374] = { x: 0.6, y: 0.402 };
 
   const earInfo = computeEyeAspectRatio(m, 1);
   assert.ok(earInfo && earInfo.ear < 0.1, `Expected closed EAR < 0.1, got ${earInfo?.ear}`);
@@ -415,13 +423,13 @@ test('BlinkGate computes EAR (159/145 & 386/374) and freezes cursor for 150ms on
   assert.equal(t0.frozen, true);
 
   // Even 100ms later when eyes reopen (EAR=0.30), BlinkGate MUST stay frozen for the full 150ms!
-  const t100 = gate.update({ ear: 0.30 }, 1100);
+  const t100 = gate.update({ ear: 0.3 }, 1100);
   assert.equal(t100.blinking, false);
   assert.equal(t100.frozen, true);
   assert.ok(t100.remainingFreezeMs >= 45);
 
   // After 150ms expires, cursor unlocks cleanly
-  const t160 = gate.update({ ear: 0.30 }, 1160);
+  const t160 = gate.update({ ear: 0.3 }, 1160);
   assert.equal(t160.frozen, false);
 });
 
@@ -449,26 +457,29 @@ test('OneEuroFilter1D (minCutoff=0.8, beta=0.05) damps fixation jitter while tra
 
 test('Hybrid Precision Mode blends 65% head pose / 35% iris and 5-point calibration (1.5s each) uses per-point medians', () => {
   assert.equal(CALIBRATION_STEPS.length, 5);
-  assert.ok(CALIBRATION_STEPS.every((s) => s.durationMs === 1500), 'Each calibration point should be 1.5s');
+  assert.ok(
+    CALIBRATION_STEPS.every((s) => s.durationMs === 1500),
+    'Each calibration point should be 1.5s'
+  );
   assert.equal(TOTAL_CALIBRATION_MS, 7500);
 
   // Build face turned slightly right (yaw > 0) with centered iris
   const m = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
-  m[234] = { x: 0.35, y: 0.50 };
-  m[454] = { x: 0.65, y: 0.50 };
-  m[10] = { x: 0.50, y: 0.25 };
-  m[152] = { x: 0.50, y: 0.75 };
-  m[1] = { x: 0.44, y: 0.50 }; // nose shifted right -> yaw > 0
-  m[33] = { x: 0.36, y: 0.40 };
-  m[133] = { x: 0.44, y: 0.40 };
-  m[159] = { x: 0.40, y: 0.388 };
-  m[145] = { x: 0.40, y: 0.412 };
-  m[468] = { x: 0.40, y: 0.40 };
-  m[362] = { x: 0.56, y: 0.40 };
-  m[263] = { x: 0.64, y: 0.40 };
-  m[386] = { x: 0.60, y: 0.388 };
-  m[374] = { x: 0.60, y: 0.412 };
-  m[473] = { x: 0.60, y: 0.40 };
+  m[234] = { x: 0.35, y: 0.5 };
+  m[454] = { x: 0.65, y: 0.5 };
+  m[10] = { x: 0.5, y: 0.25 };
+  m[152] = { x: 0.5, y: 0.75 };
+  m[1] = { x: 0.44, y: 0.5 }; // nose shifted right -> yaw > 0
+  m[33] = { x: 0.36, y: 0.4 };
+  m[133] = { x: 0.44, y: 0.4 };
+  m[159] = { x: 0.4, y: 0.388 };
+  m[145] = { x: 0.4, y: 0.412 };
+  m[468] = { x: 0.4, y: 0.4 };
+  m[362] = { x: 0.56, y: 0.4 };
+  m[263] = { x: 0.64, y: 0.4 };
+  m[386] = { x: 0.6, y: 0.388 };
+  m[374] = { x: 0.6, y: 0.412 };
+  m[473] = { x: 0.6, y: 0.4 };
 
   const hybridOn = extractGazeFeatures(m, null, { hybridPrecision: true });
   const hybridOff = extractGazeFeatures(m, null, { hybridPrecision: false });
@@ -504,25 +515,25 @@ test('5-Edge calibration covers all 4 webpage edges, moves WITH head (never reve
   // Verify physically moving head LEFT/RIGHT/UP/DOWN moves cursor WITH head (never reversed!)
   const makeShiftedHead = (shiftX = 0, shiftY = 0) => {
     const m = Array.from({ length: 478 }, () => ({ x: 0.5 + shiftX, y: 0.5 + shiftY }));
-    m[151] = { x: 0.50 + shiftX, y: 0.25 + shiftY };
-    m[9] = { x: 0.50 + shiftX, y: 0.30 + shiftY };
+    m[151] = { x: 0.5 + shiftX, y: 0.25 + shiftY };
+    m[9] = { x: 0.5 + shiftX, y: 0.3 + shiftY };
     m[107] = { x: 0.45 + shiftX, y: 0.28 + shiftY };
     m[336] = { x: 0.55 + shiftX, y: 0.28 + shiftY };
-    m[234] = { x: 0.35 + shiftX, y: 0.50 + shiftY };
-    m[454] = { x: 0.65 + shiftX, y: 0.50 + shiftY };
-    m[10] = { x: 0.50 + shiftX, y: 0.25 + shiftY };
-    m[152] = { x: 0.50 + shiftX, y: 0.75 + shiftY };
-    m[1] = { x: 0.50 + shiftX, y: 0.50 + shiftY };
-    m[33] = { x: 0.36 + shiftX, y: 0.40 + shiftY };
-    m[133] = { x: 0.44 + shiftX, y: 0.40 + shiftY };
-    m[159] = { x: 0.40 + shiftX, y: 0.388 + shiftY };
-    m[145] = { x: 0.40 + shiftX, y: 0.412 + shiftY };
-    m[468] = { x: 0.40 + shiftX, y: 0.40 + shiftY };
-    m[362] = { x: 0.56 + shiftX, y: 0.40 + shiftY };
-    m[263] = { x: 0.64 + shiftX, y: 0.40 + shiftY };
-    m[386] = { x: 0.60 + shiftX, y: 0.388 + shiftY };
-    m[374] = { x: 0.60 + shiftX, y: 0.412 + shiftY };
-    m[473] = { x: 0.60 + shiftX, y: 0.40 + shiftY };
+    m[234] = { x: 0.35 + shiftX, y: 0.5 + shiftY };
+    m[454] = { x: 0.65 + shiftX, y: 0.5 + shiftY };
+    m[10] = { x: 0.5 + shiftX, y: 0.25 + shiftY };
+    m[152] = { x: 0.5 + shiftX, y: 0.75 + shiftY };
+    m[1] = { x: 0.5 + shiftX, y: 0.5 + shiftY };
+    m[33] = { x: 0.36 + shiftX, y: 0.4 + shiftY };
+    m[133] = { x: 0.44 + shiftX, y: 0.4 + shiftY };
+    m[159] = { x: 0.4 + shiftX, y: 0.388 + shiftY };
+    m[145] = { x: 0.4 + shiftX, y: 0.412 + shiftY };
+    m[468] = { x: 0.4 + shiftX, y: 0.4 + shiftY };
+    m[362] = { x: 0.56 + shiftX, y: 0.4 + shiftY };
+    m[263] = { x: 0.64 + shiftX, y: 0.4 + shiftY };
+    m[386] = { x: 0.6 + shiftX, y: 0.388 + shiftY };
+    m[374] = { x: 0.6 + shiftX, y: 0.412 + shiftY };
+    m[473] = { x: 0.6 + shiftX, y: 0.4 + shiftY };
     return m;
   };
   const center = extractGazeFeatures(makeShiftedHead(0, 0));
@@ -530,10 +541,16 @@ test('5-Edge calibration covers all 4 webpage edges, moves WITH head (never reve
   const headMovedLeft = extractGazeFeatures(makeShiftedHead(+0.12, 0));
   // Moving head RIGHT = -x in raw unmirrored webcam -> cursor MUST move RIGHT (> center.x)
   const headMovedRight = extractGazeFeatures(makeShiftedHead(-0.12, 0));
-  const headMovedUp = extractGazeFeatures(makeShiftedHead(0, -0.10));
-  const headMovedDown = extractGazeFeatures(makeShiftedHead(0, +0.10));
-  assert.ok(headMovedLeft.x < center.x - 0.04, `Moving head left must move cursor left (${headMovedLeft.x} vs ${center.x})`);
-  assert.ok(headMovedRight.x > center.x + 0.04, `Moving head right must move cursor right (${headMovedRight.x} vs ${center.x})`);
+  const headMovedUp = extractGazeFeatures(makeShiftedHead(0, -0.1));
+  const headMovedDown = extractGazeFeatures(makeShiftedHead(0, +0.1));
+  assert.ok(
+    headMovedLeft.x < center.x - 0.04,
+    `Moving head left must move cursor left (${headMovedLeft.x} vs ${center.x})`
+  );
+  assert.ok(
+    headMovedRight.x > center.x + 0.04,
+    `Moving head right must move cursor right (${headMovedRight.x} vs ${center.x})`
+  );
   assert.ok(headMovedUp.y < center.y - 0.03, 'Moving head up must move cursor up');
   assert.ok(headMovedDown.y > center.y + 0.03, 'Moving head down must move cursor down');
 
@@ -580,26 +597,26 @@ test('Quantitative Pixel Benchmark: 1.5px tremor -> ~0px, 5px eye move -> ~25px,
     const iShift = irisShiftPx / CAM_W;
     const eyeHalf = EYE_W_PX / (2 * CAM_W);
     m[151] = { x: 0.5 + hShift, y: 0.25 };
-    m[9] = { x: 0.5 + hShift, y: 0.30 };
+    m[9] = { x: 0.5 + hShift, y: 0.3 };
     m[107] = { x: 0.45 + hShift, y: 0.28 };
     m[336] = { x: 0.55 + hShift, y: 0.28 };
-    m[234] = { x: 0.35 + hShift, y: 0.50 };
-    m[454] = { x: 0.65 + hShift, y: 0.50 };
+    m[234] = { x: 0.35 + hShift, y: 0.5 };
+    m[454] = { x: 0.65 + hShift, y: 0.5 };
     m[10] = { x: 0.5 + hShift, y: 0.25 };
     m[152] = { x: 0.5 + hShift, y: 0.75 };
-    m[1] = { x: 0.5 + hShift + yawPx / CAM_W, y: 0.50 };
+    m[1] = { x: 0.5 + hShift + yawPx / CAM_W, y: 0.5 };
     // Right eye
-    m[33] = { x: 0.40 - eyeHalf + hShift, y: 0.40 };
-    m[133] = { x: 0.40 + eyeHalf + hShift, y: 0.40 };
-    m[159] = { x: 0.40 + hShift, y: 0.388 };
-    m[145] = { x: 0.40 + hShift, y: 0.412 };
-    m[468] = { x: 0.40 + hShift + iShift, y: 0.40 };
+    m[33] = { x: 0.4 - eyeHalf + hShift, y: 0.4 };
+    m[133] = { x: 0.4 + eyeHalf + hShift, y: 0.4 };
+    m[159] = { x: 0.4 + hShift, y: 0.388 };
+    m[145] = { x: 0.4 + hShift, y: 0.412 };
+    m[468] = { x: 0.4 + hShift + iShift, y: 0.4 };
     // Left eye
-    m[362] = { x: 0.60 - eyeHalf + hShift, y: 0.40 };
-    m[263] = { x: 0.60 + eyeHalf + hShift, y: 0.40 };
-    m[386] = { x: 0.60 + hShift, y: 0.388 };
-    m[374] = { x: 0.60 + hShift, y: 0.412 };
-    m[473] = { x: 0.60 + hShift + iShift, y: 0.40 };
+    m[362] = { x: 0.6 - eyeHalf + hShift, y: 0.4 };
+    m[263] = { x: 0.6 + eyeHalf + hShift, y: 0.4 };
+    m[386] = { x: 0.6 + hShift, y: 0.388 };
+    m[374] = { x: 0.6 + hShift, y: 0.412 };
+    m[473] = { x: 0.6 + hShift + iShift, y: 0.4 };
     return m;
   };
 
@@ -607,8 +624,22 @@ test('Quantitative Pixel Benchmark: 1.5px tremor -> ~0px, 5px eye move -> ~25px,
   const reg = new GazeRegressor();
   const calSpecs = [
     { id: 'center', tx: 0.5, ty: 0.5, feat: extractGazeFeatures(makeCamMesh(), null, { aspect: 16 / 9 }) },
-    { id: 'left', tx: 0.03, ty: 0.5, feat: extractGazeFeatures(makeCamMesh({ irisShiftPx: +14, headShiftPx: +40, yawPx: +35 }), null, { aspect: 16 / 9 }) },
-    { id: 'right', tx: 0.97, ty: 0.5, feat: extractGazeFeatures(makeCamMesh({ irisShiftPx: -14, headShiftPx: -40, yawPx: -35 }), null, { aspect: 16 / 9 }) },
+    {
+      id: 'left',
+      tx: 0.03,
+      ty: 0.5,
+      feat: extractGazeFeatures(makeCamMesh({ irisShiftPx: +14, headShiftPx: +40, yawPx: +35 }), null, {
+        aspect: 16 / 9,
+      }),
+    },
+    {
+      id: 'right',
+      tx: 0.97,
+      ty: 0.5,
+      feat: extractGazeFeatures(makeCamMesh({ irisShiftPx: -14, headShiftPx: -40, yawPx: -35 }), null, {
+        aspect: 16 / 9,
+      }),
+    },
     { id: 'top', tx: 0.5, ty: 0.04, feat: { rawGazeX: 0.5, rawGazeY: 0.36 } },
     { id: 'bottom', tx: 0.5, ty: 0.96, feat: { rawGazeX: 0.5, rawGazeY: 0.64 } },
   ];
@@ -704,7 +735,7 @@ test('Quantitative Pixel Benchmark: 1.5px tremor -> ~0px, 5px eye move -> ~25px,
     maxSingleFramePx <= DEFAULT_MAX_STEP_PER_FRAME * SCREEN_W + 2,
     `Per-frame step must be strictly capped, got ${maxSingleFramePx.toFixed(1)}px`
   );
-  assert.ok(finalEdgeX >= 0.90, `Full-page glance should still reach right edge smoothly, got ${finalEdgeX.toFixed(2)}`);
+  assert.ok(finalEdgeX >= 0.9, `Full-page glance should still reach right edge smoothly, got ${finalEdgeX.toFixed(2)}`);
 });
 
 test('Center Dead Zone suppresses involuntary tremor inside neutral zone & remaps smoothly outside', () => {
@@ -734,4 +765,3 @@ test('Smooth Auto-Scroll Mode holds still inside dead zone & ramps speed proport
   assert.equal(up.direction, 'up');
   assert.ok(up.speedPxPerSec > 400);
 });
-

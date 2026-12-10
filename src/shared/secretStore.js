@@ -79,7 +79,11 @@ export function getMasterKey(deps = {}) {
 
 export function isSealed(value) {
   return Boolean(
-    value && typeof value === 'object' && value.v === SEALED_VERSION && typeof value.iv === 'string' && typeof value.ct === 'string'
+    value &&
+    typeof value === 'object' &&
+    value.v === SEALED_VERSION &&
+    typeof value.iv === 'string' &&
+    typeof value.ct === 'string'
   );
 }
 

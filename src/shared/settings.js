@@ -90,14 +90,12 @@ export function sanitizeSettings(raw = {}) {
     dwellEnabled: typeof raw.dwellEnabled === 'boolean' ? raw.dwellEnabled : DEFAULT_SETTINGS.dwellEnabled,
     edgeScrollEnabled:
       typeof raw.edgeScrollEnabled === 'boolean' ? raw.edgeScrollEnabled : DEFAULT_SETTINGS.edgeScrollEnabled,
-    hybridPrecision:
-      typeof raw.hybridPrecision === 'boolean' ? raw.hybridPrecision : DEFAULT_SETTINGS.hybridPrecision,
+    hybridPrecision: typeof raw.hybridPrecision === 'boolean' ? raw.hybridPrecision : DEFAULT_SETTINGS.hybridPrecision,
     flipX: typeof raw.flipX === 'boolean' ? raw.flipX : DEFAULT_SETTINGS.flipX,
     trackingPaused: typeof raw.trackingPaused === 'boolean' ? raw.trackingPaused : false,
     offscreenPersistent:
       typeof raw.offscreenPersistent === 'boolean' ? raw.offscreenPersistent : DEFAULT_SETTINGS.offscreenPersistent,
-    highContrastHud:
-      typeof raw.highContrastHud === 'boolean' ? raw.highContrastHud : DEFAULT_SETTINGS.highContrastHud,
+    highContrastHud: typeof raw.highContrastHud === 'boolean' ? raw.highContrastHud : DEFAULT_SETTINGS.highContrastHud,
     hudVisible: typeof raw.hudVisible === 'boolean' ? raw.hudVisible : DEFAULT_SETTINGS.hudVisible,
   };
 }

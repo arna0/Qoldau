@@ -360,9 +360,7 @@ async function sendToActiveTab(payload) {
   }
 
   if (isRestrictedUrl(activeTab.url)) {
-    const err = new Error(
-      `Cannot access ${activeTab.url || 'internal page'}. Open any regular website and retry.`
-    );
+    const err = new Error(`Cannot access ${activeTab.url || 'internal page'}. Open any regular website and retry.`);
     err.code = 'RESTRICTED_URL';
     throw err;
   }
@@ -381,9 +379,7 @@ async function sendToActiveTab(payload) {
       throw new Error('No active browser tab found.');
     }
     if (isRestrictedUrl(activeTab.url)) {
-      const err = new Error(
-        `Cannot access ${activeTab.url || 'internal page'}. Open any regular website and retry.`
-      );
+      const err = new Error(`Cannot access ${activeTab.url || 'internal page'}. Open any regular website and retry.`);
       err.code = 'RESTRICTED_URL';
       throw err;
     }
@@ -1047,14 +1043,10 @@ scrollUpBtn.addEventListener('click', () =>
   })
 );
 scrollDownBtn.addEventListener('click', () =>
-  runTabCommand(
-    { type: 'SCROLL', direction: 'down', amount: 420 },
-    'SCROLL(down, 420)',
-    ({ response }) => {
-      setUIState('connected', 'Scrolled down smoothly', 1400);
-      appendLog('RX', `SCROLL OK (scrollY=${response.scrollY})`);
-    }
-  )
+  runTabCommand({ type: 'SCROLL', direction: 'down', amount: 420 }, 'SCROLL(down, 420)', ({ response }) => {
+    setUIState('connected', 'Scrolled down smoothly', 1400);
+    appendLog('RX', `SCROLL OK (scrollY=${response.scrollY})`);
+  })
 );
 clickNumberBtn.addEventListener('click', clickNumberFromInput);
 clickNumberInput.addEventListener('keydown', (e) => {
@@ -1363,7 +1355,8 @@ function updateCursorTelemetry({ normX, normY, snapped, label, dwellProgress, ed
   if (headTabWarning) {
     if (tabError) {
       headTabWarning.hidden = false;
-      headTabWarning.textContent = 'Open a normal website (e.g., Wikipedia or YouTube) — Chrome restricts internal pages.';
+      headTabWarning.textContent =
+        'Open a normal website (e.g., Wikipedia or YouTube) — Chrome restricts internal pages.';
     } else {
       headTabWarning.hidden = true;
       headTabWarning.textContent = '';
@@ -1372,7 +1365,8 @@ function updateCursorTelemetry({ normX, normY, snapped, label, dwellProgress, ed
 
   if (headTargetLabel) {
     if (tabError) headTargetLabel.textContent = 'Restricted page';
-    else if (edgeScrolling) headTargetLabel.textContent = edgeScrolling === 'up' ? 'Edge scrolling up' : 'Edge scrolling down';
+    else if (edgeScrolling)
+      headTargetLabel.textContent = edgeScrolling === 'up' ? 'Edge scrolling up' : 'Edge scrolling down';
     else if (snapped && label) headTargetLabel.textContent = `Target: ${label}`;
     else headTargetLabel.textContent = 'Move head toward any button or link';
   }
@@ -1635,7 +1629,8 @@ function applyControlModeUI(mode, { persist = true } = {}) {
 function applyDeadZoneUI(radius, { persist = true } = {}) {
   const next = headTracker.setDeadZoneRadius(radius);
   if (deadzoneSlider) deadzoneSlider.value = next.toFixed(2);
-  if (deadzoneValue) deadzoneValue.textContent = `${Math.round(next * 100)}% · ${next <= 0.05 ? 'Fine' : next >= 0.14 ? 'Wide Rest' : 'Calm Center'}`;
+  if (deadzoneValue)
+    deadzoneValue.textContent = `${Math.round(next * 100)}% · ${next <= 0.05 ? 'Fine' : next >= 0.14 ? 'Wide Rest' : 'Calm Center'}`;
   syncHubState({ deadZoneRadius: next });
   if (persist) saveSettings({ deadZoneRadius: next }).catch(() => {});
   return next;
@@ -1644,7 +1639,8 @@ function applyDeadZoneUI(radius, { persist = true } = {}) {
 function applyScrollSpeedUI(speed, { persist = true } = {}) {
   const next = headTracker.setScrollSpeed(speed);
   if (scrollSpeedSlider) scrollSpeedSlider.value = next.toFixed(1);
-  if (scrollSpeedValue) scrollSpeedValue.textContent = `${next.toFixed(1)}× · ${next <= 0.7 ? 'Gentle' : next >= 1.6 ? 'Fast' : 'Smooth'}`;
+  if (scrollSpeedValue)
+    scrollSpeedValue.textContent = `${next.toFixed(1)}× · ${next <= 0.7 ? 'Gentle' : next >= 1.6 ? 'Fast' : 'Smooth'}`;
   syncHubState({ scrollSpeed: next });
   if (persist) saveSettings({ scrollSpeed: next }).catch(() => {});
   return next;
@@ -1712,8 +1708,7 @@ async function restoreHeadSettings() {
       applySensitivityUI(DEFAULT_UI_SENSITIVITY);
     }
     applyTrackingModeUI(typeof stored?.qoldauTrackingMode === 'string' ? stored.qoldauTrackingMode : 'pupils');
-    const hybridOn =
-      typeof stored?.qoldauHybridPrecision === 'boolean' ? stored.qoldauHybridPrecision : true;
+    const hybridOn = typeof stored?.qoldauHybridPrecision === 'boolean' ? stored.qoldauHybridPrecision : true;
     headTracker.setHybridPrecision(hybridOn);
     if (hybridPrecisionCheck) hybridPrecisionCheck.checked = hybridOn;
     const flipXOn = Boolean(stored?.qoldauFlipX);
@@ -1738,16 +1733,10 @@ async function restoreHeadSettings() {
     } else {
       updateGestureUI(headTracker.gesture.mode);
     }
-    applyDwellTimeUI(
-      typeof stored?.qoldauDwellMs === 'number' ? stored.qoldauDwellMs : DEFAULT_UI_DWELL_MS
-    );
+    applyDwellTimeUI(typeof stored?.qoldauDwellMs === 'number' ? stored.qoldauDwellMs : DEFAULT_UI_DWELL_MS);
     // Default Hold-to-Click OFF so the pointer never ambushes the user with unexpected fast clicks
-    applyDwellEnabledUI(
-      typeof stored?.qoldauDwellEnabled === 'boolean' ? stored.qoldauDwellEnabled : false
-    );
-    applyEdgeScrollUI(
-      typeof stored?.qoldauEdgeScrollEnabled === 'boolean' ? stored.qoldauEdgeScrollEnabled : true
-    );
+    applyDwellEnabledUI(typeof stored?.qoldauDwellEnabled === 'boolean' ? stored.qoldauDwellEnabled : false);
+    applyEdgeScrollUI(typeof stored?.qoldauEdgeScrollEnabled === 'boolean' ? stored.qoldauEdgeScrollEnabled : true);
     const unified = await loadSettings();
     applyControlModeUI(unified.controlMode, { persist: false });
     applyPausedUI(Boolean(unified.trackingPaused), { persist: false });
@@ -1938,7 +1927,10 @@ aiSaveBtn?.addEventListener('click', () => {
         ? `Saved (${saved.model}). Tap "Test AI" to verify connection.`
         : 'Saved (Offline mode — paste a free Gemini API key to enable AI).';
   }
-  appendLog('AI', saved.enabled && saved.apiKey ? `Gemini AI enabled (${saved.model}).` : 'Gemini AI set to Offline mode.');
+  appendLog(
+    'AI',
+    saved.enabled && saved.apiKey ? `Gemini AI enabled (${saved.model}).` : 'Gemini AI set to Offline mode.'
+  );
 });
 
 aiEnabledCheck?.addEventListener('change', saveAiSettingsFromUI);
@@ -1956,9 +1948,7 @@ aiTestBtn?.addEventListener('click', async () => {
   const res = await aiBrain.test(voiceAssistant.lang);
   if (aiTestResult) {
     aiTestResult.dataset.state = res.ok ? 'ok' : 'err';
-    aiTestResult.textContent = res.ok
-      ? `Connected (${res.latencyMs} ms): "${res.reply}"`
-      : `Error: ${res.error}`;
+    aiTestResult.textContent = res.ok ? `Connected (${res.latencyMs} ms): "${res.reply}"` : `Error: ${res.error}`;
   }
   if (res.ok && aiReplyText && res.reply) {
     aiReplyText.textContent = res.reply;
@@ -2088,8 +2078,7 @@ window.QoldauHead = {
 };
 window.QoldauHub = {
   syncHubState,
-  triggerOffscreenStart: (cfg = {}) =>
-    chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_START, config: cfg }),
+  triggerOffscreenStart: (cfg = {}) => chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_START, config: cfg }),
   triggerOffscreenStop: () => chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_STOP }),
   getHubState: () => chrome.runtime.sendMessage({ type: MSG.GET_HUB_STATE }),
   dispatchContentAction: (action, detail = {}) =>
@@ -2462,7 +2451,8 @@ function locateUserForCareMap() {
       await refreshCareMapCenters(q, detectRedFlags(q));
     },
     () => {
-      if (careLocationLabel) careLocationLabel.textContent = 'Location not granted — showing Shymkent best-practice centers';
+      if (careLocationLabel)
+        careLocationLabel.textContent = 'Location not granted — showing Shymkent best-practice centers';
       if (careLocateBtn) careLocateBtn.textContent = 'Use My Location';
     },
     { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
@@ -2481,7 +2471,11 @@ function renderCarePlanResult(plan) {
   if (careEmergencyBanner) careEmergencyBanner.classList.toggle('is-urgent', isUrgent);
   if (careUrgencyChip) {
     careUrgencyChip.dataset.state = isUrgent ? 'error' : plan.urgency === 'consult_soon' ? 'listening' : 'standby';
-    careUrgencyChip.textContent = isUrgent ? 'Urgent · 103' : plan.urgency === 'consult_soon' ? 'Consult Specialist' : 'Calm Support';
+    careUrgencyChip.textContent = isUrgent
+      ? 'Urgent · 103'
+      : plan.urgency === 'consult_soon'
+        ? 'Consult Specialist'
+        : 'Calm Support';
   }
   if (careStatusChip) {
     careStatusChip.dataset.state = plan.source?.startsWith('gemini') ? 'tracking' : 'off';
@@ -2691,4 +2685,7 @@ careSpeakBtn?.addEventListener('click', () => {
 })();
 checkHardwarePermissionsBanner();
 drawSparkline();
-appendLog('SYS', 'Qoldau 2.0 ready — Gemini AI Voice (EN/RU/KZ), Between-Eyes Head Mouse + Gesture Click & Safety Mode.');
+appendLog(
+  'SYS',
+  'Qoldau 2.0 ready — Gemini AI Voice (EN/RU/KZ), Between-Eyes Head Mouse + Gesture Click & Safety Mode.'
+);

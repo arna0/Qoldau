@@ -140,7 +140,8 @@ export const I18N = {
     // Tab 3: Care Navigator
     careTitle: 'Care Navigator',
     nonMedicalChip: 'Non-Medical',
-    careDisclaimer: 'Wellness & Specialist Helper Only — Does not diagnose or prescribe. For emergencies, call 103 or 112 immediately.',
+    careDisclaimer:
+      'Wellness & Specialist Helper Only — Does not diagnose or prescribe. For emergencies, call 103 or 112 immediately.',
     howDoYouFeel: 'How Do You Feel Right Now?',
     speakBtn: 'Speak',
     listeningBtn: 'Listening...',
@@ -155,7 +156,8 @@ export const I18N = {
     conditionPlaceholder: 'e.g., Cerebral palsy (ДЦП), tremor, sensory sensitivity...',
     localFaceCues: 'Local Face Comfort Cues',
     notScanned: 'Not Scanned',
-    localFaceHelper: 'Analyzes eye fatigue, facial tension, and posture 100% locally via MediaPipe. Your camera image is never uploaded.',
+    localFaceHelper:
+      'Analyzes eye fatigue, facial tension, and posture 100% locally via MediaPipe. Your camera image is never uploaded.',
     eyeFatigue: 'Eye Fatigue',
     facialTension: 'Facial Tension',
     headPosture: 'Head Posture',
@@ -174,7 +176,8 @@ export const I18N = {
 
     // Tab 4: Safety
     safetyTitle: 'Safety Check-In',
-    safetyHelper: 'If you leave the camera view for 4+ seconds or lose control, Qoldau gently asks "Are you okay?" for 6 seconds before notifying your trusted caregiver.',
+    safetyHelper:
+      'If you leave the camera view for 4+ seconds or lose control, Qoldau gently asks "Are you okay?" for 6 seconds before notifying your trusted caregiver.',
     testSafetyBtn: 'TEST SAFETY CHECK-IN',
     trustedSettingsTitle: 'Trusted Caregiver Settings',
     hideBtn: 'Hide',
@@ -188,17 +191,19 @@ export const I18N = {
     aiTitle: 'AI Brain',
     aiOffline: 'Offline mode',
     aiActive: 'Gemini Active',
-    aiHelper: 'Connect Google Gemini (free) so Mila understands any wording, finds buttons by meaning, answers questions about the page and replies in your language.',
+    aiHelper:
+      'Connect Google Gemini (free) so Mila understands any wording, finds buttons by meaning, answers questions about the page and replies in your language.',
     useGeminiCheck: 'Use Gemini AI',
     geminiKeyLabel: 'Gemini API key',
     geminiKeyPlaceholder: 'Paste your free key (AIza...)',
     getFreeKeyBtn: 'Get a free key at Google AI Studio',
     modelLabel: 'Model',
     aiVisionCheck: 'Let Gemini see the current tab screen (click any icon, image, or button)',
-    aiFirstCheck: 'AI handles every request (off = AI only when simple commands don\'t match)',
+    aiFirstCheck: "AI handles every request (off = AI only when simple commands don't match)",
     saveBtn: 'SAVE',
     testAiBtn: 'Test AI',
-    aiPrivacyNote: 'When enabled, Gemini receives your request, visible button names, and (if Screen Vision is checked) a screenshot of the active webpage tab. Your key stays on this device, and camera video is never sent.',
+    aiPrivacyNote:
+      'When enabled, Gemini receives your request, visible button names, and (if Screen Vision is checked) a screenshot of the active webpage tab. Your key stays on this device, and camera video is never sent.',
 
     // Log & Footer & Critical Modal
     activityHistory: 'Activity History',
@@ -208,14 +213,14 @@ export const I18N = {
     areYouOkay: 'Are you okay?',
     checkinSub: 'Say "Cancel" or look at the screen if you don\'t need help.',
     secondsUnit: 'seconds',
-    imOkayCancel: 'I\'m Okay (Cancel)',
+    imOkayCancel: "I'm Okay (Cancel)",
     sosPill: 'Support Alert Active · Non-Medical',
     sosCardTitle: 'Emergency Support Card',
     trustedContactLbl: 'Trusted Contact',
     loggedLocally: 'Logged locally on this device',
     muteChime: 'Mute Chime',
     unmuteChime: 'Unmute Chime',
-    imSafeClose: 'I\'m Safe (Close)',
+    imSafeClose: "I'm Safe (Close)",
     sosDisclaimer: 'Accessibility safety check-in alert only — not a medical diagnosis or clinical assessment.',
 
     // On-Page Shadow DOM HUD & SOS Banner
@@ -374,7 +379,8 @@ export const I18N = {
     // Tab 3: Care Navigator
     careTitle: 'Навигатор заботы',
     nonMedicalChip: 'Не медицина',
-    careDisclaimer: 'Только помощник заботы — не ставит диагнозы и не назначает лечение. В экстренном случае звоните 103 или 112.',
+    careDisclaimer:
+      'Только помощник заботы — не ставит диагнозы и не назначает лечение. В экстренном случае звоните 103 или 112.',
     howDoYouFeel: 'Как вы себя чувствуете?',
     speakBtn: 'Сказать',
     listeningBtn: 'Слушаю...',
@@ -389,7 +395,8 @@ export const I18N = {
     conditionPlaceholder: 'Напр.: ДЦП, тремор, сенсорная чувствительность...',
     localFaceCues: 'Локальные индикаторы комфорта',
     notScanned: 'Не сканировано',
-    localFaceHelper: 'Оценивает усталость глаз, напряжение лица и осанку на 100% локально. Фото лица никогда не отправляется.',
+    localFaceHelper:
+      'Оценивает усталость глаз, напряжение лица и осанку на 100% локально. Фото лица никогда не отправляется.',
     eyeFatigue: 'Усталость глаз',
     facialTension: 'Напряжение лица',
     headPosture: 'Положение головы',
@@ -408,7 +415,8 @@ export const I18N = {
 
     // Tab 4: Safety
     safetyTitle: 'Проверка безопасности',
-    safetyHelper: 'Если вы вышли из кадра на 4+ с или потеряли контроль, Qoldau спокойно спросит «С тобой всё в порядке?» на 6 секунд перед оповещением.',
+    safetyHelper:
+      'Если вы вышли из кадра на 4+ с или потеряли контроль, Qoldau спокойно спросит «С тобой всё в порядке?» на 6 секунд перед оповещением.',
     testSafetyBtn: 'ПРОВЕРИТЬ РЕЖИМ SOS',
     trustedSettingsTitle: 'Контакты доверенного лица',
     hideBtn: 'Скрыть',
@@ -422,7 +430,8 @@ export const I18N = {
     aiTitle: 'ИИ-помощник',
     aiOffline: 'Офлайн-режим',
     aiActive: 'Gemini активен',
-    aiHelper: 'Подключите бесплатный Google Gemini, чтобы Мила понимала любые фразы, искала кнопки по смыслу и отвечала на вашем языке.',
+    aiHelper:
+      'Подключите бесплатный Google Gemini, чтобы Мила понимала любые фразы, искала кнопки по смыслу и отвечала на вашем языке.',
     useGeminiCheck: 'Использовать Gemini AI',
     geminiKeyLabel: 'Ключ Gemini API',
     geminiKeyPlaceholder: 'Вставьте бесплатный ключ (AIza...)',
@@ -432,7 +441,8 @@ export const I18N = {
     aiFirstCheck: 'ИИ обрабатывает каждый запрос (выкл = только если базовые команды не совпали)',
     saveBtn: 'СОХРАНИТЬ',
     testAiBtn: 'Тест ИИ',
-    aiPrivacyNote: 'При включении Gemini получает запрос, названия кнопок и (если включено зрение) скриншот вкладки. Ключ остаётся на устройстве, видео с камеры не отправляется.',
+    aiPrivacyNote:
+      'При включении Gemini получает запрос, названия кнопок и (если включено зрение) скриншот вкладки. Ключ остаётся на устройстве, видео с камеры не отправляется.',
 
     // Log & Footer & Critical Modal
     activityHistory: 'Журнал действий',
@@ -608,7 +618,8 @@ export const I18N = {
     // Tab 3: Care Navigator
     careTitle: 'Күтім навигаторы',
     nonMedicalChip: 'Медицина емес',
-    careDisclaimer: 'Тек күтім көмекшісі — диагноз қоймайды, ем тағайындамайды. Шұғыл жағдайда 103 немесе 112 нөміріне қоңырау шалыңыз.',
+    careDisclaimer:
+      'Тек күтім көмекшісі — диагноз қоймайды, ем тағайындамайды. Шұғыл жағдайда 103 немесе 112 нөміріне қоңырау шалыңыз.',
     howDoYouFeel: 'Өзіңізді қалай сезінесіз?',
     speakBtn: 'Айту',
     listeningBtn: 'Тыңдауда...',
@@ -642,7 +653,8 @@ export const I18N = {
 
     // Tab 4: Safety
     safetyTitle: 'Қауіпсіздік тексерісі',
-    safetyHelper: 'Кадрдан 4+ сек жоғалсаңыз, Qoldau 6 секунд бойы «Бәрі жақсы ма?» деп сұрап, кейін сенімді адамға хабар береді.',
+    safetyHelper:
+      'Кадрдан 4+ сек жоғалсаңыз, Qoldau 6 секунд бойы «Бәрі жақсы ма?» деп сұрап, кейін сенімді адамға хабар береді.',
     testSafetyBtn: 'SOS РЕЖИМІН ТЕКСЕРУ',
     trustedSettingsTitle: 'Сенімді адам баптаулары',
     hideBtn: 'Жасыру',
@@ -656,7 +668,8 @@ export const I18N = {
     aiTitle: 'ЖИ-көмекші',
     aiOffline: 'Офлайн режим',
     aiActive: 'Gemini қосулы',
-    aiHelper: 'Тегін Google Gemini қоссаңыз, Мила кез келген сөзді түсініп, батырманы мағынасы бойынша тауып, өз тіліңізде жауап береді.',
+    aiHelper:
+      'Тегін Google Gemini қоссаңыз, Мила кез келген сөзді түсініп, батырманы мағынасы бойынша тауып, өз тіліңізде жауап береді.',
     useGeminiCheck: 'Gemini ЖИ қолдану',
     geminiKeyLabel: 'Gemini API кілті',
     geminiKeyPlaceholder: 'Тегін кілтті қойыңыз (AIza...)',
@@ -666,7 +679,8 @@ export const I18N = {
     aiFirstCheck: 'ЖИ барлық сұрауды өңдейді (өшіру = тек қарапайым пәрмен табылмаса)',
     saveBtn: 'САҚТАУ',
     testAiBtn: 'ЖИ тесті',
-    aiPrivacyNote: 'Қосылғанда Gemini сұрау мен батырма атауларын алады. Кілт құрылғыда қалады, камера видеосы ешқашан жіберілмейді.',
+    aiPrivacyNote:
+      'Қосылғанда Gemini сұрау мен батырма атауларын алады. Кілт құрылғыда қалады, камера видеосы ешқашан жіберілмейді.',
 
     // Log & Footer & Critical Modal
     activityHistory: 'Әрекеттер тарихы',

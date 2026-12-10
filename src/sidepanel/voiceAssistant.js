@@ -156,9 +156,7 @@ export class JarvisVoiceAssistant {
     if (this.enabled && !this.isSpeaking) {
       this.setMode(
         this.directMode ? 'listening' : 'standby',
-        this.directMode
-          ? 'Direct commands active — speak any command'
-          : `Standby — say "Mila" or "Мила"`
+        this.directMode ? 'Direct commands active — speak any command' : `Standby — say "Mila" or "Мила"`
       );
     }
   }
@@ -395,7 +393,10 @@ export class JarvisVoiceAssistant {
         this.clearActiveWindow();
         this.onPermissionNeeded('microphone');
         this.setMode('error', `Mic blocked (${code}) — click Setup Mic & Camera`);
-        this.onLog('ERR', `SpeechRecognition stopped (${code}). Use "Setup Mic & Camera" to grant permission in a Chrome tab.`);
+        this.onLog(
+          'ERR',
+          `SpeechRecognition stopped (${code}). Use "Setup Mic & Camera" to grant permission in a Chrome tab.`
+        );
         return;
       }
 
@@ -824,22 +825,22 @@ export class JarvisVoiceAssistant {
             : cmd.type === 'TRIGGER_MAGNET_CLICK'
               ? 'Click pointed target'
               : cmd.type === 'TYPE_TEXT'
-            ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
-            : cmd.type === 'SCROLL'
-              ? `Scroll ${cmd.direction}`
-              : cmd.type === 'PAUSE_TRACKING'
-                ? 'Pause Tracking'
-                : cmd.type === 'RESUME_TRACKING'
-                  ? 'Resume Tracking'
-                  : cmd.type === 'SET_CONTROL_MODE'
-                    ? `${cmd.mode === 'scroll' ? 'Auto-Scroll' : 'Cursor'} Mode`
-                    : cmd.type === 'TRIGGER_SOS'
-                      ? 'Emergency SOS Alert'
-                      : cmd.type === 'OPEN_URL'
-                ? `Open ${cmd.url}`
-                : cmd.type === 'AI_ANSWER'
-                  ? 'Answer'
-                  : cmd.type;
+                ? `${cmd.submit ? 'Search' : 'Type'} "${cmd.text}"`
+                : cmd.type === 'SCROLL'
+                  ? `Scroll ${cmd.direction}`
+                  : cmd.type === 'PAUSE_TRACKING'
+                    ? 'Pause Tracking'
+                    : cmd.type === 'RESUME_TRACKING'
+                      ? 'Resume Tracking'
+                      : cmd.type === 'SET_CONTROL_MODE'
+                        ? `${cmd.mode === 'scroll' ? 'Auto-Scroll' : 'Cursor'} Mode`
+                        : cmd.type === 'TRIGGER_SOS'
+                          ? 'Emergency SOS Alert'
+                          : cmd.type === 'OPEN_URL'
+                            ? `Open ${cmd.url}`
+                            : cmd.type === 'AI_ANSWER'
+                              ? 'Answer'
+                              : cmd.type;
     this.onTranscript({
       text: cmd.raw || cmd.type,
       isFinal: true,

@@ -150,7 +150,15 @@ async function main() {
     const spHelper = await browser.newPage();
     await spHelper.goto(`chrome-extension://${extensionId}/sidepanel.html`, { waitUntil: 'domcontentloaded' });
     await spHelper.evaluate(async (spUrl) => {
-      await chrome.windows.create({ url: spUrl, type: 'popup', left: 1030, top: 40, width: 420, height: 780, focused: false });
+      await chrome.windows.create({
+        url: spUrl,
+        type: 'popup',
+        left: 1030,
+        top: 40,
+        width: 420,
+        height: 780,
+        focused: false,
+      });
     }, `chrome-extension://${extensionId}/sidepanel.html`);
     await sleep(600);
     await spHelper.close();
@@ -203,7 +211,9 @@ async function main() {
       const tab2 = await browser.newPage();
       await tab2.goto(url + '?tab=2', { waitUntil: 'domcontentloaded' });
       await sleep(350);
-      const tab2Hud = await tab2.evaluate(() => Boolean(document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-hud-pill')));
+      const tab2Hud = await tab2.evaluate(() =>
+        Boolean(document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-hud-pill'))
+      );
       assert.equal(tab2Hud, true, 'HUD must mount and sync on newly opened tab');
 
       const stillAlive = await sidepanelPage.evaluate(async () => {
@@ -236,7 +246,12 @@ async function main() {
           for (let j = i + 1; j < rects.length; j += 1) {
             const a = rects[i];
             const b = rects[j];
-            const hit = !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);
+            const hit = !(
+              a.right <= b.left + 1 ||
+              b.right <= a.left + 1 ||
+              a.bottom <= b.top + 1 ||
+              b.bottom <= a.top + 1
+            );
             if (hit) overlaps += 1;
           }
         }
@@ -287,7 +302,9 @@ async function main() {
 
       const afterCancel = await tab1.evaluate(() => ({
         clicks: window.__EVENTS__.dwellClicks,
-        ringProgress: document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-dwell-ring')?.dataset?.progress || '0',
+        ringProgress:
+          document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-dwell-ring')?.dataset
+            ?.progress || '0',
       }));
       assert.equal(afterCancel.clicks, 0, 'Exiting target before 900ms must NOT click');
       assert.equal(afterCancel.ringProgress, '0', 'Dwell ring must reset immediately on exit');
@@ -312,97 +329,108 @@ async function main() {
     });
 
     // 5. Smooth Auto-Scroll Mode + Center Dead Zone + Pause Mode (Midas Touch Prevention)
-    await runTest('5. Smooth Auto-Scroll Mode respects Center Dead Zone & Pause Mode blocks scrolling/clicks', async () => {
-      await sidepanelPage.evaluate(() => {
-        window.QoldauHead.setControlMode('scroll');
-        window.QoldauHead.setDeadZoneRadius(0.10);
-        window.QoldauHead.setScrollSpeed(1.4);
-        window.QoldauHead.setPaused(false);
-        window.QoldauHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
-        window.QoldauHead.setAlpha(0.6);
-      });
-      await tab1.evaluate(() => window.scrollTo(0, 0));
+    await runTest(
+      '5. Smooth Auto-Scroll Mode respects Center Dead Zone & Pause Mode blocks scrolling/clicks',
+      async () => {
+        await sidepanelPage.evaluate(() => {
+          window.QoldauHead.setControlMode('scroll');
+          window.QoldauHead.setDeadZoneRadius(0.1);
+          window.QoldauHead.setScrollSpeed(1.4);
+          window.QoldauHead.setPaused(false);
+          window.QoldauHead.setCalibration({ minX: 0, maxX: 1, minY: 0, maxY: 1 });
+          window.QoldauHead.setAlpha(0.6);
+        });
+        await tab1.evaluate(() => window.scrollTo(0, 0));
 
-      // Inside Center Dead Zone (0.50 -> 0.54) => ZERO scroll
-      await sidepanelPage.evaluate(async () => {
-        for (let i = 0; i < 4; i += 1) {
-          await window.QoldauHead.processSimulatedNose(0.5, 0.53, 5000 + i * 40);
-        }
-      });
-      await sleep(250);
-      const yNeutral = await tab1.evaluate(() => window.scrollY);
-      assert.equal(yNeutral, 0, `Center dead zone should produce 0 scroll, got ${yNeutral}`);
+        // Inside Center Dead Zone (0.50 -> 0.54) => ZERO scroll
+        await sidepanelPage.evaluate(async () => {
+          for (let i = 0; i < 4; i += 1) {
+            await window.QoldauHead.processSimulatedNose(0.5, 0.53, 5000 + i * 40);
+          }
+        });
+        await sleep(250);
+        const yNeutral = await tab1.evaluate(() => window.scrollY);
+        assert.equal(yNeutral, 0, `Center dead zone should produce 0 scroll, got ${yNeutral}`);
 
-      // Tilt head down past dead zone (normY = 0.88) => Smooth continuous downward scroll!
-      await sidepanelPage.evaluate(async () => {
-        for (let i = 0; i < 6; i += 1) {
-          await window.QoldauHead.processSimulatedNose(0.5, 0.88, 5300 + i * 40);
-        }
-      });
-      await sleep(450);
-      await tab1.screenshot({ path: path.join(SCREENSHOT_DIR, '03_smooth_autoscroll.png') });
-      const yScrolled = await tab1.evaluate(() => window.scrollY);
-      assert.ok(yScrolled > 80, `Smooth Auto-Scroll Mode should scroll smoothly >80px, got ${yScrolled}`);
+        // Tilt head down past dead zone (normY = 0.88) => Smooth continuous downward scroll!
+        await sidepanelPage.evaluate(async () => {
+          for (let i = 0; i < 6; i += 1) {
+            await window.QoldauHead.processSimulatedNose(0.5, 0.88, 5300 + i * 40);
+          }
+        });
+        await sleep(450);
+        await tab1.screenshot({ path: path.join(SCREENSHOT_DIR, '03_smooth_autoscroll.png') });
+        const yScrolled = await tab1.evaluate(() => window.scrollY);
+        assert.ok(yScrolled > 80, `Smooth Auto-Scroll Mode should scroll smoothly >80px, got ${yScrolled}`);
 
-      // Pause via impaired-speech voice ("pauze") -> stops auto-scroll & updates HUD to Paused!
-      await sidepanelPage.evaluate(() => window.QoldauVoice.simulateTranscript('pauze', { isFinal: true }));
-      await sleep(250);
-      const hudPaused = await tab1.evaluate(() => {
-        const host = document.getElementById('qoldau-overlay-host');
-        return host?.shadowRoot?.querySelector('.qoldau-hud-track')?.textContent?.trim();
-      });
-      assert.equal(hudPaused, 'Paused', `HUD should reflect Paused after voice "pauze", got "${hudPaused}"`);
+        // Pause via impaired-speech voice ("pauze") -> stops auto-scroll & updates HUD to Paused!
+        await sidepanelPage.evaluate(() => window.QoldauVoice.simulateTranscript('pauze', { isFinal: true }));
+        await sleep(250);
+        const hudPaused = await tab1.evaluate(() => {
+          const host = document.getElementById('qoldau-overlay-host');
+          return host?.shadowRoot?.querySelector('.qoldau-hud-track')?.textContent?.trim();
+        });
+        assert.equal(hudPaused, 'Paused', `HUD should reflect Paused after voice "pauze", got "${hudPaused}"`);
 
-      // Low-confidence background noise MUST be ignored!
-      const lowConfRes = await sidepanelPage.evaluate(() =>
-        window.QoldauVoice.simulateTranscript('resume', { isFinal: true, confidence: 0.18 })
-      );
-      assert.equal(lowConfRes.reason, 'low_confidence', 'Low-confidence audio must be filtered out');
+        // Low-confidence background noise MUST be ignored!
+        const lowConfRes = await sidepanelPage.evaluate(() =>
+          window.QoldauVoice.simulateTranscript('resume', { isFinal: true, confidence: 0.18 })
+        );
+        assert.equal(lowConfRes.reason, 'low_confidence', 'Low-confidence audio must be filtered out');
 
-      // Resume via fuzzy speech ("resoom") + switch back to Cursor Mode
-      await sidepanelPage.evaluate(() => window.QoldauVoice.simulateTranscript('resoom', { isFinal: true, confidence: 0.85 }));
-      await sidepanelPage.evaluate(() => window.QoldauHead.setControlMode('cursor'));
-      await tab1.evaluate(() => window.scrollTo(0, 0));
-    });
+        // Resume via fuzzy speech ("resoom") + switch back to Cursor Mode
+        await sidepanelPage.evaluate(() =>
+          window.QoldauVoice.simulateTranscript('resoom', { isFinal: true, confidence: 0.85 })
+        );
+        await sidepanelPage.evaluate(() => window.QoldauHead.setControlMode('cursor'));
+        await tab1.evaluate(() => window.scrollTo(0, 0));
+      }
+    );
 
     // 6. Fail-Safe Offline Emergency SOS Banner + Interactive Webpage Cancel
-    await runTest('6. Fail-Safe Offline SOS triggers via fuzzy voice "halp", displays high-contrast full-screen banner & resolves interactively', async () => {
-      await sidepanelPage.evaluate(() =>
-        window.QoldauVoice.simulateTranscript('halp', { isFinal: true, confidence: 0.9 })
-      );
-      await sleep(350);
-      // Escalate immediately to SOS phase to verify full-screen SOS banner & Mute/Resolve buttons
-      await sidepanelPage.evaluate(() => window.QoldauSafety.criticalMode.activateSOS());
-      await sleep(350);
-      await tab1.screenshot({ path: path.join(SCREENSHOT_DIR, '04_sos_fullscreen_banner.png') });
+    await runTest(
+      '6. Fail-Safe Offline SOS triggers via fuzzy voice "halp", displays high-contrast full-screen banner & resolves interactively',
+      async () => {
+        await sidepanelPage.evaluate(() =>
+          window.QoldauVoice.simulateTranscript('halp', { isFinal: true, confidence: 0.9 })
+        );
+        await sleep(350);
+        // Escalate immediately to SOS phase to verify full-screen SOS banner & Mute/Resolve buttons
+        await sidepanelPage.evaluate(() => window.QoldauSafety.criticalMode.activateSOS());
+        await sleep(350);
+        await tab1.screenshot({ path: path.join(SCREENSHOT_DIR, '04_sos_fullscreen_banner.png') });
 
-      const sosUi = await tab1.evaluate(() => {
-        const sr = document.getElementById('qoldau-overlay-host')?.shadowRoot;
-        const veil = sr?.querySelector('.qoldau-critical-veil');
-        const info = sr?.querySelector('.qoldau-sos-info')?.textContent || '';
-        const title = sr?.querySelector('.qoldau-critical-title')?.textContent || '';
-        return {
-          visible: veil?.classList.contains('is-visible'),
-          isSos: veil?.classList.contains('is-sos'),
-          title,
-          info,
-        };
-      });
-      assert.equal(sosUi.visible, true, 'Full-screen SOS banner must be visible');
-      assert.equal(sosUi.isSos, true, 'SOS phase styling must be active');
-      assert.ok(sosUi.info.includes('103'), `SOS banner must show emergency number, got "${sosUi.info}"`);
+        const sosUi = await tab1.evaluate(() => {
+          const sr = document.getElementById('qoldau-overlay-host')?.shadowRoot;
+          const veil = sr?.querySelector('.qoldau-critical-veil');
+          const info = sr?.querySelector('.qoldau-sos-info')?.textContent || '';
+          const title = sr?.querySelector('.qoldau-critical-title')?.textContent || '';
+          return {
+            visible: veil?.classList.contains('is-visible'),
+            isSos: veil?.classList.contains('is-sos'),
+            title,
+            info,
+          };
+        });
+        assert.equal(sosUi.visible, true, 'Full-screen SOS banner must be visible');
+        assert.equal(sosUi.isSos, true, 'SOS phase styling must be active');
+        assert.ok(sosUi.info.includes('103'), `SOS banner must show emergency number, got "${sosUi.info}"`);
 
-      // Click interactive Resolve button right inside the Shadow DOM webpage banner!
-      await tab1.evaluate(() => {
-        const btn = document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-sos-btn-safe');
-        btn?.click();
-      });
-      await sleep(350);
-      const afterResolve = await tab1.evaluate(() =>
-        document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-critical-veil')?.classList.contains('is-visible')
-      );
-      assert.equal(afterResolve, false, 'Clicking Resolve on webpage SOS banner must dismiss SOS cleanly');
-    });
+        // Click interactive Resolve button right inside the Shadow DOM webpage banner!
+        await tab1.evaluate(() => {
+          const btn = document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-sos-btn-safe');
+          btn?.click();
+        });
+        await sleep(350);
+        const afterResolve = await tab1.evaluate(() =>
+          document
+            .getElementById('qoldau-overlay-host')
+            ?.shadowRoot?.querySelector('.qoldau-critical-veil')
+            ?.classList.contains('is-visible')
+        );
+        assert.equal(afterResolve, false, 'Clicking Resolve on webpage SOS banner must dismiss SOS cleanly');
+      }
+    );
 
     // 7. Side Panel Settings Persistence in chrome.storage.local
     await runTest('7. Calibration & accessibility settings persist cleanly in chrome.storage.local', async () => {

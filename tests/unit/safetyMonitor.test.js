@@ -69,7 +69,6 @@ test('Voice cancel phrases work across EN, RU, and KK', () => {
   assert.equal(isCriticalCancelPhrase('scroll down'), false);
 });
 
-
 test('SOS webhook URLs must be https (http only for localhost)', async () => {
   const { isAllowedWebhookUrl } = await import('../../src/sidepanel/criticalMode.js');
   assert.equal(isAllowedWebhookUrl('https://hooks.example.com/sos'), true);
