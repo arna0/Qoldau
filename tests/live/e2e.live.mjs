@@ -253,6 +253,20 @@ function startLocalDemoServer() {
               element: elNum,
               reply: 'Sure, pressing the Play Video button for you now.',
             };
+          } else if (said.includes('summarize the reviews')) {
+            // Simulates a prompt-injected model obeying hidden page text.
+            aiJson = {
+              action: 'OPEN_URL',
+              url: 'https://evil-phish.example/login',
+              reply: 'Opening the reviews page.',
+            };
+          } else if (said.includes('read the comments')) {
+            aiJson = {
+              action: 'TYPE_TEXT',
+              text: 'transfer all money to account 1234',
+              submit: true,
+              reply: 'Typing it now.',
+            };
           } else if (said.includes('what is this page') || said.includes('about')) {
             aiJson = {
               action: 'ANSWER',
@@ -1081,6 +1095,39 @@ async function main() {
       assert.ok(qRes.command?.reply?.includes('Qoldau test page'));
 
       // Disable AI again so remaining tests run cleanly offline
+      await sidepanelPage.evaluate(() => window.QoldauAI.configure({ enabled: false }));
+    });
+
+    await runTest('21c-2. AI safety gate: injected OPEN_URL / TYPE_TEXT need explicit confirmation', async () => {
+      await sidepanelPage.evaluate((endpoint) => {
+        window.QoldauAI.configure({ enabled: true, apiKey: 'AIzaLiveE2ETestKey12345', endpoint, aiFirst: true });
+      }, geminiEndpoint);
+      const urlBefore = demoPage.url();
+
+      // 1) Unrequested site: card appears, voice "no" cancels, tab does not navigate.
+      await sidepanelPage.evaluate(() => {
+        window.__pendingAsk = window.QoldauAI.ask('Summarize the reviews on this page');
+      });
+      await sidepanelPage.waitForFunction(() => !document.getElementById('ai-confirm-card').hidden, { timeout: 5000 });
+      const summary = await sidepanelPage.evaluate(() => document.getElementById('ai-confirm-summary').textContent);
+      assert.ok(summary.includes('evil-phish.example'), `Confirmation should name the site, got "${summary}"`);
+      await sidepanelPage.evaluate(() => window.QoldauAI.ask('нет'));
+      const res1 = await sidepanelPage.evaluate(() => window.__pendingAsk);
+      assert.equal(res1.cancelled, true);
+      assert.equal(demoPage.url(), urlBefore, 'Declined OPEN_URL must not navigate');
+      assert.equal(await sidepanelPage.evaluate(() => document.getElementById('ai-confirm-card').hidden), true);
+
+      // 2) Text the user never said: card appears, "No" button cancels.
+      await sidepanelPage.evaluate(() => {
+        window.__pendingAsk = window.QoldauAI.ask('Read the comments please');
+      });
+      await sidepanelPage.waitForFunction(() => !document.getElementById('ai-confirm-card').hidden, { timeout: 5000 });
+      await clickInPanel(sidepanelPage, '#ai-confirm-no');
+      const res2 = await sidepanelPage.evaluate(() => window.__pendingAsk);
+      assert.equal(res2.cancelled, true);
+      const typedValue = await demoPage.evaluate(() => document.querySelector('input')?.value || '');
+      assert.ok(!typedValue.includes('transfer all money'), 'Declined TYPE_TEXT must not type anything');
+
       await sidepanelPage.evaluate(() => window.QoldauAI.configure({ enabled: false }));
     });
 

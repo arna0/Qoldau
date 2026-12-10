@@ -974,11 +974,11 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
    * Clicks an exact visual screen coordinate chosen by Gemini Vision (0..1000 or 0..1 scale).
    * Walks up from the hit element to the nearest clickable control so icon/span clicks work reliably.
    */
-  async function clickPoint(rawX, rawY) {
+  function resolvePointTarget(rawX, rawY) {
     const nx = Number(rawX);
     const ny = Number(rawY);
     if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
-      return { status: 'ERROR', error: 'Invalid screen coordinates.' };
+      return { error: 'Invalid screen coordinates.' };
     }
 
     // Accept either 0..1 normalized or 0..1000 Gemini spatial grounding scale
@@ -992,13 +992,33 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
 
     const hit = deepElementFromPoint(px, py);
     if (!hit) {
-      return { status: 'ERROR', error: `No element found at (${px}, ${py}).` };
+      return { error: `No element found at (${px}, ${py}).` };
     }
 
     const clickable =
       hit.closest?.(
         'a[href], button, input, textarea, select, summary, label[for], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [onclick]'
       ) || hit;
+    return { px, py, vw, vh, clickable };
+  }
+
+  /** Read-only lookup used by the AI safety gate before an AI-requested click. */
+  function probePoint(rawX, rawY) {
+    const target = resolvePointTarget(rawX, rawY);
+    if (target.error) return { status: 'ERROR', error: target.error };
+    const { clickable } = target;
+    return {
+      status: 'OK',
+      tag: clickable.tagName?.toLowerCase() || '',
+      label: getAccessibleLabel(clickable),
+      href: clickable.getAttribute?.('href') || '',
+    };
+  }
+
+  async function clickPoint(rawX, rawY) {
+    const target = resolvePointTarget(rawX, rawY);
+    if (target.error) return { status: 'ERROR', error: target.error };
+    const { px, py, vw, vh, clickable } = target;
 
     const rect = clickable.getBoundingClientRect();
     const isTinyOrCanvas = clickable.tagName === 'CANVAS' || rect.width > vw * 0.85 || rect.height > vh * 0.7;
@@ -1230,13 +1250,23 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
     }
   }
 
-  function handleTypeText(text, submit = false, append = false) {
+  function isSecretField(el) {
+    const type = String(el?.getAttribute?.('type') || '').toLowerCase();
+    const autocomplete = String(el?.getAttribute?.('autocomplete') || '').toLowerCase();
+    return type === 'password' || /\b(cc-|current-password|new-password|one-time-code)/.test(autocomplete);
+  }
+
+  function handleTypeText(text, submit = false, append = false, { fromAI = false } = {}) {
     const inputEl = resolveTargetInput();
     if (!inputEl) {
       return {
         status: 'ERROR',
         error: 'No active input field found. Select an input with CLICK_NUMBER or Magnet Click first.',
       };
+    }
+    // The AI must never fill passwords, card numbers or one-time codes.
+    if (fromAI && isSecretField(inputEl)) {
+      return { status: 'ERROR', error: 'For your safety, Mila does not type into password or payment fields.' };
     }
 
     const strText = String(text ?? '');
@@ -1813,6 +1843,11 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
         return true;
       }
 
+      case 'PROBE_POINT': {
+        sendResponse(probePoint(message.x, message.y));
+        return false;
+      }
+
       case 'CLICK_POINT': {
         clickPoint(message.x, message.y)
           .then((res) => sendResponse(res))
@@ -1826,7 +1861,11 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
       }
 
       case 'TYPE_TEXT': {
-        sendResponse(handleTypeText(message.text, Boolean(message.submit), Boolean(message.append)));
+        sendResponse(
+          handleTypeText(message.text, Boolean(message.submit), Boolean(message.append), {
+            fromAI: Boolean(message.fromAI),
+          })
+        );
         return false;
       }
 

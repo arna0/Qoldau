@@ -1842,3 +1842,39 @@ select.frosted-input option {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* AI safety confirmation (risky Gemini actions need an explicit yes) */
+.ai-confirm-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid var(--amber);
+  background: var(--amber-bg);
+}
+
+.ai-confirm-card[hidden] {
+  display: none;
+}
+
+.ai-confirm-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: calc(15px * var(--scale));
+}
+
+.ai-confirm-summary {
+  margin: 0;
+  font-size: calc(14px * var(--scale));
+  word-break: break-word;
+}
+
+.ai-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ai-confirm-actions button {
+  min-height: 52px;
+  font-size: calc(15px * var(--scale));
+}

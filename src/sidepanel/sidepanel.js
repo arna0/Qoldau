@@ -18,6 +18,7 @@ import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
 import { GeminiBrain, DEFAULT_GEMINI_MODEL, GEMINI_KEY_URL } from './aiBrain.js';
+import { assessAiCommand } from './aiSafety.js';
 import {
   DEFAULT_LOCATION,
   analyzeCareWithGemini,
@@ -49,6 +50,10 @@ const transcriptBox = document.getElementById('transcript-box');
 const transcriptText = document.getElementById('transcript-text');
 const matchedActionText = document.getElementById('matched-action-text');
 const aiReplyText = document.getElementById('ai-reply-text');
+const aiConfirmCard = document.getElementById('ai-confirm-card');
+const aiConfirmSummary = document.getElementById('ai-confirm-summary');
+const aiConfirmYesBtn = document.getElementById('ai-confirm-yes');
+const aiConfirmNoBtn = document.getElementById('ai-confirm-no');
 const askForm = document.getElementById('ask-form');
 const askInput = document.getElementById('ask-input');
 const askBtn = document.getElementById('ask-btn');
@@ -526,7 +531,7 @@ async function handleVoiceCommand(cmd) {
 
     case 'TYPE_TEXT':
       return runTabCommand(
-        { type: 'TYPE_TEXT', text: cmd.text, submit: Boolean(cmd.submit) },
+        { type: 'TYPE_TEXT', text: cmd.text, submit: Boolean(cmd.submit), fromAI: Boolean(cmd.viaAI) },
         `TYPE_TEXT("${cmd.text}"${cmd.submit ? ', submit' : ''}) (voice)`,
         ({ response }) => {
           setUIState('connected', `Typed "${response.text}"`, 1800);
@@ -660,6 +665,39 @@ async function getPageContextForAI() {
   return null;
 }
 
+/**
+ * Collects what the AI safety gate needs to judge an AI-proposed action:
+ * the current page URL and the real label of the control that would be pressed.
+ */
+async function assessAiCommandForSafety(cmd) {
+  const activeTab = await getTargetActiveTab().catch(() => null);
+  let targetLabel = '';
+  if (cmd.type === 'CLICK_POINT') {
+    const { response } = await sendToActiveTab({ type: 'PROBE_POINT', x: cmd.x, y: cmd.y });
+    if (response?.status !== 'OK') {
+      return { requiresConfirmation: true, reason: 'unknown_target', summary: `Click screen (${cmd.x}, ${cmd.y})` };
+    }
+    targetLabel = response.label || response.href || response.tag || '';
+  } else if (cmd.type === 'TRIGGER_MAGNET_CLICK') {
+    targetLabel = latestHeadCursor.label || '';
+  } else if (cmd.type === 'CLICK_ELEMENT') {
+    targetLabel = cmd.label || '';
+  }
+  return assessAiCommand(cmd, { transcript: cmd.raw || '', pageUrl: activeTab?.url || '', targetLabel });
+}
+
+function showAiConfirmation({ pending, summary }) {
+  if (!aiConfirmCard) return;
+  aiConfirmCard.hidden = !pending;
+  if (pending) {
+    if (aiConfirmSummary) aiConfirmSummary.textContent = summary || '';
+    aiConfirmYesBtn?.focus({ preventScroll: false });
+  }
+}
+
+aiConfirmYesBtn?.addEventListener('click', () => voiceAssistant.resolveConfirmation(true, 'button'));
+aiConfirmNoBtn?.addEventListener('click', () => voiceAssistant.resolveConfirmation(false, 'button'));
+
 async function captureActiveTabScreenshot() {
   try {
     const activeTab = await getTargetActiveTab();
@@ -731,6 +769,8 @@ const voiceAssistant = new JarvisVoiceAssistant({
     return aiBrain.interpret(text, { lang: voiceAssistant.lang, page, screenshot });
   },
   isAiFirst: () => Boolean(aiBrain.isReady() && aiBrain.settings.aiFirst),
+  assessCommand: assessAiCommandForSafety,
+  onConfirmationChange: showAiConfirmation,
   onThinking: (active) => {
     if (active) {
       setUIState('thinking', 'Asking Gemini AI...', 0);
