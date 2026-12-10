@@ -908,6 +908,51 @@
 
           <div id="care-centers-list" class="care-centers-list"></div>
         </div>
+
+        <div id="report-card" class="frosted-card report-card">
+          <div class="section-head">
+            <h2 data-i18n="reportTitle">Progress report</h2>
+            <div
+              class="preset-row report-range"
+              role="group"
+              aria-label="Report period"
+              data-i18n-aria="reportRangeLabel"
+            >
+              <button
+                class="preset-btn report-range-btn"
+                type="button"
+                data-days="7"
+                aria-pressed="true"
+                data-i18n="reportRange7"
+              >
+                7 days
+              </button>
+              <button
+                class="preset-btn report-range-btn"
+                type="button"
+                data-days="30"
+                aria-pressed="false"
+                data-i18n="reportRange30"
+              >
+                30 days
+              </button>
+            </div>
+          </div>
+          <p class="helper-text" data-i18n="reportHelper">
+            For parents and specialists. Only counters are kept on this computer: no websites, words, speech or video.
+          </p>
+          <div id="report-bars" class="report-bars" aria-hidden="true"></div>
+          <dl id="report-summary" class="report-summary"></dl>
+          <div class="report-actions">
+            <button id="report-download-btn" class="soft-btn" type="button" data-i18n="reportDownload">
+              Download report
+            </button>
+            <button id="report-csv-btn" class="soft-btn" type="button" data-i18n="reportCsv">Download CSV</button>
+            <button id="report-clear-btn" class="link-btn" type="button" data-i18n="reportClear">
+              Clear statistics
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- ================================================================ -->

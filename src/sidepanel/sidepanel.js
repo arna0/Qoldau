@@ -33,6 +33,8 @@ import { mountOnboarding } from './onboarding.js';
 import { initProfilesUI } from './profilesUI.js';
 import { initAdaptiveDwellUI } from './adaptiveDwellUI.js';
 import { ADAPTIVE_DWELL_STORAGE_KEY } from '../shared/adaptiveDwell.js';
+import { createUsageStats } from '../shared/usageStats.js';
+import { initUsageReportUI } from './usageReport.js';
 
 /** Set once the Care Navigator tab is initialised (see bottom of file). */
 let careNavigator = null;
@@ -40,6 +42,9 @@ let careNavigator = null;
 let onboarding = null;
 // Modules that render translated text themselves re-render on language change.
 const languageListeners = new Set();
+// Local daily counters for the parent / specialist report (no content, no URLs).
+const usageStats = createUsageStats();
+let usageReport = null;
 
 const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
 const tabPanels = {
@@ -327,7 +332,9 @@ async function executeNavigationBack() {
     appendLog('TX', `chrome.tabs.goBack(Tab #${activeTab.id})`);
     await chrome.tabs.goBack(activeTab.id);
     // Going back right after an auto-click means it was probably a mistake.
+    const correctionsBefore = adaptiveDwellUI.model.corrections;
     adaptiveDwellUI.corrected();
+    if (adaptiveDwellUI.model.corrections > correctionsBefore) usageStats.record('corrections');
     setUIState('connected', 'Navigated back', 1800);
     appendLog('RX', 'NAV_BACK OK');
     return { ok: true };
@@ -343,6 +350,7 @@ async function executeNavigationBack() {
 // =========================================================================
 
 async function handleVoiceCommand(cmd) {
+  usageStats.record('voiceCommands');
   switch (cmd.type) {
     case 'SHOW_NUMBERS':
       return runTabCommand({ type: 'SHOW_NUMBERS' }, 'SHOW_NUMBERS (voice)', ({ response, latencyMs }) => {
@@ -744,6 +752,10 @@ function applyUiLanguage(langCode) {
     if (key) el.setAttribute('placeholder', t(norm, key));
   });
 
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria');
+    if (key) el.setAttribute('aria-label', t(norm, key));
+  });
   document.querySelectorAll('[data-i18n-title]').forEach((el) => {
     const key = el.getAttribute('data-i18n-title');
     if (key) {
@@ -1059,6 +1071,7 @@ const criticalMode = new CriticalModeController({
   getLanguage: () => voiceAssistant.lang,
   onLog: (kind, msg) => appendLog(kind, msg),
   onStateChange: (state) => {
+    if (state.phase === 'sos' && criticalOverlay.dataset.phase !== 'sos') usageStats.record('sosAlerts');
     criticalOverlay.dataset.phase = state.phase;
 
     if (state.phase === 'normal') {
@@ -1438,7 +1451,14 @@ const headTracker = new HeadTrackingController({
   onLog: (kind, msg) => appendLog(kind, msg),
   onDwellClick: (clickRes, meta = {}) => {
     setUIState('connected', `Dwell clicked: ${clickRes.label}`, 1600);
-    if (meta.source === 'dwell') adaptiveDwellUI.dwellClicked(meta.targetId, meta.nowMs);
+    if (meta.source === 'dwell') {
+      usageStats.record('dwellClicks');
+      const strugglesBefore = adaptiveDwellUI.model.struggles;
+      adaptiveDwellUI.dwellClicked(meta.targetId, meta.nowMs);
+      if (adaptiveDwellUI.model.struggles > strugglesBefore) usageStats.record('struggles');
+    } else if (meta.source === 'gesture') {
+      usageStats.record('gestureClicks');
+    }
   },
   onDwellUpdate: (targetId, progress, nowMs) => adaptiveDwellUI.observe(targetId, progress, nowMs),
 });
@@ -1468,6 +1488,7 @@ async function toggleCameraTracking() {
 
 // Seamless MV3 Offscreen handoff when Side Panel closes while tracking is active
 window.addEventListener('pagehide', () => {
+  usageStats.flush();
   if (headTracker.running && offscreenPersistCheck?.checked) {
     try {
       chrome.runtime.sendMessage({
@@ -1668,7 +1689,13 @@ function switchTab(tabName) {
   if (tabName === 'care' && careNavigator) {
     careNavigator.render();
   }
+  if (tabName === 'care') usageReport?.render();
 }
+
+// One "active minute" for every minute the camera pointer or voice is on.
+setInterval(() => {
+  if ((headTracker.running && !headTracker.paused) || voiceAssistant.enabled) usageStats.record('activeMinutes');
+}, 60_000);
 
 tabButtons.forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -2191,9 +2218,34 @@ const profilesUI = initProfilesUI({
   beforeSwitch: async () => {
     if (headTracker.running) await headTracker.stop();
     if (voiceAssistant.enabled) voiceAssistant.stop();
+    await usageStats.flush();
   },
 });
 if (profilesUI) languageListeners.add(() => profilesUI.render());
+
+usageReport = initUsageReportUI({
+  tr,
+  stats: usageStats,
+  appendLog,
+  getLang: () => document.documentElement.lang || 'en',
+  getProfileName: () => document.getElementById('profile-select')?.selectedOptions[0]?.textContent || '',
+  getSettings: () => [
+    [
+      tr('reportHoldTime'),
+      `${headTracker.dwell.dwellMs} ms${adaptiveDwellUI.model.enabled ? ` (${tr('reportAdaptive')})` : ''}`,
+    ],
+    [tr('reportTrackingMode'), headTracker.trackingMode],
+    [tr('reportGestureMode'), headTracker.gesture.mode],
+  ],
+  setStatus: (text) => setUIState('connected', text, 1800),
+});
+languageListeners.add(() => usageReport?.render());
+window.QoldauReport = {
+  record: (metric, n) => usageStats.record(metric, n),
+  flush: () => usageStats.flush(),
+  summary: (days) => usageStats.summary(days),
+  buildHtml: () => usageReport?.buildHtml(),
+};
 
 restoreSavedLanguage().then(async () => {
   if (await onboarding.shouldAutoOpen()) onboarding.open();

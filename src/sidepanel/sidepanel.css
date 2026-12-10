@@ -2068,3 +2068,51 @@ select.frosted-input option {
 .adaptive-dwell-row .helper-text {
   margin: 0;
 }
+
+/* Progress report */
+.report-range {
+  margin: 0;
+}
+.report-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 48px;
+  margin: 8px 0 10px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.08);
+}
+.report-bar {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 3px 3px 0 0;
+  background: var(--violet);
+}
+.report-summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.report-summary dt {
+  color: var(--text-soft);
+}
+.report-summary dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.report-summary .report-empty {
+  grid-column: 1 / -1;
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-soft);
+}
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

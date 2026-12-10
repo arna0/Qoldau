@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -1574,6 +1575,60 @@ async function main() {
       );
       assert.deepEqual(names, ['Default']);
       assert.equal(await isLight(), false);
+    });
+
+    await runTest('21i. Progress report counts usage locally, downloads HTML and clears', async () => {
+      await sidepanelPage.evaluate(async () => {
+        // Start from a clean slate: earlier tests already produced real clicks.
+        await window.QoldauReport.flush();
+        await chrome.storage.local.remove('qoldauUsageStats');
+        window.QoldauReport.record('activeMinutes', 12);
+        window.QoldauReport.record('dwellClicks', 5);
+        window.QoldauReport.record('corrections', 1);
+        window.QoldauReport.record('voiceCommands', 3);
+        await window.QoldauReport.flush();
+      });
+      await clickInPanel(sidepanelPage, '#tab-care');
+      await sidepanelPage.waitForFunction(
+        () => /1[23] min/.test(document.getElementById('report-summary')?.textContent || ''),
+        { timeout: 4000 }
+      );
+      const summaryText = await sidepanelPage.evaluate(() => document.getElementById('report-summary').innerText);
+      assert.match(summaryText, /Auto-clicks undone\s+1 \(accuracy 80%\)/);
+      assert.match(summaryText, /Voice commands\s+(\d+)/);
+      const stored = await sidepanelPage.evaluate(() => chrome.storage.local.get('qoldauUsageStats'));
+      const raw = JSON.stringify(stored);
+      assert.ok(!/https?:|demo|Magnet/i.test(raw), `statistics must hold counters only: ${raw}`);
+
+      // The download button produces a real, self-contained HTML file.
+      const downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qoldau-report-'));
+      const cdp = await sidepanelPage.createCDPSession();
+      await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
+      await clickInPanel(sidepanelPage, '#report-download-btn');
+      let file = null;
+      for (let i = 0; i < 40 && !file; i += 1) {
+        await sleep(100);
+        file = fs.readdirSync(downloadDir).find((f) => f.endsWith('.html'));
+      }
+      assert.ok(file, 'report file downloaded');
+      assert.match(file, /^qoldau-report-Default-\d{4}-\d{2}-\d{2}\.html$/);
+      const html = fs.readFileSync(path.join(downloadDir, file), 'utf8');
+      assert.match(html, /Qoldau usage report/);
+      assert.match(html, /<strong>Default<\/strong>/);
+      assert.ok(!/<script/i.test(html));
+      await cdp.detach();
+
+      // Clearing needs two presses.
+      await clickInPanel(sidepanelPage, '#report-clear-btn');
+      assert.equal(
+        await sidepanelPage.evaluate(() => document.getElementById('report-clear-btn').textContent),
+        'Press again to clear'
+      );
+      await clickInPanel(sidepanelPage, '#report-clear-btn');
+      await sidepanelPage.waitForFunction(
+        () => /No activity yet/.test(document.getElementById('report-summary')?.textContent || ''),
+        { timeout: 4000 }
+      );
     });
 
     await runTest('21f. Side panel passes an axe-core WCAG 2.1 AA audit (dark & light themes)', async () => {
