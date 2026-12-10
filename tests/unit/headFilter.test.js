@@ -1,3 +1,4 @@
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   BlinkGate,
@@ -28,23 +29,7 @@ import {
   extractPupilGazePoint,
   readBlendshapeScores,
   shapePrecisionDelta,
-} from '../src/sidepanel/headFilter.js';
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    passed += 1;
-    console.log(`  PASS  ${name}`);
-  } catch (err) {
-    failed += 1;
-    console.error(`  FAIL  ${name}: ${err.message}`);
-  }
-}
-
-console.log('\n=== Qoldau Head Filter — Calibration, Tremor EMA & Dwell Unit Tests ===\n');
+} from '../../src/sidepanel/headFilter.js';
 
 test('extractNosePoint mirrors X and blends nose tip (1) + nose bridge (6)', () => {
   const fakeLandmarks = Array.from({ length: 10 }, () => ({ x: 0.5, y: 0.5 }));
@@ -750,5 +735,3 @@ test('Smooth Auto-Scroll Mode holds still inside dead zone & ramps speed proport
   assert.ok(up.speedPxPerSec > 400);
 });
 
-console.log(`\n=== Head Filter Unit Summary: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);

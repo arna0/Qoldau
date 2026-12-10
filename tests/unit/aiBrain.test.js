@@ -1,3 +1,4 @@
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   GeminiBrain,
@@ -6,23 +7,7 @@ import {
   extractCandidateJson,
   normalizeUrl,
   sanitizeAiCommand,
-} from '../src/sidepanel/aiBrain.js';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name, fn) {
-  try {
-    await fn();
-    passed += 1;
-    console.log(`  PASS  ${name}`);
-  } catch (err) {
-    failed += 1;
-    console.error(`  FAIL  ${name}: ${err.message}`);
-  }
-}
-
-console.log('\n=== Qoldau Gemini AI Brain — Prompt, Validation & API Unit Tests ===\n');
+} from '../../src/sidepanel/aiBrain.js';
 
 await test('buildSystemInstruction localizes reply language for EN, RU, and KK', () => {
   assert.ok(buildSystemInstruction('en-US').includes('English'));
@@ -213,5 +198,3 @@ await test('GeminiBrain.interpret sends live screenshot inlineData & auto-falls 
   assert.equal(cmd.y, 310);
 });
 
-console.log(`\n=== Gemini AI Brain Unit Summary: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);

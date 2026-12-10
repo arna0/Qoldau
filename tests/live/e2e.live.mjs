@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(__dirname, '..', '..');
 const DIST = path.join(ROOT, 'dist');
 
 const CHROME_CANDIDATES = [
@@ -381,6 +381,7 @@ async function main() {
         '--window-position=40,50',
         '--no-first-run',
         '--no-default-browser-check',
+        ...(process.env.CI || process.getuid?.() === 0 ? ['--no-sandbox'] : []),
       ],
     });
 

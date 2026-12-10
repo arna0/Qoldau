@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(__dirname, '..', '..');
 const DIST = path.join(ROOT, 'dist');
 const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || path.join(ROOT, 'test-screenshots');
 
@@ -132,6 +132,7 @@ async function main() {
       '--window-position=30,40',
       '--no-first-run',
       '--no-default-browser-check',
+      ...(process.env.CI || process.getuid?.() === 0 ? ['--no-sandbox'] : []),
     ],
   });
 
