@@ -24,6 +24,8 @@ export const SUPPORTED_LANGUAGES = {
       typed: 'Text entered',
       keyboardShown: 'Keyboard open',
       keyboardHidden: 'Keyboard closed',
+      boardShown: 'Phrase board open',
+      boardHidden: 'Phrase board closed',
       notUnderstood: 'Say that again',
       confirm: (summary) => `Please confirm: ${summary}. Say yes or no.`,
       cancelled: 'Cancelled',
@@ -46,6 +48,8 @@ export const SUPPORTED_LANGUAGES = {
       typed: 'Текст введён',
       keyboardShown: 'Клавиатура открыта',
       keyboardHidden: 'Клавиатура закрыта',
+      boardShown: 'Доска фраз открыта',
+      boardHidden: 'Доска фраз закрыта',
       notUnderstood: 'Повтори команду',
       confirm: (summary) => `Подтвердите: ${summary}. Скажите да или нет.`,
       cancelled: 'Отменено',
@@ -67,6 +71,8 @@ export const SUPPORTED_LANGUAGES = {
       typed: 'Мәтін енгізілді',
       keyboardShown: 'Пернетақта ашылды',
       keyboardHidden: 'Пернетақта жабылды',
+      boardShown: 'Сөз тақтасы ашылды',
+      boardHidden: 'Сөз тақтасы жабылды',
       notUnderstood: 'Қайталап айтыңыз',
       confirm: (summary) => `Растаңыз: ${summary}. Иә немесе жоқ деңіз.`,
       cancelled: 'Тоқтатылды',
@@ -472,7 +478,7 @@ export class JarvisVoiceAssistant {
    * Speaks a short confirmation via window.speechSynthesis while muting/pausing
    * SpeechRecognition so Jarvis NEVER triggers on its own voice.
    */
-  speak(text, { returnToMode = null } = {}) {
+  speak(text, { returnToMode = null, lang = null } = {}) {
     if (!text) return Promise.resolve();
 
     const targetModeAfter = returnToMode || (this.activeTimeoutId ? 'listening' : 'standby');
@@ -536,11 +542,12 @@ export class JarvisVoiceAssistant {
       try {
         window.speechSynthesis.cancel();
         const utterance = new window.SpeechSynthesisUtterance(text);
-        utterance.lang = this.lang;
+        const speechLang = lang || this.lang;
+        utterance.lang = speechLang;
         utterance.rate = 1.05;
         utterance.pitch = 1.0;
 
-        const matchedVoice = this.pickBestVoice(this.lang);
+        const matchedVoice = this.pickBestVoice(speechLang);
         if (matchedVoice) {
           utterance.voice = matchedVoice;
         }
@@ -786,6 +793,7 @@ export class JarvisVoiceAssistant {
         local.type === 'SHOW_NUMBERS' ||
         local.type === 'HIDE_NUMBERS' ||
         local.type === 'KEYBOARD' ||
+        local.type === 'AAC_BOARD' ||
         (local.type === 'TRIGGER_MAGNET_CLICK' && this.isHeadCursorActive()))
     ) {
       return local;
@@ -919,7 +927,9 @@ export class JarvisVoiceAssistant {
         else if (!reply && cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
         else if (!reply && cmd.type === 'NAV_BACK') reply = prompts.back;
         else if (!reply && cmd.type === 'TYPE_TEXT') reply = prompts.typed;
-        else if (!reply && cmd.type === 'KEYBOARD') {
+        else if (!reply && cmd.type === 'AAC_BOARD') {
+          reply = outcome?.result?.response?.visible ? prompts.boardShown : prompts.boardHidden;
+        } else if (!reply && cmd.type === 'KEYBOARD') {
           reply = outcome?.result?.response?.visible ? prompts.keyboardShown : prompts.keyboardHidden;
         }
 

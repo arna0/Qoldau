@@ -13,7 +13,7 @@ import {
   DEFAULT_UI_SENSITIVITY,
 } from './headFilter.js';
 import { MSG, PORT_NAMES, loadSettings, saveSettings } from '../shared/settings.js';
-import { LANG_SHORT, nextUiLang, normalizeUiLang, t } from '../shared/i18n.js';
+import { LANG_SHORT, format, nextUiLang, normalizeUiLang, t } from '../shared/i18n.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
@@ -35,6 +35,7 @@ import { initAdaptiveDwellUI } from './adaptiveDwellUI.js';
 import { ADAPTIVE_DWELL_STORAGE_KEY } from '../shared/adaptiveDwell.js';
 import { createUsageStats } from '../shared/usageStats.js';
 import { initUsageReportUI } from './usageReport.js';
+import { AAC_STORAGE_KEY, formatCustomPhrases, parseCustomPhrases } from '../shared/aacPhrases.js';
 
 /** Set once the Care Navigator tab is initialised (see bottom of file). */
 let careNavigator = null;
@@ -391,6 +392,9 @@ async function handleVoiceCommand(cmd) {
 
     case 'KEYBOARD':
       return toggleKeyboard(cmd.action || 'toggle');
+
+    case 'AAC_BOARD':
+      return toggleAacBoard(cmd.action || 'toggle');
 
     case 'NAV_NEW_TAB': {
       try {
@@ -1707,6 +1711,38 @@ async function toggleKeyboard(action = 'toggle') {
 }
 
 keyboardToggleBtn?.addEventListener('click', () => toggleKeyboard('toggle'));
+
+// AAC phrase board on the web page, plus the family's own phrases.
+const aacToggleBtn = document.getElementById('aac-toggle-btn');
+const aacCustomInput = document.getElementById('aac-custom-input');
+const aacCustomSaveBtn = document.getElementById('aac-custom-save-btn');
+const aacCustomStatus = document.getElementById('aac-custom-status');
+
+async function toggleAacBoard(action = 'toggle') {
+  return runTabCommand({ type: 'AAC_BOARD', action, lang: currentUiLang }, `AAC_BOARD(${action})`, ({ response }) => {
+    aacToggleBtn?.setAttribute('aria-pressed', String(Boolean(response.visible)));
+    if (response.visible) keyboardToggleBtn?.setAttribute('aria-pressed', 'false');
+    appendLog('RX', `AAC_BOARD ${response.visible ? 'shown' : 'hidden'} (${response.lang})`);
+  });
+}
+
+aacToggleBtn?.addEventListener('click', () => toggleAacBoard('toggle'));
+aacCustomSaveBtn?.addEventListener('click', async () => {
+  const custom = parseCustomPhrases(aacCustomInput.value);
+  try {
+    await chrome.storage.local.set({ [AAC_STORAGE_KEY]: { custom } });
+    aacCustomInput.value = formatCustomPhrases(custom);
+    aacCustomStatus.textContent = format(tr('aacSaved'), { n: custom.length });
+  } catch {
+    aacCustomStatus.textContent = tr('aacSaveFailed');
+  }
+});
+chrome.storage.local
+  .get(AAC_STORAGE_KEY)
+  .then((stored) => {
+    if (aacCustomInput) aacCustomInput.value = formatCustomPhrases(stored?.[AAC_STORAGE_KEY]?.custom);
+  })
+  .catch(() => {});
 keyboardAutoCheck?.addEventListener('change', () => {
   chrome.storage.local.set({ qoldauKeyboardAuto: keyboardAutoCheck.checked }).catch(() => {});
 });
@@ -2107,11 +2143,22 @@ testAlertBtn.addEventListener('click', async () => {
 });
 
 // Listen for global Ctrl+Shift+S command from background.js & permission updates from permissions.html
-chrome.runtime.onMessage.addListener((message, sender) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== 'object') return false;
   // Content scripts may only report words typed on the on-screen keyboard.
   if (message.type === MSG.USAGE_RECORD) {
     if (sender?.tab && message.metric === 'typedWords') usageStats.record('typedWords');
+    return false;
+  }
+  // The phrase board on the page asks the side panel to say a phrase out loud.
+  if (message.type === MSG.AAC_SPEAK) {
+    const text = typeof message.text === 'string' ? message.text.trim().slice(0, 200) : '';
+    if (!sender?.tab || !text) return false;
+    const lang = Object.hasOwn(SUPPORTED_LANGUAGES, message.lang) ? message.lang : voiceAssistant.lang;
+    voiceAssistant.speak(text, { lang });
+    usageStats.record('aacPhrases');
+    appendLog('AAC', `"${text}"`);
+    sendResponse({ ok: true });
     return false;
   }
   if (message.type === 'GLOBAL_CRITICAL_HOTKEY') {

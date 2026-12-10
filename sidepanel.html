@@ -522,11 +522,26 @@
               <span aria-hidden="true">⌨</span>
               <span data-i18n="kbToggleBtn">Keyboard</span>
             </button>
+            <button id="aac-toggle-btn" class="soft-btn btn-with-icon" type="button" aria-pressed="false">
+              <span aria-hidden="true">💬</span>
+              <span data-i18n="aacToggleBtn">Phrase board</span>
+            </button>
           </div>
           <label class="toggle-check">
             <input id="keyboard-auto-check" type="checkbox" checked />
             <span data-i18n="kbAutoCheck">Open the keyboard when I select a text field with the head pointer</span>
           </label>
+          <details class="aac-editor">
+            <summary data-i18n="aacMyPhrases">My phrases</summary>
+            <label for="aac-custom-input" class="helper-text" data-i18n="aacCustomHelp">
+              One phrase per line, an emoji first if you like. They appear as the ⭐ tab on the phrase board.
+            </label>
+            <textarea id="aac-custom-input" rows="4" maxlength="1600" placeholder="🍕 Pizza, please"></textarea>
+            <div class="aac-editor-row">
+              <button id="aac-custom-save-btn" class="soft-btn" type="button" data-i18n="aacSave">Save phrases</button>
+              <span id="aac-custom-status" class="helper-text" aria-live="polite"></span>
+            </div>
+          </details>
         </div>
 
         <!-- Collapsible Parent & Fine-Tuning Drawer (keeps Child view clean & calm) -->

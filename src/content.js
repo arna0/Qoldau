@@ -8,6 +8,8 @@ import { ContentDwellController, SafeCornerHoldDetector, SmoothAutoScroller } fr
 import { QoldauFloatingHud } from './content/hud.js';
 import { ContentSosBanner } from './content/sos.js';
 import { OnScreenKeyboard } from './content/keyboard.js';
+import { AacBoard } from './content/aacBoard.js';
+import { AAC_STORAGE_KEY } from './shared/aacPhrases.js';
 import { MSG, PORT_NAMES } from './shared/settings.js';
 import {
   HOST_ID,
@@ -82,23 +84,36 @@ import {
   let floatingHud = null;
   let sosBanner = null;
   let keyboard = null;
+  let aacBoard = null;
+  let aacBoardData = null;
   // Open the on-screen keyboard when a text field is clicked with the head pointer.
   let keyboardAuto = true;
   try {
-    chrome.storage?.local?.get('qoldauKeyboardAuto').then(
+    chrome.storage?.local?.get(['qoldauKeyboardAuto', AAC_STORAGE_KEY]).then(
       (s) => {
         if (typeof s?.qoldauKeyboardAuto === 'boolean') keyboardAuto = s.qoldauKeyboardAuto;
+        aacBoardData = s?.[AAC_STORAGE_KEY] || null;
+        aacBoard?.setBoard(aacBoardData);
       },
       () => {}
     );
     chrome.storage?.onChanged?.addListener((changes, area) => {
-      if (area === 'local' && typeof changes.qoldauKeyboardAuto?.newValue === 'boolean') {
+      if (area !== 'local') return;
+      if (typeof changes.qoldauKeyboardAuto?.newValue === 'boolean') {
         keyboardAuto = changes.qoldauKeyboardAuto.newValue;
+      }
+      if (changes[AAC_STORAGE_KEY]) {
+        aacBoardData = changes[AAC_STORAGE_KEY].newValue || null;
+        aacBoard?.setBoard(aacBoardData);
       }
     });
   } catch {
     // Storage is optional in this context
   }
+
+  // Only one docked panel (keyboard or phrase board) is open at a time.
+  const openDock = () => [keyboard, aacBoard].find((d) => d?.visible) || null;
+  const dockOwning = (el) => [keyboard, aacBoard].find((d) => d?.owns(el)) || null;
   let contentPort = null;
   let portReconnectTimer = null;
   let hubSyncState = {
@@ -356,10 +371,22 @@ import {
       onSubmit: (el) => submitInputElement(el),
       onWord: () => reportUsage('typedWords'),
       getLang: () => hubSyncState.lang,
-      onVisibility: () => {
+      onVisibility: (open) => {
         cachedInteractiveItems = null;
+        if (open) aacBoard?.hide();
       },
     });
+
+    // 10. AAC phrase board (speaks through the side panel's voice)
+    aacBoard = new AacBoard(rootLayer, {
+      getLang: () => hubSyncState.lang,
+      speak: (text, lang) => speakPhrase(text, lang),
+      onVisibility: (open) => {
+        cachedInteractiveItems = null;
+        if (open) keyboard?.hide();
+      },
+    });
+    aacBoard.setBoard(aacBoardData);
 
     shadowRoot.append(styleEl, rootLayer);
     ensureCacheListeners();
@@ -989,6 +1016,25 @@ import {
     return el;
   }
 
+  // Say an AAC phrase. The side panel speaks it (it has the voice and the user
+  // gesture Chrome needs); if it is closed, try the page's own speech engine.
+  async function speakPhrase(text, lang) {
+    try {
+      const res = await chrome.runtime.sendMessage({ type: MSG.AAC_SPEAK, text, lang });
+      if (res?.ok) return;
+    } catch {
+      // Side panel closed
+    }
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch {
+      // No speech available: the phrase is still shown in large text.
+    }
+  }
+
   function reportUsage(metric) {
     try {
       chrome.runtime.sendMessage({ type: MSG.USAGE_RECORD, metric })?.catch?.(() => {});
@@ -1068,8 +1114,9 @@ import {
 
   function findNearestInteractive(px, py, radiusPx = MAGNET_RADIUS_PX) {
     let items = scanVisibleInteractiveElements({ useCache: true });
-    if (keyboard?.visible) {
-      items = [...keyboard.targets(), ...items.filter((item) => !keyboard.covers(item.rect))];
+    const dock = openDock();
+    if (dock) {
+      items = [...dock.targets(), ...items.filter((item) => !dock.covers(item.rect))];
     }
     const releaseRadiusPx = Math.max(radiusPx, MAGNET_RELEASE_RADIUS_PX);
     let best = null;
@@ -1396,12 +1443,13 @@ import {
       return { status: 'NO_TARGET', clicked: false };
     }
 
-    if (keyboard?.owns(target)) {
+    const dock = dockOwning(target);
+    if (dock) {
       updateDwellRing(0);
       const label = target.getAttribute('aria-label') || target.textContent || '';
-      const res = keyboard.activate(target);
-      if (!keyboard.visible) magnetTarget = null;
-      return { status: 'OK', clicked: true, tag: 'kbd', label, keyboard: res };
+      const res = dock.activate(target);
+      if (!dock.visible) magnetTarget = null;
+      return { status: 'OK', clicked: true, tag: 'kbd', label, panel: res };
     }
 
     const editable = isEditableElement(target);
@@ -1443,6 +1491,7 @@ import {
 
   function handleHideCursor() {
     keyboard?.hide();
+    aacBoard?.hide();
     magnetTarget = null;
     cursorInitialized = false;
     smoothAutoScroller.stop();
@@ -1618,6 +1667,16 @@ import {
         else if (action === 'hide') keyboard.hide();
         else keyboard.toggle(message.lang);
         sendResponse({ status: 'OK', visible: keyboard.visible, lang: keyboard.lang });
+        return false;
+      }
+
+      case 'AAC_BOARD': {
+        ensureOverlay();
+        const action = message.action || 'toggle';
+        if (action === 'show') aacBoard.show(message.lang);
+        else if (action === 'hide') aacBoard.hide();
+        else aacBoard.toggle(message.lang);
+        sendResponse({ status: 'OK', visible: aacBoard.visible, lang: aacBoard.lang });
         return false;
       }
 

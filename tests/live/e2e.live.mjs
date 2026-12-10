@@ -1746,6 +1746,109 @@ async function main() {
       }
     );
 
+    await runTest(
+      '21k. AAC phrase board: head pointer picks a tile, the side panel says it, family phrases',
+      async () => {
+        await demoPage.bringToFront();
+        const aacLogs = () =>
+          sidepanelPage.evaluate(() =>
+            [...document.querySelectorAll('.log-tag[data-kind="AAC"]')].map((t) => t.nextElementSibling?.textContent)
+          );
+        const boardState = () =>
+          demoPage.evaluate(() => {
+            const root = document.getElementById('qoldau-overlay-host')?.shadowRoot;
+            const b = root?.querySelector('.qoldau-aac');
+            return {
+              visible: Boolean(b && !b.hidden),
+              keyboard: Boolean(
+                root?.querySelector('.qoldau-kb:not(.qoldau-aac)') &&
+                !root.querySelector('.qoldau-kb:not(.qoldau-aac)').hidden
+              ),
+              tiles: [...(b?.querySelectorAll('.qoldau-aac-tile') || [])].map((t) => t.dataset.text),
+              cats: [...(b?.querySelectorAll('.qoldau-aac-cat') || [])].map((t) => t.dataset.cat),
+              said: b?.querySelector('.qoldau-aac-said')?.textContent || '',
+            };
+          });
+        const pointAt = (selector) =>
+          demoPage.evaluate((sel) => {
+            const el = document.getElementById('qoldau-overlay-host').shadowRoot.querySelector(sel);
+            const r = el.getBoundingClientRect();
+            return {
+              normX: (r.left + r.width / 2) / window.innerWidth,
+              normY: (r.top + r.height / 2) / window.innerHeight,
+            };
+          }, selector);
+        const pointerClick = async (selector) => {
+          const pt = await pointAt(selector);
+          const snap = await sendCommand(sidepanelPage, { type: 'HIGHLIGHT_NEAREST', ...pt });
+          assert.equal(snap.snapped, true);
+          const res = await sendCommand(sidepanelPage, { type: 'TRIGGER_MAGNET_CLICK' });
+          assert.equal(res.clicked, true);
+          return res;
+        };
+
+        await clickInPanel(sidepanelPage, '#tab-head');
+        await clickInPanel(sidepanelPage, '#aac-toggle-btn');
+        await sleep(150);
+        let st = await boardState();
+        assert.equal(st.visible, true);
+        assert.deepEqual(st.cats, ['needs', 'feelings', 'answers', 'people']);
+        assert.equal(st.tiles[0], 'I want to drink');
+
+        // Choose "Answers" and say "Yes" with the head pointer.
+        await pointerClick('[data-cat="answers"]');
+        const res = await pointerClick('.qoldau-aac-tile');
+        assert.equal(res.label, 'Yes');
+        await sleep(200);
+        st = await boardState();
+        assert.equal(st.said, 'Yes');
+        assert.ok((await aacLogs()).includes('"Yes"'), 'the side panel received the phrase to speak');
+
+        // Family phrases from the side panel appear as the star tab.
+        await sidepanelPage.evaluate(() => {
+          document.querySelector('.aac-editor').open = true;
+          document.getElementById('aac-custom-input').value = '🍕 Pizza, please\nGrandma Aigul';
+        });
+        await clickInPanel(sidepanelPage, '#aac-custom-save-btn');
+        await sidepanelPage.waitForFunction(
+          () => document.getElementById('aac-custom-status').textContent.includes('2'),
+          { timeout: 3000 }
+        );
+        await demoPage.waitForFunction(
+          () =>
+            document.getElementById('qoldau-overlay-host').shadowRoot.querySelectorAll('.qoldau-aac-cat').length === 5,
+          { timeout: 3000 }
+        );
+        await pointerClick('[data-cat="custom"]');
+        st = await boardState();
+        assert.deepEqual(st.tiles, ['Pizza, please', 'Grandma Aigul']);
+        await pointerClick('.qoldau-aac-tile');
+        await sleep(200);
+        assert.ok((await aacLogs()).includes('"Pizza, please"'));
+        const counted = await sidepanelPage.evaluate(
+          async () => (await window.QoldauReport.summary(1)).totals.aacPhrases
+        );
+        assert.ok(counted >= 2, `aacPhrases=${counted}`);
+
+        // Opening the keyboard closes the board (one panel at a time); voice can bring it back.
+        await sendCommand(sidepanelPage, { type: 'KEYBOARD', action: 'show' });
+        st = await boardState();
+        assert.equal(st.visible, false);
+        assert.equal(st.keyboard, true);
+        await sendCommand(sidepanelPage, { type: 'AAC_BOARD', action: 'show', lang: 'ru-RU' });
+        st = await boardState();
+        assert.equal(st.visible, true);
+        assert.equal(st.keyboard, false);
+        assert.equal(st.tiles[0], 'Я хочу пить');
+        if (process.env.QOLDAU_SHOTS) {
+          await demoPage.screenshot({ path: path.join(process.env.QOLDAU_SHOTS, 'aac.png') });
+        }
+        await sendCommand(sidepanelPage, { type: 'HIDE_CURSOR' });
+        assert.equal((await boardState()).visible, false);
+        await sidepanelPage.evaluate(() => chrome.storage.local.remove('qoldauAacBoard'));
+      }
+    );
+
     await runTest('21f. Side panel passes an axe-core WCAG 2.1 AA audit (dark & light themes)', async () => {
       const axeSource = fs.readFileSync(path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
       await sidepanelPage.evaluate(axeSource);

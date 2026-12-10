@@ -2128,3 +2128,28 @@ select.frosted-input option {
   gap: 8px;
   margin: 8px 0;
 }
+.aac-editor {
+  margin-top: 8px;
+}
+.aac-editor summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.aac-editor textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--glass-input);
+  color: var(--text-white);
+  font: inherit;
+  resize: vertical;
+}
+.aac-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

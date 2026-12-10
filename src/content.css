@@ -792,3 +792,51 @@
   background: #3a1d1d;
   border-color: #b85c5c;
 }
+
+/* ===================== AAC phrase board ===================== */
+.qoldau-aac-cat {
+  height: 52px;
+  font-size: 17px;
+  max-width: none;
+}
+.qoldau-aac-lang {
+  flex: 0 0 92px;
+  height: 52px;
+  font-size: 17px;
+}
+.qoldau-aac-said {
+  min-height: 34px;
+  margin: 0 4px 8px;
+  color: #dcf78b;
+  font-size: 26px;
+  font-weight: 800;
+  text-align: center;
+}
+.qoldau-aac-said:empty {
+  min-height: 0;
+  margin: 0;
+}
+.qoldau-aac-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.qoldau-kb-key.qoldau-aac-tile {
+  flex-direction: column;
+  gap: 4px;
+  height: 104px;
+  max-width: none;
+  padding: 6px;
+  text-align: center;
+  font-size: 17px;
+  line-height: 1.15;
+}
+.qoldau-aac-emoji {
+  font-size: 36px;
+  line-height: 1;
+}
+.qoldau-aac-tile.is-speaking {
+  background: #c7f03d;
+  color: #0a140d;
+  border-color: #f4f8f3;
+}

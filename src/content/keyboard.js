@@ -5,6 +5,7 @@
 
 import { t } from '../shared/i18n.js';
 import { setNativeInputValue } from './domUtils.js';
+import { DockPanel } from './dockPanel.js';
 import {
   KEYBOARD_LANGS,
   KEYBOARD_LAYOUTS,
@@ -49,7 +50,7 @@ export function replaceText(el, start, end, insert, inputType = 'insertText') {
   return next;
 }
 
-export class OnScreenKeyboard {
+export class OnScreenKeyboard extends DockPanel {
   constructor(
     rootLayer,
     {
@@ -60,12 +61,11 @@ export class OnScreenKeyboard {
       onVisibility = () => {},
     } = {}
   ) {
-    this.rootLayer = rootLayer;
+    super(rootLayer, { onVisibility });
     this.getTarget = getTarget;
     this.onSubmit = onSubmit;
     this.onWord = onWord;
     this.getLang = getLang;
-    this.onVisibility = onVisibility;
     this.lang = 'en-US';
     this.symbols = false;
     this.shift = false; // one capital, pressed by hand
@@ -75,16 +75,7 @@ export class OnScreenKeyboard {
     this.build();
   }
 
-  get visible() {
-    return !this.panel.hidden;
-  }
-
   build() {
-    this.panel = document.createElement('div');
-    this.panel.className = 'qoldau-kb';
-    this.panel.hidden = true;
-    this.panel.setAttribute('role', 'group');
-
     const top = document.createElement('div');
     top.className = 'qoldau-kb-top';
     this.suggestEl = document.createElement('div');
@@ -98,32 +89,6 @@ export class OnScreenKeyboard {
     this.rowsEl = document.createElement('div');
     this.rowsEl.className = 'qoldau-kb-rows';
     this.panel.append(top, this.rowsEl);
-
-    // Keep the caret in the page field when keys are pressed with a real mouse.
-    const keepFocus = (e) => e.preventDefault();
-    this.panel.addEventListener('mousedown', keepFocus);
-    this.panel.addEventListener('pointerdown', keepFocus);
-    this.panel.addEventListener('click', (e) => {
-      // Webpage scripts can reach this open shadow root: only real clicks count.
-      // Head-pointer clicks come in through activate().
-      if (!e.isTrusted) return;
-      const key = e.target.closest?.('[data-kb]');
-      if (key) this.activate(key);
-    });
-    this.rootLayer.appendChild(this.panel);
-    window.addEventListener('resize', () => {
-      if (this.visible) this.fitToViewport();
-    });
-  }
-
-  makeKey(label, data) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'qoldau-kb-key';
-    btn.textContent = label;
-    btn.dataset.kb = '1';
-    for (const [k, v] of Object.entries(data)) btn.dataset[k] = v;
-    return btn;
   }
 
   tr(key) {
@@ -223,31 +188,15 @@ export class OnScreenKeyboard {
     this.lang = want;
     this.symbols = false;
     this.shiftLocked = false;
-    this.panel.hidden = false;
-    this.fitToViewport();
+    this.open();
     this.render();
     this.keepTargetVisible();
-    this.onVisibility(true);
-  }
-
-  hide() {
-    if (this.panel.hidden) return;
-    this.panel.hidden = true;
-    this.onVisibility(false);
   }
 
   toggle(lang) {
     if (this.visible) this.hide();
     else this.show(lang);
     return this.visible;
-  }
-
-  // Center inside the visible page width (without the page scrollbar).
-  fitToViewport() {
-    const vw = document.documentElement?.clientWidth || window.innerWidth;
-    const width = Math.min(1100, vw);
-    this.panel.style.width = `${width}px`;
-    this.panel.style.left = `${Math.max(0, Math.round((vw - width) / 2))}px`;
   }
 
   keepTargetVisible() {
@@ -262,25 +211,6 @@ export class OnScreenKeyboard {
         // Some pages lock scrolling; the field may stay partly covered.
       }
     }
-  }
-
-  owns(el) {
-    return Boolean(el && this.panel.contains(el));
-  }
-
-  // Keys and suggestion chips as head-pointer targets.
-  targets() {
-    if (!this.visible) return [];
-    return [...this.panel.querySelectorAll('[data-kb]')].map((el) => ({ el, rect: el.getBoundingClientRect() }));
-  }
-
-  // True when a page element sits under the keyboard (so the pointer ignores it).
-  covers(rect) {
-    if (!this.visible) return false;
-    const box = this.panel.getBoundingClientRect();
-    const cy = rect.top + rect.height / 2;
-    const cx = rect.left + rect.width / 2;
-    return cy >= box.top && cy <= box.bottom && cx >= box.left && cx <= box.right;
   }
 
   activate(key) {
