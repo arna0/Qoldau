@@ -13,7 +13,7 @@ import {
   DEFAULT_UI_SENSITIVITY,
 } from './headFilter.js';
 import { MSG, PORT_NAMES, loadSettings, saveSettings } from '../shared/settings.js';
-import { LANG_SHORT, format, nextUiLang, normalizeUiLang, t } from '../shared/i18n.js';
+import { LANG_SHORT, nextUiLang, normalizeUiLang, t } from '../shared/i18n.js';
 import { SafetyAnomalyMonitor } from './safetyMonitor.js';
 import { CriticalModeController } from './criticalMode.js';
 import { VoiceReactiveSphere } from './voiceSphere.js';
@@ -35,7 +35,7 @@ import { initAdaptiveDwellUI } from './adaptiveDwellUI.js';
 import { ADAPTIVE_DWELL_STORAGE_KEY } from '../shared/adaptiveDwell.js';
 import { createUsageStats } from '../shared/usageStats.js';
 import { initUsageReportUI } from './usageReport.js';
-import { AAC_STORAGE_KEY, formatCustomPhrases, parseCustomPhrases } from '../shared/aacPhrases.js';
+import { initTypingPanel } from './typingPanel.js';
 
 /** Set once the Care Navigator tab is initialised (see bottom of file). */
 let careNavigator = null;
@@ -1699,60 +1699,13 @@ function switchTab(tabName) {
   if (tabName === 'care') usageReport?.render();
 }
 
-// On-screen keyboard on the web page (content script), opened from here or by voice.
-const keyboardToggleBtn = document.getElementById('keyboard-toggle-btn');
-const keyboardAutoCheck = document.getElementById('keyboard-auto-check');
-
-async function toggleKeyboard(action = 'toggle') {
-  return runTabCommand({ type: 'KEYBOARD', action, lang: currentUiLang }, `KEYBOARD(${action})`, ({ response }) => {
-    keyboardToggleBtn?.setAttribute('aria-pressed', String(Boolean(response.visible)));
-    appendLog('RX', `KEYBOARD ${response.visible ? 'shown' : 'hidden'} (${response.lang})`);
-  });
-}
-
-keyboardToggleBtn?.addEventListener('click', () => toggleKeyboard('toggle'));
-
-// AAC phrase board on the web page, plus the family's own phrases.
-const aacToggleBtn = document.getElementById('aac-toggle-btn');
-const aacCustomInput = document.getElementById('aac-custom-input');
-const aacCustomSaveBtn = document.getElementById('aac-custom-save-btn');
-const aacCustomStatus = document.getElementById('aac-custom-status');
-
-async function toggleAacBoard(action = 'toggle') {
-  return runTabCommand({ type: 'AAC_BOARD', action, lang: currentUiLang }, `AAC_BOARD(${action})`, ({ response }) => {
-    aacToggleBtn?.setAttribute('aria-pressed', String(Boolean(response.visible)));
-    if (response.visible) keyboardToggleBtn?.setAttribute('aria-pressed', 'false');
-    appendLog('RX', `AAC_BOARD ${response.visible ? 'shown' : 'hidden'} (${response.lang})`);
-  });
-}
-
-aacToggleBtn?.addEventListener('click', () => toggleAacBoard('toggle'));
-aacCustomSaveBtn?.addEventListener('click', async () => {
-  const custom = parseCustomPhrases(aacCustomInput.value);
-  try {
-    await chrome.storage.local.set({ [AAC_STORAGE_KEY]: { custom } });
-    aacCustomInput.value = formatCustomPhrases(custom);
-    aacCustomStatus.textContent = format(tr('aacSaved'), { n: custom.length });
-  } catch {
-    aacCustomStatus.textContent = tr('aacSaveFailed');
-  }
+// On-screen keyboard and AAC phrase board on the web page (see typingPanel.js).
+const { toggleKeyboard, toggleAacBoard } = initTypingPanel({
+  tr,
+  appendLog,
+  runTabCommand,
+  getLang: () => currentUiLang,
 });
-chrome.storage.local
-  .get(AAC_STORAGE_KEY)
-  .then((stored) => {
-    if (aacCustomInput) aacCustomInput.value = formatCustomPhrases(stored?.[AAC_STORAGE_KEY]?.custom);
-  })
-  .catch(() => {});
-keyboardAutoCheck?.addEventListener('change', () => {
-  chrome.storage.local.set({ qoldauKeyboardAuto: keyboardAutoCheck.checked }).catch(() => {});
-});
-chrome.storage.local
-  .get('qoldauKeyboardAuto')
-  .then((stored) => {
-    if (keyboardAutoCheck) keyboardAutoCheck.checked = stored?.qoldauKeyboardAuto !== false;
-  })
-  .catch(() => {});
-
 // One "active minute" for every minute the camera pointer or voice is on.
 setInterval(() => {
   if ((headTracker.running && !headTracker.paused) || voiceAssistant.enabled) usageStats.record('activeMinutes');

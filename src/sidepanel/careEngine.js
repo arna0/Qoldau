@@ -387,10 +387,15 @@ export function buildOfflineCarePlan({ feeling = '', knownCondition = '', biomet
           : 'Emergency Pediatric / Urgent Care Hospital',
       questionsForDoctor: isRu
         ? ['Когда именно начались симптомы и как быстро они менялись?', 'Какие лекарства или нагрузки были сегодня?']
-        : [
-            'When did these symptoms start and how quickly did they change?',
-            'What medications or activities happened earlier today?',
-          ],
+        : isKk
+          ? [
+              'Белгілер қашан басталды және қаншалықты тез өзгерді?',
+              'Бүгін қандай дәрі қабылданды немесе қандай жүктеме болды?',
+            ]
+          : [
+              'When did these symptoms start and how quickly did they change?',
+              'What medications or activities happened earlier today?',
+            ],
       mapSearchQuery: 'emergency children hospital clinic',
     };
   }
@@ -401,8 +406,16 @@ export function buildOfflineCarePlan({ feeling = '', knownCondition = '', biomet
   const motorNeed = /(cp|дцп|tremor|muscle|spasm|тремор|мышц|спазм|қол)/i.test(combined);
 
   const cuesNote = biometrics
-    ? `Rough camera cues (not a measurement): squint/blink ${biometrics.eyeStrain}% (${biometrics.eyeStrainLabel}), frown/tension ${biometrics.facialTension}% (${biometrics.facialTensionLabel}), Posture ${biometrics.postureLabel}.`
-    : 'No camera cues scanned yet — guidance is based on what you wrote.';
+    ? isRu
+      ? `Примерные признаки с камеры (не измерение): прищур/моргание ${biometrics.eyeStrain}%, напряжение лица ${biometrics.facialTension}%.`
+      : isKk
+        ? `Камерадан алынған шамамен белгілер (өлшем емес): көзді қысу/жыпылықтау ${biometrics.eyeStrain}%, бет кернеуі ${biometrics.facialTension}%.`
+        : `Rough camera cues (not a measurement): squint/blink ${biometrics.eyeStrain}% (${biometrics.eyeStrainLabel}), frown/tension ${biometrics.facialTension}% (${biometrics.facialTensionLabel}), Posture ${biometrics.postureLabel}.`
+    : isRu
+      ? 'Камера ещё не сканировала — советы основаны на вашем описании.'
+      : isKk
+        ? 'Камера әлі сканерлеген жоқ — кеңестер сіздің сипаттамаңызға негізделген.'
+        : 'No camera cues scanned yet — guidance is based on what you wrote.';
 
   if (isRu) {
     return {
@@ -428,6 +441,39 @@ export function buildOfflineCarePlan({ feeling = '', knownCondition = '', biomet
       questionsForDoctor: [
         'Какие безопасные перерывы и эргономика работы за компьютером подходят именно нам?',
         'Нужна ли корректировка режима нагрузок или дополнительное обследование?',
+      ],
+      mapSearchQuery: eyeHigh
+        ? 'офтальмологический центр детский'
+        : motorNeed
+          ? 'детский реабилитационный центр невролог'
+          : 'детская клиника невролог реабилитация',
+    };
+  }
+
+  if (isKk) {
+    return {
+      source: 'offline',
+      urgency: 'consult_soon',
+      title: eyeHigh
+        ? 'Көзге экраннан үзіліс қажет болуы мүмкін'
+        : motorNeed
+          ? 'Бұлшықет кернеуі мен шаршау кезіндегі қолдау'
+          : 'Жұмсақ қолдау және маман таңдау жоспары',
+      whatMayBeHappening: `Бұл медициналық диагноз емес. Сипаттамаңыз бойынша${knownCondition ? ` және профильге қарай («${knownCondition}»)` : ''} мұндай жағдай көбіне көздің шаршауымен, бұлшықет кернеуімен немесе сенсорлық жүктемемен байланысты. (${cuesNote})`,
+      gentleStepsNow: [
+        'Экраннан 5–10 минут үзіліс жасаңыз (20-20-20 ережесі: 20 секунд алысқа қараңыз)',
+        'Аздап таза су ішіп, иық пен мойынды босаңсытыңыз',
+        'Экран жарықтығын азайтыңыз немесе Qoldau-ды жұмсақ ☀ / ☾ режиміне ауыстырыңыз',
+        'Жайсыздық сақталса, төмендегі маманға жазылыңыз',
+      ],
+      specialistType: eyeHigh
+        ? 'Балалар офтальмологы және невролог'
+        : motorNeed
+          ? 'Балалар неврологы және оңалту орталығы (ЕДШ / эрготерапия)'
+          : 'Педиатр, балалар неврологы немесе оңалту орталығы',
+      questionsForDoctor: [
+        'Компьютермен жұмыс істегенде бізге қандай қауіпсіз үзілістер мен эргономика сәйкес келеді?',
+        'Жүктеме режимін өзгерту немесе қосымша тексеру қажет пе?',
       ],
       mapSearchQuery: eyeHigh
         ? 'офтальмологический центр детский'
