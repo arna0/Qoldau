@@ -1,6 +1,6 @@
 # Qoldau Privacy Policy
 
-_Last updated: 10 December 2026 · applies to the Qoldau Chrome extension v2.x_
+_Last updated: 10 December 2026 · applies to the Qoldau Chrome extension v2.x (incl. profiles, report, keyboard and phrase board)_
 
 Qoldau is an accessibility tool. It is designed so that **nothing leaves your
 computer unless you turn on an optional online feature yourself.** There are no
@@ -15,6 +15,10 @@ Qoldau servers, accounts, analytics, ads or trackers.
 | Settings, calibration, language, theme                        | Remember your preferences.                                                                                                                 | `chrome.storage.local`             |
 | Gemini API key, Telegram bot token / chat id, SOS webhook URL | Only to call the services you configured. Encrypted with AES-GCM using a non-extractable key held in the extension's own IndexedDB.        | `chrome.storage.local` (encrypted) |
 | Safety check-in log, support-profile text                     | Shown back to you / your caregiver.                                                                                                        | `chrome.storage.local`             |
+| Profiles (names you give them and each one's settings)        | Switch between children on a shared computer.                                                                                              | `chrome.storage.local`             |
+| Usage counters for the progress report                        | Daily numbers only (minutes, clicks, voice commands, phrases, words). No sites, page text, typed words, speech or video. Kept 90 days.     | `chrome.storage.local`             |
+| Your own AAC phrases                                          | Shown on the phrase board.                                                                                                                 | `chrome.storage.local`             |
+| Words typed on the on-screen keyboard                         | Used for suggestions during the current page visit only; never saved, never taken from password or card fields.                            | Memory only                        |
 
 Removing the extension deletes all of the above.
 
@@ -38,6 +42,10 @@ Voice commands use the Web Speech API built into Chrome. Depending on your
 Chrome version and settings, Chrome may process the audio on Google servers.
 This is controlled by Chrome, not by Qoldau. You can use Qoldau without the
 microphone (head mouse, numbered hints, typed "Ask Mila").
+
+Spoken replies and phrase-board phrases use Chrome's speech synthesis. Voices
+whose name starts with "Google" may be produced on Google servers; voices
+installed in the operating system work offline.
 
 ## Permissions and why they are needed
 

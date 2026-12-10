@@ -48,7 +48,7 @@
 - **Hybrid Precision & Iris Tracking (Default):** Captures `1280×720` HD video locally via bundled offline `@mediapipe/tasks-vision` WASM & `face_landmarker.task` (**0 external CDN requests**). Computes normalized iris position relative to bone-anchored eye corners (`33/133/468` & `362/263/473`, averaged across both eyes with 5-landmark iris centroids) and combines it with subtle 3D head pose in toggleable **Hybrid Precision Mode (`65%` head / `35%` iris)**.
 - **Blink Gate (150 ms Freeze), One Euro Filter (`minCutoff=0.8, beta=0.05`) & Motion Restrictions:** Monitors Eye Aspect Ratio (`159/145` & `386/374`) to freeze cursor updates for `150 ms` on every blink so the cursor never jumps downward. Combines a **One Euro Filter**, **precision micro-gain shaping** (benchmarked at `1280 px`: `±1.5 px` eye tremor → `0.0 px` drift, `5 px` eye move → `26.5 px` accurate step, hard velocity clamp `≤ 58 px/frame` at 30 Hz), 60–120 FPS `requestAnimationFrame` glide, and **110 px sticky magnetic hysteresis** (`138 px` release / `24 px` switch margin).
 - **5-Edge Median On-Page Calibration (1.5 s per edge):** Tap **Calibrate 5 Edges** on any webpage and look directly at the 5 glowing bullseye targets right on **Center + Left Edge + Right Edge + Top Edge + Bottom Edge** (`1.5 s` each). Stores the exact per-edge **median** sample to ignore outliers, automatically learns your camera's exact direction (never reversed!), and maps every edge of the visible webpage accurately. Includes **Verify Pupils (Close-Up)** with live magnified dual-eye loupes, a **Flip Left/Right** toggle, and 1-tap **Forehead (Lobe)** mode.
-- **Hands-Free Click Gestures:** Choose **Long Blink** (400 ms deliberate blink), **Open Mouth** (300 ms), **Smile** (350 ms), or **Off** (disables all auto-clicking). Optional **Auto-click by holding still** (`1.5s` / `2.2s` / `3.0s`, Off by default) + top/bottom 8% edge-scroll.
+- **Hands-Free Click Gestures:** Choose **Long Blink** (400 ms deliberate blink), **Open Mouth** (300 ms), **Smile** (350 ms), or **Off** (disables all auto-clicking). Optional **Auto-click by holding still** (`0.9s` / `1.5s` / `2.2s` / `3.0s`, Off by default, optionally adaptive) + top/bottom 8% edge-scroll.
 
 ### 2. "Mila" Multilingual Voice Assistant + Point & Speak (`EN` / `RU` / `KZ`)
 
@@ -79,6 +79,18 @@
 - **60/30/10 Sensory-Calm Design:** Warm deep moss gradient (`#15241B → #0F1A14 → #192B20`), matte cards, warm cream text (`#F4F3EC`), muted sage secondary pills, focal chartreuse (`#C7F03D`) primary CTAs, and colorblind-safe Sky Blue (`#7DD3FC`) listening state.
 - **1-Tap Classroom Daylight Mode (`☀ / ☾`):** Instant Warm Oat & Deep Forest Moss Light Mode for bright classrooms, bundled offline **Onest** geometric typography (full Latin + Russian + Kazakh `ә ғ қ ң ө ұ ү һ і`), minimalist tab/action icons, collapsible **Parent & Tuning Settings** drawer, **`A+` Extra Large Text**, and 1-click Hardware Setup (`permissions.html`).
 
+### 7. Typing & Talking on the Page: On-Screen Keyboard + AAC Phrase Board
+
+- **Head-pointer keyboard:** big keys docked at the bottom of any web page, so the head cursor can snap to and dwell-click every key. Opens by itself when a text field is selected with the head pointer (optional), from the Head tab, or by voice (_"keyboard"_, _"клавиатура"_, _"пернетақта"_). EN, RU and KZ layouts (Kazakh letters on their own row), 123 symbols, shift / caps lock, automatic capitals, Enter submits the search. Three **word suggestions** per letter from built-in child- and web-friendly word lists; words typed this session come first (never stored, never learned from password fields).
+- **AAC phrase board:** picture tiles in four categories (Needs, Feelings, Answers, People & play; 8 phrases each, EN/RU/KZ). The chosen phrase is **spoken aloud** and shown in large text for people nearby. Families add their own phrases ("🍕 Pizza, please") as a ⭐ tab. Open from the Head tab or by voice (_"talk board"_, _"доска фраз"_, _"сөз тақтасы"_).
+
+### 8. Made for Shared Classroom Laptops: Profiles, First-Run Guide, Adaptive Dwell, Progress Report
+
+- **Profiles:** each child keeps their own calibration, gaze model, sensitivity, smoothing, dwell, gestures, language, theme, phrases and statistics; switch in one tap on the Head tab. Household settings (AI key, caregiver alerts) stay shared.
+- **First-run guide:** five short steps (language, camera & microphone, head mouse, calibration, voice) in EN/RU/KZ; reopen any time with **?**.
+- **Adaptive dwell (optional):** the auto-click hold time fits the person: +100 ms after a click that is undone with "Back", −50 ms when the ring was almost full, slipped off and the child came back to finish. Always within 70–160% of the parent's preset.
+- **Progress report for parents and specialists:** last 7 or 30 days of active days, minutes of use, clicks by holding still or gesture, voice commands, undone clicks (accuracy), near-misses, SOS alerts, phrases spoken and words typed, with a printable HTML file and CSV export. **Counters only**, kept locally per profile for up to 90 days.
+
 ---
 
 ## Build & Test from Source
@@ -94,7 +106,7 @@ npm run test:coverage  # unit tests with coverage report
 npm run test:live      # real Chrome E2E suites (use `xvfb-run -a npm run test:live` on headless Linux)
 ```
 
-Current suite: **116 unit tests** (vitest) and **37 live Chrome tests**, all run in [GitHub Actions](.github/workflows/ci.yml) on every pull request. Architecture notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+Current suite: **189 unit tests** (vitest) and **45 live Chrome tests** (including an axe-core WCAG 2.1 AA audit of every side panel tab in both themes), all run in [GitHub Actions](.github/workflows/ci.yml) on every pull request. Architecture notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Privacy, Safety & Permissions
 
