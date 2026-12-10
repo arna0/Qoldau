@@ -54,6 +54,8 @@ export class QoldauFloatingHud {
     this.trackBtn.append(this.trackDot, this.trackText);
     this.trackBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      // HUD lives in an open shadow root; ignore synthetic events from webpage scripts.
+      if (!e.isTrusted) return;
       this.onAction('TOGGLE_PAUSE');
     });
 
@@ -65,6 +67,7 @@ export class QoldauFloatingHud {
     this.modeBtn.textContent = 'Cursor';
     this.modeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (!e.isTrusted) return;
       this.onAction('CYCLE_MODE');
     });
 
@@ -75,6 +78,7 @@ export class QoldauFloatingHud {
     this.hintsBtn.textContent = 'Hints';
     this.hintsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (!e.isTrusted) return;
       this.onAction('TOGGLE_HINTS');
     });
 
@@ -101,6 +105,8 @@ export class QoldauFloatingHud {
 
     const startSosHold = (e) => {
       e.stopPropagation();
+      // A webpage script must never be able to fake an SOS (it would alert the caregiver).
+      if (!e.isTrusted) return;
       if (this.state.sosPhase !== 'normal') {
         this.onAction('CANCEL_SOS', { source: 'hud_button' });
         return;

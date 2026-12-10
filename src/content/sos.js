@@ -54,6 +54,8 @@ export class ContentSosBanner {
     this.cancelBtn.textContent = "I'm Okay (Cancel)";
     this.cancelBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      // Only a real user gesture may cancel an alert; webpage scripts can reach this open shadow root.
+      if (!e.isTrusted) return;
       this.hide();
       this.onCancel('banner_button');
     });
@@ -64,6 +66,7 @@ export class ContentSosBanner {
     this.muteBtn.textContent = 'Mute Alarm';
     this.muteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (!e.isTrusted) return;
       this.toggleLocalMute();
       this.onToggleMute();
     });

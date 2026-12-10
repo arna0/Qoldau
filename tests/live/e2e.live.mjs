@@ -454,6 +454,17 @@ async function main() {
       { timeout: 10000 }
     );
     const sidepanelPage = await sidepanelTarget.page();
+    // Collect uncaught errors from the extension UI and the content script so silent breakage fails the suite.
+    const runtimeErrors = [];
+    const trackErrors = (page, label) => {
+      page.on('pageerror', (err) => runtimeErrors.push(`[${label}] ${err?.message || err}`));
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') runtimeErrors.push(`[${label} console] ${msg.text()}`);
+      });
+    };
+    trackErrors(sidepanelPage, 'sidepanel');
+    trackErrors(demoPage, 'page');
+    await sidepanelPage.reload({ waitUntil: 'domcontentloaded' });
     await sidepanelPage.bringToFront();
     await sidepanelPage.waitForSelector('#test-connection-btn');
     await sleep(500);
@@ -1385,6 +1396,15 @@ async function main() {
         logText.slice(-400)
       );
       await sleep(700);
+    });
+
+    await runTest('23. No uncaught JavaScript errors in the side panel or content script', async () => {
+      // Requests to hosts that are unreachable in CI sandboxes (maps, Overpass) are not code errors.
+      // MediaPipe logs a GPU-delegate failure when WebGL is unavailable (xvfb) and then falls back to CPU.
+      const ignorable =
+        /kGpuService|emscripten_webgl_create_context|ERR_TUNNEL_CONNECTION_FAILED|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_CONNECTION|Failed to load resource|net::/;
+      const real = runtimeErrors.filter((e) => !ignorable.test(e));
+      assert.deepEqual(real, [], `Runtime errors:\n${real.join('\n')}`);
     });
   } finally {
     if (browser) await browser.close();

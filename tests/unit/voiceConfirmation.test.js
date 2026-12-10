@@ -77,3 +77,17 @@ describe('AI confirmation gate in the voice assistant', () => {
     expect(onCommand).not.toHaveBeenCalled();
   });
 });
+
+describe('spoken feedback prompts', () => {
+  test('scroll prompts name the right direction in every language', async () => {
+    const { SUPPORTED_LANGUAGES } = await import('../../src/sidepanel/voiceAssistant.js');
+    expect(SUPPORTED_LANGUAGES['ru-RU'].prompts.scrolled('top')).toBe('Наверх');
+    expect(SUPPORTED_LANGUAGES['ru-RU'].prompts.scrolled('bottom')).toBe('В конец');
+    expect(SUPPORTED_LANGUAGES['kk-KZ'].prompts.scrolled('top')).toBe('Басына');
+    expect(SUPPORTED_LANGUAGES['en-US'].prompts.scrolled('down')).toBe('Scrolling down');
+    for (const lang of Object.values(SUPPORTED_LANGUAGES)) {
+      expect(typeof lang.prompts.pressed).toBe('string');
+      expect(typeof lang.prompts.confirm('x')).toBe('string');
+    }
+  });
+});

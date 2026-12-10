@@ -391,6 +391,15 @@ async function main() {
     await runTest(
       '6. Fail-Safe Offline SOS triggers via fuzzy voice "halp", displays high-contrast full-screen banner & resolves interactively',
       async () => {
+        // A webpage script faking a 1.4 s hold on the HUD SOS button must not raise an alert.
+        await tab1.evaluate(() => {
+          const sos = document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-hud-sos');
+          sos?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+        });
+        await sleep(1800);
+        const phaseAfterFake = await sidepanelPage.evaluate(() => window.QoldauSafety.criticalMode.phase);
+        assert.equal(phaseAfterFake, 'normal', `Synthetic page events must not trigger SOS (phase=${phaseAfterFake})`);
+
         await sidepanelPage.evaluate(() =>
           window.QoldauVoice.simulateTranscript('halp', { isFinal: true, confidence: 0.9 })
         );
@@ -416,11 +425,30 @@ async function main() {
         assert.equal(sosUi.isSos, true, 'SOS phase styling must be active');
         assert.ok(sosUi.info.includes('103'), `SOS banner must show emergency number, got "${sosUi.info}"`);
 
-        // Click interactive Resolve button right inside the Shadow DOM webpage banner!
+        // A script on the webpage must NOT be able to dismiss a real SOS with a synthetic click.
         await tab1.evaluate(() => {
           const btn = document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelector('.qoldau-sos-btn-safe');
           btn?.click();
         });
+        await sleep(250);
+        const afterFakeClick = await tab1.evaluate(() =>
+          document
+            .getElementById('qoldau-overlay-host')
+            ?.shadowRoot?.querySelector('.qoldau-critical-veil')
+            ?.classList.contains('is-visible')
+        );
+        assert.equal(afterFakeClick, true, 'Untrusted (page-script) clicks must not cancel SOS');
+
+        // A real user click on the Resolve button inside the Shadow DOM banner dismisses it.
+        const btnRect = await tab1.evaluate(() => {
+          const r = document
+            .getElementById('qoldau-overlay-host')
+            ?.shadowRoot?.querySelector('.qoldau-sos-btn-safe')
+            ?.getBoundingClientRect();
+          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+        });
+        assert.ok(btnRect, 'Resolve button must be rendered');
+        await tab1.mouse.click(btnRect.x, btnRect.y);
         await sleep(350);
         const afterResolve = await tab1.evaluate(() =>
           document

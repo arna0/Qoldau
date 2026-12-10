@@ -17,7 +17,9 @@ export const SUPPORTED_LANGUAGES = {
       numbersShown: 'Numbers ready',
       numbersHidden: 'Numbers hidden',
       clicked: (n) => `Clicked ${n}`,
-      scrolled: (dir) => `Scrolling ${dir}`,
+      scrolled: (dir) =>
+        ({ up: 'Scrolling up', down: 'Scrolling down', top: 'Top of page', bottom: 'End of page' })[dir] || 'Scrolling',
+      pressed: 'Clicked',
       back: 'Going back',
       typed: 'Text entered',
       notUnderstood: 'Say that again',
@@ -35,7 +37,9 @@ export const SUPPORTED_LANGUAGES = {
       numbersShown: 'Номера показаны',
       numbersHidden: 'Номера скрыты',
       clicked: (n) => `Нажато ${n}`,
-      scrolled: (dir) => (dir === 'up' ? 'Листаю вверх' : 'Листаю вниз'),
+      scrolled: (dir) =>
+        ({ up: 'Листаю вверх', down: 'Листаю вниз', top: 'Наверх', bottom: 'В конец' })[dir] || 'Листаю',
+      pressed: 'Нажато',
       back: 'Назад',
       typed: 'Текст введён',
       notUnderstood: 'Повтори команду',
@@ -53,7 +57,8 @@ export const SUPPORTED_LANGUAGES = {
       numbersShown: 'Нөмірлер көрсетілді',
       numbersHidden: 'Нөмірлер жасырылды',
       clicked: (n) => `${n} басылды`,
-      scrolled: (dir) => (dir === 'up' ? 'Жоғары' : 'Төмен'),
+      scrolled: (dir) => ({ up: 'Жоғары', down: 'Төмен', top: 'Басына', bottom: 'Соңына' })[dir] || 'Айналдыру',
+      pressed: 'Басылды',
       back: 'Артқа',
       typed: 'Мәтін енгізілді',
       notUnderstood: 'Қайталап айтыңыз',
@@ -903,7 +908,7 @@ export class JarvisVoiceAssistant {
         if (!reply && cmd.type === 'SHOW_NUMBERS') reply = prompts.numbersShown;
         else if (!reply && cmd.type === 'HIDE_NUMBERS') reply = prompts.numbersHidden;
         else if (!reply && cmd.type === 'CLICK_NUMBER') reply = prompts.clicked(cmd.number);
-        else if (!reply && cmd.type === 'TRIGGER_MAGNET_CLICK') reply = prompts.typed ? 'Clicked' : '';
+        else if (!reply && cmd.type === 'TRIGGER_MAGNET_CLICK') reply = prompts.pressed;
         else if (!reply && cmd.type === 'SCROLL') reply = prompts.scrolled(cmd.direction);
         else if (!reply && cmd.type === 'NAV_BACK') reply = prompts.back;
         else if (!reply && cmd.type === 'TYPE_TEXT') reply = prompts.typed;

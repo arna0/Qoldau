@@ -126,15 +126,19 @@ export class CriticalModeController {
       muted: this.muted,
     });
 
+    const lang = this.getLanguage();
+    const prompt = CHECKIN_TTS[lang] || CHECKIN_TTS['en-US'];
+
     await this.syncPageOverlay({
       type: 'ENTER_CRITICAL_OVERLAY',
       phase: 'checkin',
       remainingSec: Math.ceil(durationMs / 1000),
-      message: "Are you okay? Say 'Cancel' or look at the screen.",
+      message: prompt,
     });
 
-    const lang = this.getLanguage();
-    const prompt = CHECKIN_TTS[lang] || CHECKIN_TTS['en-US'];
+    // The user may already have cancelled (voice / gaze) while the overlay was being shown.
+    if (this.phase !== 'checkin') return false;
+    this.clearCheckinTimers();
     // Speak calmly without blocking the countdown timer
     Promise.resolve(this.speakCalm(prompt)).catch(() => {});
 
