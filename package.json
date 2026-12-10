@@ -1,6 +1,6 @@
 {
   "name": "qoldau-handsfree-extension",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Qoldau — Chrome Extension (MV3) enabling hands-free web browsing via Gemini AI voice commands and local between-eyes head-tracking with gesture click.",
