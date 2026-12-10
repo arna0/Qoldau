@@ -1380,6 +1380,36 @@ async function main() {
       }
     );
 
+    await runTest('21f. Side panel passes an axe-core WCAG 2.1 AA audit (dark & light themes)', async () => {
+      const axeSource = fs.readFileSync(path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+      await sidepanelPage.evaluate(axeSource);
+      const audit = async () =>
+        sidepanelPage.evaluate(async () => {
+          const res = await window.axe.run(document, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+          });
+          return res.violations.map((v) => ({
+            id: v.id,
+            impact: v.impact,
+            nodes: v.nodes.length,
+            sample: v.nodes.slice(0, 3).map((n) => n.target.join(' ')),
+          }));
+        });
+      const report = [];
+      for (const theme of ['dark', 'light']) {
+        for (const tab of ['voice', 'head', 'care', 'safety', 'ai']) {
+          await clickInPanel(sidepanelPage, `#tab-${tab}`);
+          await sleep(150);
+          for (const v of await audit()) report.push({ tab, theme, ...v });
+        }
+        await clickInPanel(sidepanelPage, '#theme-toggle-btn');
+        await sleep(150);
+      }
+      await clickInPanel(sidepanelPage, '#tab-voice');
+      process.env.AXE_DEBUG && console.log(JSON.stringify(report, null, 2));
+      assert.deepEqual(report, [], `Accessibility violations:\n${JSON.stringify(report, null, 2)}`);
+    });
+
     await runTest('22. Graceful safety guard on restricted chrome:// page', async () => {
       await clickInPanel(sidepanelPage, '#tab-voice');
       await demoPage.goto('chrome://version', { waitUntil: 'domcontentloaded' });

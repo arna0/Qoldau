@@ -123,12 +123,13 @@
                 type="button"
                 data-state="idle"
                 data-hearing="false"
-                aria-label="Voice sphere button. Tap to start or stop voice control."
+                aria-describedby="sphere-help"
                 title="Tap sphere to start or stop voice control"
               >
-                <canvas id="sphere-canvas" class="sphere-canvas" width="376" height="376"></canvas>
+                <canvas id="sphere-canvas" class="sphere-canvas" width="376" height="376" aria-hidden="true"></canvas>
                 <span id="sphere-caption" class="sphere-caption">TAP TO SPEAK</span>
               </button>
+              <span id="sphere-help" class="visually-hidden">Starts or stops voice control.</span>
             </div>
 
             <div class="voice-wave-dock">
@@ -1023,8 +1024,10 @@
       <details class="log-drawer">
         <summary class="log-summary">
           <span data-i18n="activityHistory">Activity History</span>
-          <button id="clear-log-btn" class="link-btn" type="button" data-i18n="clearBtn">Clear</button>
         </summary>
+        <div class="log-toolbar">
+          <button id="clear-log-btn" class="link-btn" type="button" data-i18n="clearBtn">Clear</button>
+        </div>
         <ul id="command-log" class="log-list" role="log" aria-live="polite"></ul>
       </details>
 
