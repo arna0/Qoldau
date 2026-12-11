@@ -18,6 +18,7 @@ import {
   readBlendshapeScores,
 } from '../sidepanel/headFilter.js';
 import { DEFAULT_SETTINGS, MSG, PORT_NAMES, sanitizeSettings } from '../shared/settings.js';
+import { extractWakeWord, parseVoiceCommand } from '../sidepanel/voiceParser.js';
 
 const MAX_FPS_INTERVAL_MS = 33; // ~30 FPS fixed inference cap (low CPU, silky output)
 const FACE_LOST_GRACE_MS = 650;
@@ -51,6 +52,20 @@ const blinkGate = new BlinkGate({ freezeMs: DEFAULT_BLINK_FREEZE_MS });
 let alarmCtx = null;
 let alarmIntervalId = null;
 let alarmPlaying = false;
+
+// Always-On Background "Mila" Wake-Word Listener (runs ONLY when Side Panel is closed)
+const OFFSCREEN_WAKE_WINDOW_MS = 8000;
+const WAKE_FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture']);
+let wakeEnabled = false;
+let wakeLang = DEFAULT_SETTINGS.lang;
+let wakeRecognition = null;
+let wakeRunning = false;
+let wakeIntentionalStop = false;
+let wakeRestartTimer = null;
+let wakeActiveUntil = 0;
+let wakeWindowTimer = null;
+let wakeLastKey = '';
+let wakeLastTs = 0;
 
 function postToHub(payload) {
   if (!port) return;
@@ -385,6 +400,279 @@ function stopSosAlarm() {
   postToHub({ type: MSG.OFFSCREEN_STATUS, ready: true, running, paused: config.trackingPaused, alarmPlaying: false });
 }
 
+function playWakeChime(isFollowUp = false) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = isFollowUp
+      ? [{ freq: 880, start: 0.0, dur: 0.09 }]
+      : [
+          { freq: 587.33, start: 0.0, dur: 0.09 },
+          { freq: 880.0, start: 0.085, dur: 0.14 },
+        ];
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      gain.gain.setValueAtTime(0.0001, now + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur + 0.02);
+    }
+    window.setTimeout(() => ctx.close().catch(() => {}), 380);
+  } catch {
+    // Optional audio feedback
+  }
+}
+
+function scheduleWakeWindowExpiry() {
+  if (wakeWindowTimer !== null) {
+    window.clearTimeout(wakeWindowTimer);
+  }
+  wakeWindowTimer = window.setTimeout(() => {
+    wakeWindowTimer = null;
+    wakeActiveUntil = 0;
+    postToHub({
+      type: MSG.OFFSCREEN_STATUS,
+      ready: true,
+      running,
+      paused: config.trackingPaused,
+      alarmPlaying,
+      wakeRunning,
+      wakeActive: false,
+    });
+  }, OFFSCREEN_WAKE_WINDOW_MS);
+}
+
+function processOffscreenTranscript(rawText, { alternatives = [], simulated = false } = {}) {
+  const text = String(rawText || '').trim();
+  if (!text) return { ignored: true, reason: 'empty' };
+
+  const now = Date.now();
+  const key = text.toLowerCase();
+  if (!simulated && key === wakeLastKey && now - wakeLastTs < 800) {
+    return { ignored: true, reason: 'duplicate' };
+  }
+  wakeLastKey = key;
+  wakeLastTs = now;
+
+  const candidates = [text, ...alternatives.filter((a) => a && a !== text)];
+  let wake = extractWakeWord(text);
+  if (!wake.matched && candidates.length > 1) {
+    for (let i = 1; i < candidates.length; i += 1) {
+      const altWake = extractWakeWord(candidates[i]);
+      if (altWake.matched) {
+        wake = altWake;
+        break;
+      }
+    }
+  }
+
+  const inFollowUp = now < wakeActiveUntil;
+
+  if (!wake.matched && !inFollowUp) {
+    // Allow urgent SOS distress phrase even before wake-word
+    const urgent = parseVoiceCommand(text, { numbersVisible: true });
+    if (urgent && urgent.type === 'TRIGGER_SOS') {
+      postToHub({
+        type: MSG.WAKE_WORD_DETECTED,
+        wakeWord: 'sos',
+        remainder: text,
+        text,
+        command: urgent,
+        lang: wakeLang,
+        source: 'offscreen',
+        timestamp: now,
+      });
+      return { woke: true, command: urgent };
+    }
+    return { ignored: true, reason: 'no_wakeword' };
+  }
+
+  const commandText = wake.matched ? wake.remainder : text;
+  let parsedCommand = null;
+  if (commandText) {
+    parsedCommand = parseVoiceCommand(commandText, { numbersVisible: true });
+  }
+
+  wakeActiveUntil = now + OFFSCREEN_WAKE_WINDOW_MS;
+  scheduleWakeWindowExpiry();
+  playWakeChime(!wake.matched && inFollowUp);
+
+  postToHub({
+    type: MSG.WAKE_WORD_DETECTED,
+    wakeWord: wake.matched ? wake.wakeWord : 'mila',
+    remainder: commandText,
+    text,
+    command: parsedCommand,
+    lang: wakeLang,
+    followUp: !wake.matched && inFollowUp,
+    source: 'offscreen',
+    timestamp: now,
+  });
+
+  return {
+    woke: true,
+    wakeWord: wake.matched ? wake.wakeWord : 'mila',
+    remainder: commandText,
+    command: parsedCommand,
+  };
+}
+
+function clearWakeRestartTimer() {
+  if (wakeRestartTimer !== null) {
+    window.clearTimeout(wakeRestartTimer);
+    wakeRestartTimer = null;
+  }
+}
+
+function scheduleWakeRestart(delayMs = 320) {
+  clearWakeRestartTimer();
+  if (!wakeEnabled) return;
+  wakeRestartTimer = window.setTimeout(() => {
+    wakeRestartTimer = null;
+    if (wakeEnabled && !wakeRunning) {
+      startWakeRecognitionInternal();
+    }
+  }, delayMs);
+}
+
+function stopWakeRecognitionInternal(intentional = true) {
+  wakeIntentionalStop = intentional;
+  if (!wakeRecognition) return;
+  try {
+    wakeRecognition.abort();
+  } catch {
+    try {
+      wakeRecognition.stop();
+    } catch {
+      // Ignore already-stopped recognition
+    }
+  }
+  wakeRunning = false;
+}
+
+function startWakeRecognitionInternal() {
+  if (!wakeEnabled || wakeRunning) return;
+  const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognitionCtor) return;
+
+  const rec = new SpeechRecognitionCtor();
+  rec.continuous = true;
+  rec.interimResults = false;
+  rec.maxAlternatives = 5;
+  rec.lang = wakeLang;
+
+  rec.onstart = () => {
+    if (wakeRecognition !== rec) return;
+    wakeRunning = true;
+    wakeIntentionalStop = false;
+    postToHub({
+      type: MSG.OFFSCREEN_STATUS,
+      ready: true,
+      running,
+      paused: config.trackingPaused,
+      alarmPlaying,
+      wakeRunning: true,
+    });
+  };
+
+  rec.onresult = (event) => {
+    if (wakeRecognition !== rec) return;
+    let finalText = '';
+    const alts = [];
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const res = event.results[i];
+      if (!res.isFinal) continue;
+      finalText += ` ${res[0]?.transcript || ''}`;
+      for (let a = 0; a < res.length; a += 1) {
+        const alt = String(res[a]?.transcript || '').trim();
+        if (alt && !alts.includes(alt)) alts.push(alt);
+      }
+    }
+    if (finalText.trim()) {
+      processOffscreenTranscript(finalText.trim(), { alternatives: alts });
+    }
+  };
+
+  rec.onerror = (event) => {
+    if (wakeRecognition !== rec) return;
+    const code = event?.error || 'unknown';
+    wakeRunning = false;
+    if (wakeIntentionalStop) return;
+    if (WAKE_FATAL_ERRORS.has(code)) {
+      wakeEnabled = false;
+      postToHub({
+        type: MSG.OFFSCREEN_STATUS,
+        ready: true,
+        running,
+        paused: config.trackingPaused,
+        alarmPlaying,
+        wakeRunning: false,
+      });
+      return;
+    }
+    scheduleWakeRestart(360);
+  };
+
+  rec.onend = () => {
+    if (wakeRecognition !== rec) return;
+    wakeRunning = false;
+    if (!wakeEnabled) return;
+    scheduleWakeRestart(320);
+  };
+
+  wakeRecognition = rec;
+  try {
+    rec.start();
+  } catch {
+    wakeRunning = false;
+    scheduleWakeRestart(600);
+  }
+}
+
+function startWakeListener(lang = wakeLang) {
+  const nextLang = typeof lang === 'string' && lang ? lang : wakeLang;
+  const langChanged = nextLang !== wakeLang;
+  wakeLang = nextLang;
+  wakeEnabled = true;
+
+  if (wakeRunning && langChanged) {
+    stopWakeRecognitionInternal(true);
+    scheduleWakeRestart(140);
+  } else if (!wakeRunning) {
+    startWakeRecognitionInternal();
+  }
+  return { ok: true, wakeEnabled: true, lang: wakeLang };
+}
+
+function stopWakeListener() {
+  wakeEnabled = false;
+  wakeActiveUntil = 0;
+  clearWakeRestartTimer();
+  if (wakeWindowTimer !== null) {
+    window.clearTimeout(wakeWindowTimer);
+    wakeWindowTimer = null;
+  }
+  stopWakeRecognitionInternal(true);
+  postToHub({
+    type: MSG.OFFSCREEN_STATUS,
+    ready: true,
+    running,
+    paused: config.trackingPaused,
+    alarmPlaying,
+    wakeRunning: false,
+    wakeActive: false,
+  });
+  return { ok: true, wakeEnabled: false };
+}
+
 function handleHubMessage(message) {
   switch (message.type) {
     case MSG.OFFSCREEN_START:
@@ -401,6 +689,18 @@ function handleHubMessage(message) {
       break;
     case MSG.OFFSCREEN_STOP_ALARM:
       stopSosAlarm();
+      break;
+    case MSG.OFFSCREEN_WAKE_START:
+      startWakeListener(message.lang || config.lang);
+      break;
+    case MSG.OFFSCREEN_WAKE_STOP:
+      stopWakeListener();
+      break;
+    case MSG.OFFSCREEN_SIMULATE_WAKE:
+      processOffscreenTranscript(message.text || '', {
+        alternatives: message.alternatives || [],
+        simulated: true,
+      });
       break;
     default:
       break;
@@ -436,12 +736,30 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     sendResponse({ ok: true });
     return false;
   }
+  if (message.type === MSG.OFFSCREEN_WAKE_START) {
+    sendResponse(startWakeListener(message.lang || config.lang));
+    return false;
+  }
+  if (message.type === MSG.OFFSCREEN_WAKE_STOP) {
+    sendResponse(stopWakeListener());
+    return false;
+  }
+  if (message.type === MSG.OFFSCREEN_SIMULATE_WAKE) {
+    sendResponse(
+      processOffscreenTranscript(message.text || '', {
+        alternatives: message.alternatives || [],
+        simulated: true,
+      })
+    );
+    return false;
+  }
   return false;
 });
 
 window.addEventListener('beforeunload', () => {
   stopCameraTracking();
   stopSosAlarm();
+  stopWakeListener();
 });
 
 connectHubPort();

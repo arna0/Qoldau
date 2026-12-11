@@ -13,16 +13,21 @@ let creatingOffscreenPromise = null;
 const sidepanelPorts = new Set();
 const contentPorts = new Map(); // tabId -> chrome.runtime.Port
 let activeTabId = null;
+let pendingAutoWake = null; // Delivered to Side Panel if opened within 30s of an offscreen wake
+let offscreenMicResetTimer = null;
 
 // Canonical live runtime hub state (synced to HUD on every tab)
 const hubState = {
   trackingActive: false,
   offscreenRunning: false,
+  offscreenWakeRunning: false,
   paused: false,
   controlMode: DEFAULT_SETTINGS.controlMode, // 'cursor' | 'scroll'
   hintsVisible: false,
   micState: 'off', // 'off' | 'standby' | 'listening' | 'speaking'
   lang: DEFAULT_SETTINGS.lang,
+  alwaysOnWake: DEFAULT_SETTINGS.alwaysOnWake,
+  micGranted: DEFAULT_SETTINGS.micGranted,
   highContrastHud: DEFAULT_SETTINGS.highContrastHud,
   hudVisible: DEFAULT_SETTINGS.hudVisible,
   faceLost: false,
@@ -49,6 +54,8 @@ async function hydrateHubStateFromStorage() {
   hubState.paused = Boolean(s.trackingPaused);
   hubState.controlMode = s.controlMode;
   hubState.lang = s.lang || DEFAULT_SETTINGS.lang;
+  hubState.alwaysOnWake = s.alwaysOnWake !== false;
+  hubState.micGranted = Boolean(s.micGranted);
   hubState.highContrastHud = s.highContrastHud;
   hubState.hudVisible = s.hudVisible;
   hubState.contactName = s.contactName;
@@ -58,6 +65,7 @@ async function hydrateHubStateFromStorage() {
   hubState.deadZoneRadius = s.deadZoneRadius;
   hubState.scrollSpeed = s.scrollSpeed;
   broadcastHudState();
+  reconcileWakeListenerOwner().catch(() => {});
 }
 
 async function hasOffscreenDocument() {
@@ -130,6 +138,7 @@ function buildHudSyncPayload() {
       hintsVisible: hubState.hintsVisible,
       micState: hubState.micState,
       lang: hubState.lang,
+      alwaysOnWake: hubState.alwaysOnWake,
       highContrastHud: hubState.highContrastHud,
       hudVisible: hubState.hudVisible,
       faceLost: hubState.faceLost,
@@ -191,6 +200,130 @@ async function sendToOffscreen(payload) {
   } catch (err) {
     return { ok: false, error: String(err) };
   }
+}
+
+/**
+ * Single-Mic Arbitrator:
+ * - When Side Panel is open: Side Panel owns SpeechRecognition (stop Offscreen wake listener to avoid dual-mic conflicts).
+ * - When Side Panel is CLOSED and alwaysOnWake + micGranted are true: Offscreen Document silently listens for "Mila".
+ */
+async function reconcileWakeListenerOwner() {
+  const shouldOffscreenListen = sidepanelPorts.size === 0 && hubState.alwaysOnWake && hubState.micGranted;
+  if (shouldOffscreenListen) {
+    await sendToOffscreen({ type: MSG.OFFSCREEN_WAKE_START, lang: hubState.lang });
+  } else if (offscreenPort || (await hasOffscreenDocument())) {
+    if (offscreenPort) {
+      safePost(offscreenPort, { type: MSG.OFFSCREEN_WAKE_STOP });
+    } else {
+      try {
+        await chrome.runtime.sendMessage({ type: MSG.OFFSCREEN_WAKE_STOP, target: 'offscreen' });
+      } catch {
+        // Ignore if offscreen not yet ready
+      }
+    }
+  }
+}
+
+async function executeOffscreenWakeCommand(command) {
+  if (!command || typeof command !== 'object') return false;
+  switch (command.type) {
+    case 'SHOW_NUMBERS':
+      hubState.hintsVisible = true;
+      await relayToActiveContent({ type: 'SHOW_NUMBERS' });
+      broadcastHudState();
+      return true;
+    case 'HIDE_NUMBERS':
+      hubState.hintsVisible = false;
+      await relayToActiveContent({ type: 'HIDE_NUMBERS' });
+      broadcastHudState();
+      return true;
+    case 'CLICK_NUMBER':
+      await relayToActiveContent({ type: 'CLICK_NUMBER', number: command.number });
+      return true;
+    case 'SCROLL':
+      await relayToActiveContent({
+        type: 'SCROLL',
+        direction: command.direction || 'down',
+        amount: command.amount || 420,
+      });
+      return true;
+    case 'NAV_BACK':
+      await relayToActiveContent({ type: 'GO_BACK' });
+      return true;
+    case 'TYPE_TEXT':
+      await relayToActiveContent({
+        type: 'TYPE_TEXT',
+        text: command.text || '',
+        submit: Boolean(command.submit),
+      });
+      return true;
+    case 'TRIGGER_MAGNET_CLICK':
+      await relayToActiveContent({ type: 'TRIGGER_MAGNET_CLICK' });
+      return true;
+    case 'PAUSE_TRACKING':
+      await handleContentOrHubAction('TOGGLE_PAUSE', { paused: true });
+      return true;
+    case 'RESUME_TRACKING':
+      await handleContentOrHubAction('TOGGLE_PAUSE', { paused: false });
+      return true;
+    case 'SET_CONTROL_MODE':
+      await handleContentOrHubAction('CYCLE_MODE', { mode: command.mode });
+      return true;
+    case 'TRIGGER_SOS':
+      await handleContentOrHubAction('TRIGGER_SOS', {
+        immediate: false,
+        reason: 'Background voice distress phrase',
+      });
+      return true;
+    default:
+      return false;
+  }
+}
+
+async function handleOffscreenWakeDetected(msg) {
+  hubState.micState = 'listening';
+  broadcastHudState();
+
+  if (offscreenMicResetTimer !== null) {
+    clearTimeout(offscreenMicResetTimer);
+    offscreenMicResetTimer = null;
+  }
+
+  if (sidepanelPorts.size > 0) {
+    for (const sp of sidepanelPorts) {
+      safePost(sp, {
+        type: MSG.WAKE_WORD_DETECTED,
+        wakeWord: msg.wakeWord || 'mila',
+        remainder: msg.remainder || '',
+        text: msg.text || '',
+        source: msg.source || 'offscreen',
+        alreadyExecuted: false,
+      });
+    }
+    return;
+  }
+
+  // Side Panel is CLOSED: execute deterministic command right on the active webpage!
+  let executed = false;
+  if (msg.command) {
+    executed = await executeOffscreenWakeCommand(msg.command);
+  }
+  pendingAutoWake = {
+    wakeWord: msg.wakeWord || 'mila',
+    remainder: msg.remainder || '',
+    text: msg.text || '',
+    source: msg.source || 'offscreen',
+    alreadyExecuted: executed,
+    ts: Date.now(),
+  };
+
+  offscreenMicResetTimer = setTimeout(() => {
+    offscreenMicResetTimer = null;
+    if (sidepanelPorts.size === 0) {
+      hubState.micState = hubState.alwaysOnWake && hubState.micGranted ? 'standby' : 'off';
+      broadcastHudState();
+    }
+  }, 8500);
 }
 
 async function handleContentOrHubAction(action, detail = {}) {
@@ -285,17 +418,26 @@ chrome.runtime.onConnect.addListener((port) => {
         relayToActiveContent(msg);
       } else if (msg.type === MSG.OFFSCREEN_STATUS) {
         hubState.offscreenRunning = Boolean(msg.running);
+        if (typeof msg.wakeRunning === 'boolean') {
+          hubState.offscreenWakeRunning = msg.wakeRunning;
+        }
+        if (msg.wakeActive === false && sidepanelPorts.size === 0) {
+          hubState.micState = hubState.offscreenWakeRunning ? 'standby' : 'off';
+        }
         if (!msg.running) {
           hubState.trackingActive = false;
           hubState.faceLost = false;
         }
         broadcastHudState();
+      } else if (msg.type === MSG.WAKE_WORD_DETECTED) {
+        handleOffscreenWakeDetected(msg);
       }
     });
     port.onDisconnect.addListener(() => {
       if (offscreenPort === port) {
         offscreenPort = null;
         hubState.offscreenRunning = false;
+        hubState.offscreenWakeRunning = false;
         broadcastHudState();
       }
     });
@@ -305,6 +447,14 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name === PORT_NAMES.SIDEPANEL) {
     sidepanelPorts.add(port);
     safePost(port, buildHudSyncPayload());
+    reconcileWakeListenerOwner().catch(() => {});
+
+    // If Offscreen woke Qoldau within the last 30s, hand off seamlessly to the newly opened Side Panel!
+    if (pendingAutoWake && Date.now() - pendingAutoWake.ts < 30000) {
+      safePost(port, { type: MSG.WAKE_WORD_DETECTED, ...pendingAutoWake });
+      pendingAutoWake = null;
+    }
+
     port.onMessage.addListener(async (msg) => {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === MSG.HUD_STATE_SYNC && msg.state) {
@@ -320,6 +470,13 @@ chrome.runtime.onConnect.addListener((port) => {
               dwellMs: hubState.dwellMs,
             },
           });
+        }
+        if (
+          msg.state.alwaysOnWake !== undefined ||
+          msg.state.micGranted !== undefined ||
+          msg.state.lang !== undefined
+        ) {
+          reconcileWakeListenerOwner().catch(() => {});
         }
         broadcastHudState({ excludePort: port });
       } else if (msg.type === MSG.OFFSCREEN_START) {
@@ -339,6 +496,7 @@ chrome.runtime.onConnect.addListener((port) => {
     });
     port.onDisconnect.addListener(() => {
       sidepanelPorts.delete(port);
+      reconcileWakeListenerOwner().catch(() => {});
     });
     return;
   }
@@ -428,6 +586,25 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     broadcastHudState();
     sendResponse({ ok: true });
     return false;
+  }
+
+  if (message.type === 'PERMISSIONS_GRANTED') {
+    hubState.micGranted = true;
+    saveSettings({ micGranted: true }).catch(() => {});
+    reconcileWakeListenerOwner().catch(() => {});
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message.type === MSG.OFFSCREEN_SIMULATE_WAKE) {
+    sendToOffscreen({
+      type: MSG.OFFSCREEN_SIMULATE_WAKE,
+      text: message.text || '',
+      alternatives: message.alternatives || [],
+    })
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+    return true;
   }
 
   return false;

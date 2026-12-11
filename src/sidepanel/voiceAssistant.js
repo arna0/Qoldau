@@ -78,6 +78,9 @@ export class JarvisVoiceAssistant {
     interpretWithAI = null,
     isAiFirst = () => false,
     onThinking = () => {},
+    alwaysOnWake = true,
+    onAutoWake = () => {},
+    onMicGranted = () => {},
   } = {}) {
     this.lang = SUPPORTED_LANGUAGES[lang] ? lang : 'en-US';
     this.onStateChange = onStateChange;
@@ -94,15 +97,22 @@ export class JarvisVoiceAssistant {
     this.interpretWithAI = interpretWithAI;
     this.isAiFirst = isAiFirst;
     this.onThinking = onThinking;
+    this.alwaysOnWake = Boolean(alwaysOnWake);
+    this.onAutoWake = onAutoWake;
+    this.onMicGranted = onMicGranted;
 
     this.enabled = false;
     this.micEnabled = false;
+    this.wakeGuardActive = false; // Passive always-on wake-word listener while Voice Assistant is OFF (Alisa mode)
+    this.micPermissionGranted = false;
+    this.wakeGuardRestartTimer = null;
     this.minConfidence = 0.45; // Confidence threshold to avoid noise false triggers while tolerating impaired speech
     this.directMode = false; // When true, commands execute immediately without requiring a wake-word
     this.voiceRepliesEnabled = true; // Can be toggled off for instant chime-only feedback without TTS mute delay
     this.mode = 'off'; // 'off' | 'standby' | 'listening' | 'speaking' | 'error'
     this.isSpeaking = false;
     this.ignoreUntilTs = 0;
+    this.speechToken = 0;
 
     this.recognition = null;
     this.recognitionRunning = false;
@@ -134,8 +144,100 @@ export class JarvisVoiceAssistant {
       enabled: this.enabled,
       lang: this.lang,
       isSpeaking: this.isSpeaking,
+      wakeGuardActive: this.wakeGuardActive,
+      alwaysOnWake: this.alwaysOnWake,
       detail,
     });
+  }
+
+  setAlwaysOnWake(enabled) {
+    this.alwaysOnWake = Boolean(enabled);
+    if (!this.enabled) {
+      if (this.alwaysOnWake) {
+        this.startWakeGuard().catch(() => {});
+      } else {
+        this.stopWakeGuard();
+      }
+    }
+    this.setMode(this.mode);
+  }
+
+  playWakeChime() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [
+        { freq: 587.33, start: 0.0, dur: 0.09 },
+        { freq: 880.0, start: 0.085, dur: 0.14 },
+      ];
+      for (const n of notes) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+        gain.gain.setValueAtTime(0.0001, now + n.start);
+        gain.gain.exponentialRampToValueAtTime(0.085, now + n.start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.dur + 0.02);
+      }
+      window.setTimeout(() => ctx.close().catch(() => {}), 380);
+    } catch {
+      // Optional chime
+    }
+  }
+
+  async isMicPermissionGrantedSilently() {
+    try {
+      if (!navigator.permissions?.query) return false;
+      const status = await navigator.permissions.query({ name: 'microphone' });
+      const granted = status.state === 'granted';
+      if (granted) this.micPermissionGranted = true;
+      return granted;
+    } catch {
+      return false;
+    }
+  }
+
+  async startWakeGuard({ skipPermissionCheck = false } = {}) {
+    if (!this.alwaysOnWake || this.enabled) return false;
+    if (!this.getSpeechRecognitionCtor()) return false;
+    if (this.wakeGuardRestartTimer !== null) {
+      window.clearTimeout(this.wakeGuardRestartTimer);
+      this.wakeGuardRestartTimer = null;
+    }
+
+    if (!skipPermissionCheck && !this.micPermissionGranted) {
+      const granted = await this.isMicPermissionGrantedSilently();
+      if (!granted) return false;
+    }
+
+    this.micPermissionGranted = true;
+    this.wakeGuardActive = true;
+    this.micEnabled = true;
+    if (!this.recognitionRunning && !this.isSpeaking) {
+      this.startRecognitionInternal();
+    }
+    this.onLog('SYS', 'Always-on "Mila" wake-word guard active (say "Mila" anytime to turn Voice ON).');
+    this.setMode('off');
+    return true;
+  }
+
+  stopWakeGuard() {
+    if (this.wakeGuardRestartTimer !== null) {
+      window.clearTimeout(this.wakeGuardRestartTimer);
+      this.wakeGuardRestartTimer = null;
+    }
+    this.wakeGuardActive = false;
+    if (!this.enabled) {
+      this.micEnabled = false;
+      this.clearRestartTimer();
+      this.stopRecognitionInternal(true);
+    }
   }
 
   setDirectMode(enabled) {
@@ -184,7 +286,7 @@ export class JarvisVoiceAssistant {
       this.onLog('SYS', `Voice language switched to ${SUPPORTED_LANGUAGES[nextLang].label} (${nextLang})`);
     }
 
-    if (this.enabled && this.micEnabled) {
+    if ((this.enabled || this.wakeGuardActive) && this.micEnabled) {
       // Restart recognition with the updated language tag
       this.stopRecognitionInternal(true);
       if (!this.isSpeaking) {
@@ -219,7 +321,7 @@ export class JarvisVoiceAssistant {
       return false;
     }
 
-    if (!skipPermissionCheck) {
+    if (!skipPermissionCheck && !this.micPermissionGranted) {
       const hasMic = await this.ensureMicrophonePermission();
       if (!hasMic) {
         this.onPermissionNeeded('microphone');
@@ -228,6 +330,13 @@ export class JarvisVoiceAssistant {
       }
     }
 
+    if (this.wakeGuardRestartTimer !== null) {
+      window.clearTimeout(this.wakeGuardRestartTimer);
+      this.wakeGuardRestartTimer = null;
+    }
+    this.micPermissionGranted = true;
+    this.onMicGranted();
+    this.wakeGuardActive = false;
     this.enabled = true;
     this.micEnabled = true;
     this.setMode(
@@ -237,23 +346,42 @@ export class JarvisVoiceAssistant {
         : `Standby (${this.getLanguageConfig().short}) — say "Mila" or "Мила"`
     );
     this.onLog('SYS', `Voice enabled (${this.lang}, mode: ${this.directMode ? 'Direct' : 'Wake-Word'}).`);
-    this.startRecognitionInternal();
+    if (!this.recognitionRunning) {
+      this.startRecognitionInternal();
+    }
     return true;
   }
 
-  stop() {
+  stop({ suppressWakeGuard = false } = {}) {
     this.enabled = false;
+    this.wakeGuardActive = false;
     this.micEnabled = false;
     this.clearActiveWindow();
     this.clearRestartTimer();
     this.clearTtsTimers();
+    if (this.wakeGuardRestartTimer !== null) {
+      window.clearTimeout(this.wakeGuardRestartTimer);
+      this.wakeGuardRestartTimer = null;
+    }
     this.stopRecognitionInternal(true);
+    this.speechToken += 1;
     if (window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
     this.isSpeaking = false;
+    this.ignoreUntilTs = 0;
     this.setMode('off', 'Voice assistant paused');
     this.onLog('SYS', 'Mila Voice stopped.');
+
+    // Yandex Alisa behavior: keep listening passively for "Mila" even after turning Voice OFF
+    if (!suppressWakeGuard && this.alwaysOnWake && this.micPermissionGranted) {
+      this.wakeGuardRestartTimer = window.setTimeout(() => {
+        this.wakeGuardRestartTimer = null;
+        if (!this.enabled && this.alwaysOnWake) {
+          this.startWakeGuard({ skipPermissionCheck: true }).catch(() => {});
+        }
+      }, 360);
+    }
   }
 
   // =========================================================================
@@ -269,11 +397,11 @@ export class JarvisVoiceAssistant {
 
   scheduleRestart(delayMs = RESTART_BACKOFF_MS) {
     this.clearRestartTimer();
-    if (!this.enabled || this.isSpeaking) return;
+    if ((!this.enabled && !this.wakeGuardActive) || this.isSpeaking) return;
 
     this.restartTimerId = window.setTimeout(() => {
       this.restartTimerId = null;
-      if (this.enabled && !this.isSpeaking && !this.recognitionRunning) {
+      if ((this.enabled || this.wakeGuardActive) && !this.isSpeaking && !this.recognitionRunning) {
         this.startRecognitionInternal();
       }
     }, delayMs);
@@ -295,7 +423,7 @@ export class JarvisVoiceAssistant {
   }
 
   startRecognitionInternal() {
-    if (!this.enabled || !this.micEnabled || this.isSpeaking || this.recognitionRunning) return;
+    if ((!this.enabled && !this.wakeGuardActive) || !this.micEnabled || this.isSpeaking || this.recognitionRunning) return;
 
     const SpeechRecognitionCtor = this.getSpeechRecognitionCtor();
     if (!SpeechRecognitionCtor) return;
@@ -377,12 +505,16 @@ export class JarvisVoiceAssistant {
       }
 
       if (FATAL_ERRORS.has(code)) {
+        const wasWakeGuardOnly = !this.enabled && this.wakeGuardActive;
         this.enabled = false;
+        this.wakeGuardActive = false;
         this.micEnabled = false;
         this.clearActiveWindow();
-        this.onPermissionNeeded('microphone');
-        this.setMode('error', `Mic blocked (${code}) — click Setup Mic & Camera`);
-        this.onLog('ERR', `SpeechRecognition stopped (${code}). Use "Setup Mic & Camera" to grant permission in a Chrome tab.`);
+        if (!wasWakeGuardOnly) {
+          this.onPermissionNeeded('microphone');
+          this.setMode('error', `Mic blocked (${code}) — click Setup Mic & Camera`);
+          this.onLog('ERR', `SpeechRecognition stopped (${code}). Use "Setup Mic & Camera" to grant permission in a Chrome tab.`);
+        }
         return;
       }
 
@@ -396,7 +528,7 @@ export class JarvisVoiceAssistant {
     recognition.onend = () => {
       if (this.recognition !== recognition) return;
       this.recognitionRunning = false;
-      if (!this.enabled || this.isSpeaking) return;
+      if ((!this.enabled && !this.wakeGuardActive) || this.isSpeaking) return;
       // Auto-restart continuous recognition cleanly
       this.scheduleRestart(RESTART_BACKOFF_MS);
     };
@@ -459,6 +591,7 @@ export class JarvisVoiceAssistant {
     this.stopRecognitionInternal(true);
     this.setMode('speaking', `Speaking: "${text}"`);
 
+    const token = ++this.speechToken;
     return new Promise((resolve) => {
       let finished = false;
 
@@ -466,6 +599,11 @@ export class JarvisVoiceAssistant {
         if (finished) return;
         finished = true;
         this.clearTtsTimers();
+
+        if (token !== this.speechToken) {
+          resolve();
+          return;
+        }
 
         if (fromWatchdog && window.speechSynthesis) {
           try {
@@ -623,6 +761,67 @@ export class JarvisVoiceAssistant {
     }
 
     const candidates = [text, ...alternatives.filter((a) => a && a !== text)];
+
+    // =========================================================================
+    // ALWAYS-ON "MILA" WAKE GUARD (Yandex Alisa Mode while Voice is turned OFF)
+    // =========================================================================
+    if (!this.enabled) {
+      if (!this.alwaysOnWake) {
+        return { ignored: true, reason: 'voice_off' };
+      }
+
+      let offWake = extractWakeWord(text);
+      if (!offWake.matched && candidates.length > 1) {
+        for (let i = 1; i < candidates.length; i += 1) {
+          const altWake = extractWakeWord(candidates[i]);
+          if (altWake.matched) {
+            offWake = altWake;
+            break;
+          }
+        }
+      }
+
+      if (!offWake.matched) {
+        // Still allow urgent SOS emergency phrases even when Voice Assistant is turned OFF!
+        const urgentWhileOff = this.findLocalCommand(candidates, { numbersVisible: Boolean(this.isNumbersVisible()) });
+        if (urgentWhileOff && urgentWhileOff.type === 'TRIGGER_SOS') {
+          return this.executeParsedCommand(urgentWhileOff);
+        }
+        return { ignored: true, reason: 'voice_off_no_wakeword' };
+      }
+
+      // Wake word heard while Voice Assistant was OFF -> turn it ON immediately!
+      this.enabled = true;
+      this.wakeGuardActive = false;
+      this.micEnabled = true;
+      this.onLog('VOICE', `Always-on wake word "${offWake.wakeWord}" heard while OFF — turning Voice ON!`);
+      this.playWakeChime();
+      this.enterActiveWindow(ACTIVE_WINDOW_MS);
+      this.onAutoWake({ wakeWord: offWake.wakeWord, remainder: offWake.remainder, source: 'sidepanel' });
+      if (!this.recognitionRunning && this.micPermissionGranted) {
+        this.startRecognitionInternal();
+      }
+
+      if (offWake.remainder) {
+        const remainderCandidates = [offWake.remainder];
+        for (const alt of candidates) {
+          const w = extractWakeWord(alt);
+          if (w.matched && w.remainder && !remainderCandidates.includes(w.remainder)) {
+            remainderCandidates.push(w.remainder);
+          }
+        }
+        const chainedCmd = await this.resolveCommand(offWake.remainder, remainderCandidates);
+        if (chainedCmd) {
+          const execRes = await this.executeParsedCommand(chainedCmd);
+          return { ...execRes, woke: true, autoStarted: true, wakeWord: offWake.wakeWord };
+        }
+      }
+
+      if (this.voiceRepliesEnabled) {
+        await this.speak(this.getLanguageConfig().prompts.wake, { returnToMode: 'listening' });
+      }
+      return { woke: true, autoStarted: true, wakeWord: offWake.wakeWord, command: null };
+    }
 
     // Always-available safety & anti-fatigue commands work immediately even from Standby (no wake-word needed)
     const urgentLocal = this.findLocalCommand(candidates, { numbersVisible: Boolean(this.isNumbersVisible()) });
@@ -868,14 +1067,49 @@ export class JarvisVoiceAssistant {
   }
 
   /**
+   * Called when MV3 Offscreen Document detects "Mila" in the background while Side Panel was closed/off.
+   */
+  async wakeFromExternal({ wakeWord = 'mila', remainder = '', text = '', source = 'offscreen', alreadyExecuted = false } = {}) {
+    this.micPermissionGranted = true;
+    this.wakeGuardActive = false;
+    this.enabled = true;
+    this.micEnabled = true;
+    this.onLog('VOICE', `Background wake "${wakeWord}" (${source}) — Voice Assistant turned ON!`);
+    if (text) {
+      this.onTranscript({ text, isFinal: true, mode: 'listening' });
+    }
+    this.playWakeChime();
+    this.enterActiveWindow(ACTIVE_WINDOW_MS);
+    this.onAutoWake({ wakeWord, remainder, source });
+    if (!this.recognitionRunning) {
+      this.startRecognitionInternal();
+    }
+    if (remainder && !alreadyExecuted) {
+      const cmd = await this.resolveCommand(remainder, [remainder]);
+      if (cmd) {
+        const execRes = await this.executeParsedCommand(cmd);
+        return { ...execRes, woke: true, autoStarted: true, wakeWord };
+      }
+    }
+    return { woke: true, autoStarted: true, wakeWord };
+  }
+
+  /**
    * Public simulation hook for mic-less demos & automated live E2E tests.
    * Passes through the exact same echo-guard, wake-word, and parser pipeline.
    */
-  simulateTranscript(text, { isFinal = true, confidence = 1, alternatives = [] } = {}) {
-    if (!this.enabled) {
+  simulateTranscript(text, { isFinal = true, confidence = 1, alternatives = [], preserveOffState = false } = {}) {
+    if (!this.enabled && !preserveOffState) {
       this.enabled = true;
       this.setMode('standby', 'Simulated voice mode active');
     }
+    return this.handleTranscript(text, { isFinal, confidence, alternatives });
+  }
+
+  /**
+   * Simulates hearing speech while Voice Assistant is explicitly turned OFF (Yandex Alisa wake test).
+   */
+  simulateWakeWhileOff(text, { isFinal = true, confidence = 1, alternatives = [] } = {}) {
     return this.handleTranscript(text, { isFinal, confidence, alternatives });
   }
 }

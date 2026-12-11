@@ -207,5 +207,19 @@ test('Impaired-speech phonetic & Levenshtein fuzzy matching resolves slurred com
   assert.equal(parseVoiceCommand('random unrelated chatter'), null);
 });
 
+test('Always-On Alisa-style EN / RU / KZ wake-word variants & chained commands', () => {
+  for (const phrase of ['окей мила', 'слушай мила', 'міла', 'myla', 'мела', 'hey milla', 'сәлем мила']) {
+    const w = extractWakeWord(phrase);
+    assert.equal(w.matched, true, `Expected wake match for "${phrase}"`);
+  }
+  const ruChain = extractWakeWord('Слушай Мила, покажи номера');
+  assert.equal(ruChain.matched, true);
+  assert.equal(parseVoiceCommand(ruChain.remainder)?.type, 'SHOW_NUMBERS');
+
+  const kzChain = extractWakeWord('Сәлем Мила, төмен түс');
+  assert.equal(kzChain.matched, true);
+  assert.equal(parseVoiceCommand(kzChain.remainder)?.type, 'SCROLL');
+});
+
 console.log(`\n=== Unit Summary: ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exit(1);

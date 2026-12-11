@@ -59,6 +59,7 @@ const voiceToggleLabel = document.getElementById('voice-toggle-label');
 const modeWakeBtn = document.getElementById('mode-wake-btn');
 const modeDirectBtn = document.getElementById('mode-direct-btn');
 const voiceRepliesCheck = document.getElementById('voice-replies-check');
+const alwaysWakeCheck = document.getElementById('always-wake-check');
 const langButtons = Array.from(document.querySelectorAll('.lang-btn'));
 
 const topbarLangBtn = document.getElementById('topbar-lang-btn');
@@ -737,13 +738,17 @@ const voiceAssistant = new JarvisVoiceAssistant({
       if (matchedActionText) matchedActionText.textContent = 'Thinking with Gemini...';
     }
   },
-  onStateChange: ({ mode, enabled, lang, detail }) => {
+  onStateChange: ({ mode, enabled, lang, detail, wakeGuardActive }) => {
     voiceToggleBtn.dataset.active = String(enabled);
     voiceToggleLabel.textContent = enabled ? tr('stopVoice') : tr('startVoice');
 
     const langShort = SUPPORTED_LANGUAGES[lang]?.short || LANG_SHORT[currentUiLang] || 'EN';
-    voiceChip.dataset.state = mode;
-    if (mode === 'off') voiceChip.textContent = `${tr('voiceOffChip')} (${langShort})`;
+    voiceChip.dataset.state = mode === 'off' && wakeGuardActive ? 'standby' : mode;
+    if (mode === 'off') {
+      voiceChip.textContent = wakeGuardActive
+        ? `${tr('wakeGuardChip')} (${langShort})`
+        : `${tr('voiceOffChip')} (${langShort})`;
+    }
     else if (mode === 'standby') voiceChip.textContent = `${tr('stateStandby')} (${langShort})`;
     else if (mode === 'listening') voiceChip.textContent = `${tr('stateListening')} (${langShort})`;
     else if (mode === 'speaking') voiceChip.textContent = tr('stateSpeaking');
@@ -751,7 +756,7 @@ const voiceAssistant = new JarvisVoiceAssistant({
 
     const orbState = mode === 'off' ? 'idle' : mode;
     setUIState(orbState, detail || orbLabel.textContent, 0);
-    syncHubState({ micState: mode });
+    syncHubState({ micState: mode === 'off' && wakeGuardActive ? 'standby' : mode });
   },
   onTranscript: ({ text, isFinal, matchedAction, reply }) => {
     transcriptBox.classList.toggle('is-interim', !isFinal);
@@ -786,6 +791,15 @@ const voiceAssistant = new JarvisVoiceAssistant({
   onAudioActivity: (active) => {
     statusOrb.dataset.hearing = String(Boolean(active));
     voiceSphere.setHearing(Boolean(active));
+  },
+  alwaysOnWake: true,
+  onAutoWake: ({ wakeWord, source }) => {
+    voiceSphere.pulse(1.0);
+    appendLog('VOICE', `Auto-activated on "${wakeWord}" (${source}) — Voice Assistant is now ON!`);
+  },
+  onMicGranted: () => {
+    saveSettings({ micGranted: true }).catch(() => {});
+    syncHubState({ micGranted: true });
   },
 });
 
@@ -835,7 +849,11 @@ function applyUiLanguage(langCode) {
   if (voiceChip) {
     const short = LANG_SHORT[norm] || 'EN';
     const m = voiceAssistant.mode;
-    if (m === 'off') voiceChip.textContent = `${tr('voiceOffChip')} (${short})`;
+    if (m === 'off') {
+      voiceChip.textContent = voiceAssistant.wakeGuardActive
+        ? `${tr('wakeGuardChip')} (${short})`
+        : `${tr('voiceOffChip')} (${short})`;
+    }
     else if (m === 'standby') voiceChip.textContent = `${tr('stateStandby')} (${short})`;
     else if (m === 'listening') voiceChip.textContent = `${tr('stateListening')} (${short})`;
     else if (m === 'speaking') voiceChip.textContent = tr('stateSpeaking');
@@ -1698,7 +1716,13 @@ async function restoreHeadSettings() {
     applyScrollSpeedUI(unified.scrollSpeed ?? DEFAULT_SCROLL_SPEED, { persist: false });
     if (offscreenPersistCheck) offscreenPersistCheck.checked = Boolean(unified.offscreenPersistent);
     if (hudContrastCheck) hudContrastCheck.checked = Boolean(unified.highContrastHud);
-    syncHubState({ highContrastHud: Boolean(unified.highContrastHud) });
+    const alwaysWake = unified.alwaysOnWake !== false;
+    if (alwaysWakeCheck) alwaysWakeCheck.checked = alwaysWake;
+    voiceAssistant.setAlwaysOnWake(alwaysWake);
+    syncHubState({
+      highContrastHud: Boolean(unified.highContrastHud),
+      alwaysOnWake: alwaysWake,
+    });
   } catch {
     headTracker.setSmoothingAlpha(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
     updateSmoothingLabel(DEFAULT_UI_ALPHA || DEFAULT_EMA_ALPHA);
@@ -1850,6 +1874,14 @@ hudContrastCheck?.addEventListener('change', () => {
   syncHubState({ highContrastHud: on });
 });
 
+alwaysWakeCheck?.addEventListener('change', () => {
+  const on = Boolean(alwaysWakeCheck.checked);
+  voiceAssistant.setAlwaysOnWake(on);
+  saveSettings({ alwaysOnWake: on }).catch(() => {});
+  syncHubState({ alwaysOnWake: on });
+  appendLog('SYS', on ? 'Always-on "Mila" wake word enabled (Alisa mode).' : 'Always-on "Mila" wake word disabled.');
+});
+
 // Ask Mila text bar (same AI + offline command pipeline without needing a mic)
 askForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1995,8 +2027,17 @@ window.QoldauVoice = {
   assistant: voiceAssistant,
   setLanguage: selectLanguage,
   simulateTranscript: (text, opts) => voiceAssistant.simulateTranscript(text, opts),
+  simulateWakeWhileOff: (text, opts) => voiceAssistant.simulateWakeWhileOff(text, opts),
+  setAlwaysOnWake: (on) => {
+    if (alwaysWakeCheck) alwaysWakeCheck.checked = Boolean(on);
+    voiceAssistant.setAlwaysOnWake(Boolean(on));
+    saveSettings({ alwaysOnWake: Boolean(on) }).catch(() => {});
+    syncHubState({ alwaysOnWake: Boolean(on) });
+  },
   getState: () => ({
     enabled: voiceAssistant.enabled,
+    wakeGuardActive: voiceAssistant.wakeGuardActive,
+    alwaysOnWake: voiceAssistant.alwaysOnWake,
     mode: voiceAssistant.mode,
     lang: voiceAssistant.lang,
     isSpeaking: voiceAssistant.isSpeaking,
@@ -2089,6 +2130,13 @@ async function checkHardwarePermissionsBanner() {
     ]);
     const needsSetup = cam.state !== 'granted' || mic.state !== 'granted';
     permissionBanner.hidden = !needsSetup;
+    if (mic.state === 'granted') {
+      saveSettings({ micGranted: true }).catch(() => {});
+      syncHubState({ micGranted: true });
+      if (!voiceAssistant.enabled && voiceAssistant.alwaysOnWake) {
+        voiceAssistant.startWakeGuard({ skipPermissionCheck: true }).catch(() => {});
+      }
+    }
   } catch {
     // Ignore permission query unsupported
   }
@@ -2119,7 +2167,12 @@ chrome.runtime.onMessage.addListener((message) => {
     applyPausedUI(typeof message.paused === 'boolean' ? message.paused : !headTracker.paused, { persist: false });
   } else if (message.type === 'PERMISSIONS_GRANTED') {
     permissionBanner.hidden = true;
-    appendLog('SYS', 'Camera & Microphone permissions granted! You can now start Voice and Camera.');
+    saveSettings({ micGranted: true }).catch(() => {});
+    syncHubState({ micGranted: true });
+    if (!voiceAssistant.enabled && voiceAssistant.alwaysOnWake) {
+      voiceAssistant.startWakeGuard({ skipPermissionCheck: true }).catch(() => {});
+    }
+    appendLog('SYS', 'Camera & Microphone permissions granted! Always-on "Mila" wake word is ready.');
   }
   return false;
 });
@@ -2181,6 +2234,8 @@ function connectSidepanelPort() {
       });
     } else if (msg.type === MSG.SOS_RESOLVE && criticalMode.phase !== 'normal') {
       criticalMode.cancel('hud_resolve', { announce: false });
+    } else if (msg.type === MSG.WAKE_WORD_DETECTED) {
+      voiceAssistant.wakeFromExternal(msg).catch(() => {});
     }
   });
   backgroundPort.onDisconnect.addListener(() => {

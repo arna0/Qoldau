@@ -1947,6 +1947,16 @@ import { MSG, PORT_NAMES } from './shared/settings.js';
       showNumbers();
     } else if (msg.type === 'HIDE_NUMBERS') {
       hideNumbers();
+    } else if (msg.type === 'CLICK_NUMBER') {
+      clickNumber(msg.number ?? msg.n).catch(() => {});
+    } else if (msg.type === 'SCROLL') {
+      handleScroll(msg.direction, msg.amount);
+    } else if (msg.type === 'TYPE_TEXT') {
+      handleTypeText(msg.text, Boolean(msg.submit), Boolean(msg.append));
+    } else if (msg.type === 'TRIGGER_MAGNET_CLICK') {
+      handleTriggerMagnetClick();
+    } else if (msg.type === 'GO_BACK') {
+      window.history.back();
     } else if (msg.type === 'HIDE_CURSOR') {
       handleHideCursor();
     } else if (msg.type === MSG.SOS_BROADCAST) {

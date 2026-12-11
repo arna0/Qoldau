@@ -25,6 +25,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   lang: 'en-US',
   voiceConfidenceMin: 0.45,
   directVoiceMode: false,
+  alwaysOnWake: true, // Always listen passively for "Mila" / "Мила" even when Voice is turned OFF (Yandex Alisa mode)
+  micGranted: false, // Persisted once mic permission is granted so MV3 Offscreen wake-word can auto-arm
 
   // HUD & Theme
   highContrastHud: true,
@@ -53,6 +55,10 @@ export const MSG = Object.freeze({
   OFFSCREEN_STATUS: 'OFFSCREEN_STATUS',
   OFFSCREEN_PLAY_ALARM: 'OFFSCREEN_PLAY_SOS_ALARM',
   OFFSCREEN_STOP_ALARM: 'OFFSCREEN_STOP_SOS_ALARM',
+  OFFSCREEN_WAKE_START: 'OFFSCREEN_WAKE_START',
+  OFFSCREEN_WAKE_STOP: 'OFFSCREEN_WAKE_STOP',
+  OFFSCREEN_SIMULATE_WAKE: 'OFFSCREEN_SIMULATE_WAKE',
+  WAKE_WORD_DETECTED: 'WAKE_WORD_DETECTED',
 
   // Real-time tracking & HUD sync
   TRACKING_FRAME: 'TRACKING_FRAME',
@@ -97,6 +103,10 @@ export function sanitizeSettings(raw = {}) {
     trackingPaused: typeof raw.trackingPaused === 'boolean' ? raw.trackingPaused : false,
     offscreenPersistent:
       typeof raw.offscreenPersistent === 'boolean' ? raw.offscreenPersistent : DEFAULT_SETTINGS.offscreenPersistent,
+    alwaysOnWake:
+      typeof raw.alwaysOnWake === 'boolean' ? raw.alwaysOnWake : DEFAULT_SETTINGS.alwaysOnWake,
+    micGranted:
+      typeof raw.micGranted === 'boolean' ? raw.micGranted : DEFAULT_SETTINGS.micGranted,
     highContrastHud:
       typeof raw.highContrastHud === 'boolean' ? raw.highContrastHud : DEFAULT_SETTINGS.highContrastHud,
     hudVisible: typeof raw.hudVisible === 'boolean' ? raw.hudVisible : DEFAULT_SETTINGS.hudVisible,

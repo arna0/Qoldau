@@ -493,6 +493,121 @@ async function main() {
       const enBtn = await sidepanelPage.evaluate(() => document.getElementById('topbar-lang-btn')?.textContent?.trim());
       assert.equal(enBtn, 'EN', `Cycling KZ -> EN should restore EN, got "${enBtn}"`);
     });
+
+    // 9. Always-On "Mila" Wake-Word (Yandex Alisa Mode) — Turns Voice ON from OFF & Works With Side Panel Closed!
+    await runTest('9. Saying "Mila" turns Voice ON from OFF & wakes globally via MV3 Offscreen even when Side Panel is closed', async () => {
+      // Part A: Side Panel open, Voice explicitly turned OFF
+      await sidepanelPage.evaluate(() => {
+        window.QoldauVoice.assistant.stop({ suppressWakeGuard: true });
+      });
+      await sleep(200);
+      const beforeWake = await sidepanelPage.evaluate(() => ({
+        enabled: window.QoldauVoice.getState().enabled,
+        cta: document.getElementById('voice-toggle-btn')?.textContent?.trim(),
+      }));
+      assert.equal(beforeWake.enabled, false, 'Voice Assistant must start OFF for Alisa wake test');
+      assert.equal(beforeWake.cta, 'START VOICE', `CTA should read START VOICE while off, got "${beforeWake.cta}"`);
+
+      // Non-wake chatter while OFF must NOT turn Voice ON
+      const chatterRes = await sidepanelPage.evaluate(() =>
+        window.QoldauVoice.simulateWakeWhileOff('just talking in the background', { isFinal: true })
+      );
+      assert.equal(chatterRes.ignored, true, 'Random chatter while OFF must be ignored');
+      const stillOff = await sidepanelPage.evaluate(() => window.QoldauVoice.getState().enabled);
+      assert.equal(stillOff, false, 'Random chatter must NOT turn Voice Assistant ON');
+
+      // Say "Mila" while OFF -> MUST turn Voice ON automatically!
+      const wakeRes = await sidepanelPage.evaluate(() =>
+        window.QoldauVoice.simulateWakeWhileOff('Mila', { isFinal: true })
+      );
+      await sleep(250);
+      const afterWake = await sidepanelPage.evaluate(() => ({
+        enabled: window.QoldauVoice.getState().enabled,
+        mode: window.QoldauVoice.getState().mode,
+        cta: document.getElementById('voice-toggle-btn')?.textContent?.trim(),
+      }));
+      assert.equal(
+        wakeRes.autoStarted,
+        true,
+        `Saying "Mila" while OFF must return autoStarted: true, got ${JSON.stringify(wakeRes)}`
+      );
+      assert.equal(afterWake.enabled, true, 'Saying "Mila" while OFF must automatically turn Voice ON');
+      assert.equal(afterWake.mode, 'listening', `Mode should switch to listening, got "${afterWake.mode}"`);
+      assert.equal(afterWake.cta, 'STOP VOICE', `CTA must flip to STOP VOICE after auto-wake, got "${afterWake.cta}"`);
+
+      // Turn OFF again, then say Russian chained "Мила, покажи номера" -> MUST turn ON & show hints on webpage!
+      await sidepanelPage.evaluate(() => {
+        window.QoldauVoice.assistant.stop({ suppressWakeGuard: true });
+      });
+      await sleep(180);
+      const chainedWake = await sidepanelPage.evaluate(() =>
+        window.QoldauVoice.simulateWakeWhileOff('Мила, покажи номера', { isFinal: true })
+      );
+      await sleep(350);
+      const chainedCheck = await tab1.evaluate(() =>
+        document.getElementById('qoldau-overlay-host')?.shadowRoot?.querySelectorAll('.qoldau-num-badge')?.length || 0
+      );
+      assert.equal(chainedWake.autoStarted, true, 'Chained "Мила, покажи номера" must auto-start Voice');
+      assert.ok(chainedCheck >= 8, `Chained wake while OFF must display numbered hints (>=8), got ${chainedCheck}`);
+
+      // Hide hints & reset scroll before Part B
+      await sidepanelPage.evaluate(() => window.QoldauVoice.simulateTranscript('hide hints', { isFinal: true }));
+      await tab1.evaluate(() => window.scrollTo(0, 0));
+      await sleep(200);
+
+      // Part B: CLOSE Side Panel completely — simulate global MV3 Offscreen wake while browsing any page!
+      await sidepanelPage.close();
+      await tab1.bringToFront();
+      await sleep(350);
+
+      // Use extension helper tab only to invoke chrome.runtime.sendMessage (NOT a Side Panel!)
+      const extHelper = await browser.newPage();
+      await extHelper.goto(`chrome-extension://${extensionId}/permissions.html`, { waitUntil: 'domcontentloaded' });
+      await tab1.bringToFront();
+      await sleep(200);
+
+      // 1) Say "Мила, покажи номера" while Side Panel is CLOSED -> Offscreen wakes, lights HUD Mic Live & shows hints!
+      await extHelper.evaluate(async () => {
+        await chrome.runtime.sendMessage({
+          type: 'OFFSCREEN_SIMULATE_WAKE',
+          text: 'Мила, покажи номера',
+        });
+      });
+      await sleep(450);
+
+      const offscreenWakeCheck = await tab1.evaluate(() => {
+        const sr = document.getElementById('qoldau-overlay-host')?.shadowRoot;
+        return {
+          micState: sr?.querySelector('.qoldau-hud-mic')?.dataset?.state || '',
+          badgeCount: sr?.querySelectorAll('.qoldau-num-badge')?.length || 0,
+        };
+      });
+      assert.equal(
+        offscreenWakeCheck.micState,
+        'live',
+        `HUD Mic pill must light up live on Offscreen wake, got "${offscreenWakeCheck.micState}"`
+      );
+      assert.ok(
+        offscreenWakeCheck.badgeCount >= 8,
+        `Offscreen wake with Side Panel CLOSED must show hints on active tab, got ${offscreenWakeCheck.badgeCount}`
+      );
+
+      // 2) Follow-up command inside 8s window ("scroll down") works hands-free WITHOUT repeating "Mila"!
+      await extHelper.evaluate(async () => {
+        await chrome.runtime.sendMessage({
+          type: 'OFFSCREEN_SIMULATE_WAKE',
+          text: 'scroll down',
+        });
+      });
+      await sleep(350);
+      const yAfterOffscreenScroll = await tab1.evaluate(() => window.scrollY);
+      assert.ok(
+        yAfterOffscreenScroll > 100,
+        `Offscreen 8s follow-up "scroll down" must scroll page (>100px), got ${yAfterOffscreenScroll}`
+      );
+
+      await extHelper.close();
+    });
   } finally {
     await browser.close();
     server.close();
